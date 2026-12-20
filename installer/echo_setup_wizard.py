@@ -149,6 +149,14 @@ def run_gui(install_root: Path) -> int:
     root.geometry("560x540")
     root.resizable(False, False)
     root.configure(bg="#14151B")
+    for ico in (Path(__file__).resolve().parent.parent / "bridge" / "echo.ico",
+                Path(__file__).resolve().parent.parent.parent / "bridge" / "echo.ico"):
+        if ico.exists():
+            try:
+                root.iconbitmap(default=str(ico))
+            except Exception:
+                pass
+            break
 
     style = ttk.Style(root)
     style.theme_use("clam")

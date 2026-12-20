@@ -13,7 +13,7 @@ import json
 import os
 from pathlib import Path
 
-SUPPORTED_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+SUPPORTED_KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY")
 
 
 def default_store_path() -> Path:

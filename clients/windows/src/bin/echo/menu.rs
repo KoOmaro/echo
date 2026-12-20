@@ -38,16 +38,45 @@ pub enum Act {
     Voice,
     Haiku,
     Luna,
+    Deep,
     Autostart,
+    Update,
     Pair,
     Hide,
     Quit,
+    OpenPlanner,
+    OpenKeys,
+    KeyAnthropic,
+    KeyOpenai,
+    KeyDeepseek,
+    KeyGemini,
+}
+
+/// The planner models, in menu order: (id the bridge uses, name shown, key it needs).
+pub const PLANNERS: [(&str, &str, Act); 3] = [
+    ("haiku", "Claude Haiku 5.5", Act::KeyAnthropic),
+    ("luna", "GPT-6 Luna", Act::KeyOpenai),
+    ("deepseek", "DeepSeek V4.1 Flash", Act::KeyDeepseek),
+];
+/// Key rows: (act, provider name, env name). Bit i of `State::keys` = saved.
+pub const KEYS: [(Act, &str, &str); 4] = [
+    (Act::KeyAnthropic, "Anthropic", "ANTHROPIC_API_KEY"),
+    (Act::KeyOpenai, "OpenAI", "OPENAI_API_KEY"),
+    (Act::KeyDeepseek, "DeepSeek", "DEEPSEEK_API_KEY"),
+    (Act::KeyGemini, "Gemini", "GEMINI_API_KEY"),
+];
+
+fn key_bit(a: Act) -> u8 {
+    KEYS.iter().position(|k| k.0 == a).map(|i| 1u8 << i).unwrap_or(0)
 }
 
 impl Act {
     pub fn from(n: usize) -> Option<Act> {
         use Act::*;
-        [Stop, Live, Voice, Haiku, Luna, Autostart, Pair, Hide, Quit]
+        [
+            Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Pair, Hide, Quit, OpenPlanner, OpenKeys,
+            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini,
+        ]
             .into_iter()
             .find(|a| *a as usize == n)
     }
@@ -59,7 +88,10 @@ pub struct State {
     pub busy: bool,
     pub live: bool,
     pub voice: bool,
-    pub luna: bool,
+    /// Index into PLANNERS.
+    pub model: u8,
+    /// Saved keys, one bit per KEYS row.
+    pub keys: u8,
     pub autostart: bool,
     pub hotkey: bool,
 }
@@ -68,7 +100,10 @@ pub struct State {
 enum Row {
     Plain(Act),
     Switch(Act),
-    Model,
+    /// A section that opens in place (Planner, API keys), its value on the right.
+    Expand(Act),
+    /// An indented choice inside an open section.
+    Sub(Act),
     Line,
 }
 
@@ -84,13 +119,12 @@ struct Menu {
     hits: Vec<(Hot, (f32, f32, f32, f32))>,
     surface: Option<(i32, i32, Surface)>,
     tracking: bool,
+    open: Option<Act>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Hot {
     Row(usize),
-    Haiku,
-    Luna,
 }
 
 thread_local! {
@@ -108,10 +142,19 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Live => ("Live conversation", None),
         Act::Voice => ("Push to talk", Some("Ctrl+Alt+Space")),
         Act::Autostart => ("Start with Windows", None),
+        Act::Update => ("Check for updates", None),
         Act::Pair => ("Pair your phone…", None),
         Act::Hide => ("Hide", Some(if s.hotkey { "Ctrl+Alt+E" } else { "" })),
         Act::Quit => ("Quit Echo", None),
-        Act::Haiku | Act::Luna => ("Model", None),
+        Act::OpenPlanner => ("Planner", Some(PLANNERS[(s.model as usize).min(2)].1)),
+        Act::OpenKeys => ("API keys", None),
+        Act::Haiku => (PLANNERS[0].1, None),
+        Act::Luna => (PLANNERS[1].1, None),
+        Act::Deep => (PLANNERS[2].1, None),
+        Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => {
+            let i = KEYS.iter().position(|k| k.0 == a).unwrap_or(0);
+            (KEYS[i].1, Some(if s.keys & key_bit(a) != 0 { "Saved · change" } else { "Add key" }))
+        }
     }
 }
 
@@ -142,8 +185,7 @@ pub fn register(instance: HINSTANCE) -> Result<(), String> {
 }
 
 /// Opens the menu at the pointer (closing one already open).
-pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
-    close();
+fn build(state: &State, open: Option<Act>) -> Vec<Row> {
     let mut rows = Vec::new();
     if state.busy {
         rows.push(Row::Plain(Act::Stop));
@@ -152,13 +194,29 @@ pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
     rows.extend([
         Row::Switch(Act::Live),
         Row::Switch(Act::Voice),
-        Row::Model,
         Row::Switch(Act::Autostart),
         Row::Line,
-        Row::Plain(Act::Pair),
-        Row::Plain(Act::Hide),
-        Row::Plain(Act::Quit),
+        Row::Expand(Act::OpenPlanner),
     ]);
+    if open == Some(Act::OpenPlanner) {
+        rows.extend([Row::Sub(Act::Haiku), Row::Sub(Act::Luna), Row::Sub(Act::Deep)]);
+    }
+    rows.push(Row::Expand(Act::OpenKeys));
+    if open == Some(Act::OpenKeys) {
+        rows.extend(KEYS.iter().map(|k| Row::Sub(k.0)));
+    }
+    rows.extend([Row::Line, Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
+    if std::env::var("ECHO_PHONE").as_deref() == Ok("1") {
+        let at = rows.iter().position(|r| *r == Row::Plain(Act::Hide)).unwrap_or(rows.len());
+        rows.insert(at, Row::Plain(Act::Pair));
+    }
+    rows
+}
+
+/// Opens the menu at the pointer (closing one already open).
+pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
+    close();
+    let rows = build(&state, None);
     // SAFETY: a popup window of our own class, and plain monitor queries.
     unsafe {
         let mut pt = POINT::default();
@@ -219,6 +277,7 @@ pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
                 hits: Vec::new(),
                 surface: None,
                 tracking: false,
+                open: None,
             })
         });
         paint_now();
@@ -297,20 +356,26 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
         let rh = ROW * k;
         let hot = m.hover == Some(Hot::Row(i));
         let (act, danger) = match row {
-            Row::Plain(a) | Row::Switch(a) => (*a, *a == Act::Stop),
-            _ => (Act::Haiku, false),
+            Row::Plain(a) | Row::Switch(a) | Row::Expand(a) | Row::Sub(a) => (*a, *a == Act::Stop),
+            Row::Line => (Act::Hide, false),
         };
-        if *row != Row::Model {
-            hits.push((Hot::Row(i), (x, y, rw, rh)));
-            if hot {
-                let bg = if danger { p.cutaway.alpha(0.22) } else { white(0.07) };
-                pen.round_rect(x, y, rw, rh, 9.0 * k, pen.solid(bg));
-            }
+        hits.push((Hot::Row(i), (x, y, rw, rh)));
+        if hot {
+            let bg = if danger { p.cutaway.alpha(0.22) } else { white(0.07) };
+            pen.round_rect(x, y, rw, rh, 9.0 * k, pen.solid(bg));
         }
         let (text, hint) = label(act, &m.state);
-        let ink = if danger { Rgba::hex(0xFF7B94, 1.0) } else { white(0.92) };
-        let t = paint::text(text, 13.5 * k, 500, rw, false)?;
-        pen.text(&t, x + 12.0 * k, y + (rh - t.height) / 2.0, pen.solid(ink));
+        let sub = matches!(row, Row::Sub(_));
+        let ink = if danger {
+            Rgba::hex(0xFF7B94, 1.0)
+        } else if sub {
+            white(0.80)
+        } else {
+            white(0.92)
+        };
+        let indent = if sub { 30.0 } else { 12.0 } * k;
+        let t = paint::text(text, if sub { 13.0 } else { 13.5 } * k, 500, rw, false)?;
+        pen.text(&t, x + indent, y + (rh - t.height) / 2.0, pen.solid(ink));
         let right = x + rw - 12.0 * k;
         match row {
             Row::Switch(a) => {
@@ -345,43 +410,53 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
                     );
                 }
             }
-            Row::Model => {
-                // Two choices in a track; the chosen one lit.
-                let (cw, ch) = (124.0 * k, 26.0 * k);
-                let (cx, cy) = (right - cw + 4.0 * k, y + (rh - ch) / 2.0);
-                pen.round_rect(cx, cy, cw, ch, ch / 2.0, pen.solid(white(0.08)));
-                for (j, (name, hot_id, chosen)) in
-                    [("Haiku", Hot::Haiku, !m.state.luna), ("Luna", Hot::Luna, m.state.luna)]
-                        .into_iter()
-                        .enumerate()
-                {
-                    let seg = (
-                        cx + 2.0 * k + j as f32 * (cw - 4.0 * k) / 2.0,
-                        cy + 2.0 * k,
-                        (cw - 4.0 * k) / 2.0,
-                        ch - 4.0 * k,
-                    );
-                    hits.push((hot_id, seg));
-                    if chosen {
-                        pen.round_rect(
-                            seg.0,
-                            seg.1,
-                            seg.2,
-                            seg.3,
-                            seg.3 / 2.0,
-                            accent(pen, &p, seg.0, seg.0 + seg.2),
-                        );
-                    } else if m.hover == Some(hot_id) {
-                        pen.round_rect(seg.0, seg.1, seg.2, seg.3, seg.3 / 2.0, pen.solid(white(0.08)));
+            Row::Expand(a) => {
+                // The value, then a chevron that turns when open.
+                let open = m.open == Some(*a);
+                let cx = right - 4.0 * k;
+                let cy = y + rh / 2.0;
+                let d = 3.5 * k;
+                let (p1, p2, p3) = if open {
+                    ((cx - d, cy - d / 2.0), (cx, cy + d / 2.0), (cx + d, cy - d / 2.0))
+                } else {
+                    ((cx - d / 2.0, cy - d), (cx + d / 2.0, cy), (cx - d / 2.0, cy + d))
+                };
+                pen.line(paint::v(p1.0, p1.1), paint::v(p2.0, p2.1), white(0.55), 1.4 * k);
+                pen.line(paint::v(p2.0, p2.1), paint::v(p3.0, p3.1), white(0.55), 1.4 * k);
+                let value: Option<String> = match a {
+                    Act::OpenKeys => {
+                        let n = m.state.keys.count_ones();
+                        Some(if n == 0 { "None yet".into() } else { format!("{n} saved") })
                     }
-                    let nt = paint::text(name, 12.0 * k, 600, seg.2, false)?;
-                    let a = if chosen { 1.0 } else { 0.6 };
-                    pen.text(
-                        &nt,
-                        seg.0 + (seg.2 - nt.width) / 2.0,
-                        seg.1 + (seg.3 - nt.height) / 2.0,
-                        pen.solid(white(a)),
-                    );
+                    _ => hint.map(str::to_string),
+                };
+                if let Some(v) = value {
+                    let ht = paint::text(&v, 12.0 * k, 500, rw, false)?;
+                    pen.text(&ht, right - 16.0 * k - ht.width, y + (rh - ht.height) / 2.0, pen.solid(white(0.50)));
+                }
+            }
+            Row::Sub(a) => {
+                let pick = PLANNERS.iter().position(|pl| match a {
+                    Act::Haiku => pl.0 == "haiku",
+                    Act::Luna => pl.0 == "luna",
+                    Act::Deep => pl.0 == "deepseek",
+                    _ => false,
+                });
+                if let Some(j) = pick {
+                    if j == m.state.model as usize {
+                        // A lit dot for the chosen planner.
+                        let (dx, dy) = (x + 16.0 * k, y + rh / 2.0);
+                        pen.circle(dx, dy, 4.0 * k, accent(pen, &p, dx - 4.0 * k, dx + 4.0 * k));
+                    }
+                    if m.state.keys & key_bit(PLANNERS[j].2) == 0 {
+                        let ht = paint::text("needs a key", 11.5 * k, 400, rw, false)?;
+                        pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(Rgba::hex(0xFFB088, 0.85)));
+                    }
+                } else if let Some(h) = hint {
+                    let saved = m.state.keys & key_bit(*a) != 0;
+                    let ht = paint::text(h, 11.5 * k, 500, rw, false)?;
+                    let c = if saved { Rgba::hex(0x9FE3B8, 0.9) } else { white(0.45) };
+                    pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(c));
                 }
             }
             Row::Line => {}
@@ -428,45 +503,56 @@ fn choose(hot: Hot) {
     let picked = MENU.with(|c| {
         let mut g = c.borrow_mut();
         let m = g.as_mut()?;
-        let act = match hot {
-            Hot::Haiku => Act::Haiku,
-            Hot::Luna => Act::Luna,
-            Hot::Row(i) => match m.rows.get(i)? {
-                Row::Plain(a) | Row::Switch(a) => *a,
-                _ => return None,
-            },
+        let Hot::Row(i) = hot;
+        let row = *m.rows.get(i)?;
+        let act = match row {
+            Row::Plain(a) | Row::Switch(a) | Row::Expand(a) | Row::Sub(a) => a,
+            Row::Line => return None,
         };
-        // Switches flip in place and the menu stays; the rest close it.
-        let stay = match act {
+        // Switches flip in place and the menu stays; sections open in place;
+        // the rest close it.
+        let (stay, post) = match act {
             Act::Live => {
                 m.state.live = !m.state.live;
-                true
+                (true, true)
             }
             Act::Voice => {
                 m.state.voice = !m.state.voice;
-                true
+                (true, true)
             }
             Act::Autostart => {
                 m.state.autostart = !m.state.autostart;
-                true
+                (true, true)
             }
-            Act::Haiku | Act::Luna => {
-                m.state.luna = act == Act::Luna;
-                true
+            Act::OpenPlanner | Act::OpenKeys => {
+                m.open = if m.open == Some(act) { None } else { Some(act) };
+                m.rows = build(&m.state, m.open);
+                m.hover = None;
+                (true, false)
             }
-            _ => false,
+            Act::Haiku | Act::Luna | Act::Deep => {
+                m.state.model = match act {
+                    Act::Luna => 1,
+                    Act::Deep => 2,
+                    _ => 0,
+                };
+                (true, true)
+            }
+            _ => (false, true),
         };
-        Some((m.owner, act, stay))
+        Some((m.owner, act, stay, post))
     });
-    let Some((owner, act, stay)) = picked else { return };
+    let Some((owner, act, stay, post)) = picked else { return };
     if stay {
         paint_now();
     } else {
         close();
     }
-    // SAFETY: a message to the bar's window.
-    unsafe {
-        let _ = PostMessageW(Some(owner), WM_MENU, WPARAM(act as usize), LPARAM(0));
+    if post {
+        // SAFETY: a message to the bar's window.
+        unsafe {
+            let _ = PostMessageW(Some(owner), WM_MENU, WPARAM(act as usize), LPARAM(0));
+        }
     }
 }
 

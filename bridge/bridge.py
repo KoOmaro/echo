@@ -53,7 +53,7 @@ PORT = int(os.environ.get("ECHO_BRIDGE_PORT", "8791"))
 # The Echo bar (and other programs of this PC's user) connect here only.
 LOCAL_PORT = int(os.environ.get("ECHO_LOCAL_PORT", "8792"))
 FREEFALL_CONFIG = Path.home() / ".config" / "freefall" / "config.toml"
-MODELS = {"haiku": "anthropic:claude-haiku-5-5", "luna": "openai:gpt-6-luna"}
+MODELS = {"haiku": "anthropic:claude-haiku-5-5", "luna": "openai:gpt-6-luna", "deepseek": "deepseek:deepseek-flash"}
 HERE = Path(__file__).resolve().parent
 APP_EXE = HERE.parent / "app" / "Echo.exe"
 TOKEN_FILE = HERE / "token.txt"
@@ -73,7 +73,7 @@ def load_token() -> str:
     return tok
 
 
-LOCAL_KINDS = {"pair.info", "token.rotate", "app.quit", "voice.talk", "settings.get", "settings.set"}
+LOCAL_KINDS = {"pair.info", "token.rotate", "app.quit", "app.update", "key.set", "voice.talk", "settings.get", "settings.set"}
 
 
 _QUESTION_GOAL = re.compile(
@@ -505,6 +505,15 @@ class Hub:
         if not text:
             await c.send({"type": "error", "message": "task.start needs text"})
             return
+        fr = getattr(self, "first_run", None)
+        need = {"haiku": "ANTHROPIC_API_KEY", "luna": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY"}.get(current_model())
+        if fr is not None and need and need not in fr.saved_names():
+            # No key for the chosen planner yet: the bar's box turns into a key field.
+            prov = {"ANTHROPIC_API_KEY": "Anthropic", "OPENAI_API_KEY": "OpenAI", "DEEPSEEK_API_KEY": "DeepSeek"}[need]
+            await c.send({"type": "task.done", "id": tid, "ok": False,
+                          "summary": f"I need your {prov} API key first: paste it in the box."})
+            await c.send({"type": "key.needed", "name": need})
+            return
         sc = classify_self_control(text)
         if sc is not None:
             await self._apply_self_control(sc)
@@ -752,13 +761,25 @@ class Hub:
                 if not other.local:
                     await other.ws.close(4001, "token changed")
             await c.send(await self.pair_info())
+        elif kind == "key.set":
+            # From the bar's key field. The key is never logged or echoed back.
+            fr = getattr(self, "first_run", None)
+            name = str(msg.get("name", ""))
+            ok = fr is not None and await asyncio.to_thread(fr.save_key, str(msg.get("key", "")).strip(), name)
+            msg = None
+            label = {"ANTHROPIC_API_KEY": "Anthropic", "OPENAI_API_KEY": "OpenAI", "DEEPSEEK_API_KEY": "DeepSeek",
+                     "GEMINI_API_KEY": "Gemini"}.get(name, "API")
+            await c.send({"type": "note", "text": f"{label} key saved" if ok else f"That doesn't look like a {label} key"})
+            await self.broadcast_local(self.settings_msg())
+        elif kind == "app.update":
+            asyncio.create_task(self.update(c))
         elif kind == "app.quit":
             log.info("Quit from the Echo bar")
             self.quit()
         elif kind == "voice.talk" and self.ff is not None:
             await self.ff.send({"op": "talk"})
         elif kind == "settings.get":
-            await c.send({"type": "settings", "model": current_model()})
+            await c.send(self.settings_msg())
         elif kind == "settings.set":
             model = str(msg.get("model", ""))
             if model in MODELS and model != current_model() and self.ff is not None:
@@ -768,7 +789,56 @@ class Hub:
                 set_model(model)
                 log.info("Model set to %s from the Echo bar; restarting Freefall", MODELS[model])
                 await self.ff.restart()
-            await self.broadcast_local({"type": "settings", "model": current_model()})
+            await self.broadcast_local(self.settings_msg())
+
+    def settings_msg(self) -> dict:
+        fr = getattr(self, "first_run", None)
+        return {"type": "settings", "model": current_model(), "keys": fr.saved_names() if fr is not None else []}
+
+    async def update(self, c) -> None:
+        """Check for updates (Echo menu): the latest GitHub release, installed silently if newer."""
+        import updater
+
+        async def label(text: str) -> None:
+            await c.send({"type": "task.update", "id": "update", "state": "running", "label": text})
+
+        async def done(ok: bool, text: str) -> None:
+            await c.send({"type": "task.done", "id": "update", "ok": ok, "summary": text})
+
+        await label("Checking for updates")
+        try:
+            info = await asyncio.to_thread(updater.check)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("update check failed: %s", exc)
+            await done(False, "Couldn't reach GitHub to check for updates.")
+            return
+        if not info["newer"]:
+            await done(True, f"Echo is up to date (v{info['current']}).")
+            return
+        if not updater.installed():
+            await done(True, f"Echo v{info['latest']} is out: github.com/{updater.REPO}/releases")
+            return
+        if self.busy:
+            await done(False, f"Echo v{info['latest']} is ready to install: finish the task first.")
+            return
+        loop = asyncio.get_running_loop()
+        last = [-1]
+
+        def prog(pct: int) -> None:
+            if pct // 5 != last[0]:
+                last[0] = pct // 5
+                asyncio.run_coroutine_threadsafe(label(f"Updating to v{info['latest']} · {pct}%"), loop)
+
+        try:
+            exe = await asyncio.to_thread(updater.download, info["url"], prog)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("update download failed: %s", exc)
+            await done(False, "The update download stopped. Try again in a bit.")
+            return
+        log.info("Installing Echo v%s", info["latest"])
+        await done(True, f"Installing v{info['latest']}: Echo restarts by itself.")
+        await asyncio.sleep(1.0)
+        updater.run_installer(exe)
 
     async def pair_info(self) -> dict:
         host = await asyncio.to_thread(tailscale_dns) or await asyncio.to_thread(tailscale_ip, 2) or ""
@@ -812,8 +882,57 @@ async def main() -> None:
         tray = Tray(hub, hub.loop, quit_event.set)
         hub.on_status = tray.refresh
         tray.start()
-    if not os.environ.get("ANTHROPIC_API_KEY"):
-        log.warning("ANTHROPIC_API_KEY is not set: tasks will fail until it is (setx ANTHROPIC_API_KEY ...).")
+    from first_run import FirstRun
+
+    def _models_ready() -> None:
+        async def swap():
+            import importlib
+            import local_model as lm
+            await asyncio.to_thread(hub.local_model.stop)
+            importlib.reload(lm)
+            hub.local_model = lm.LocalModel()
+            if hub.ff is not None:
+                if getattr(hub, "model_watch", None):
+                    hub.model_watch.cancel()
+                hub.model_watch = asyncio.create_task(hub.local_model.watch(lambda: bool(hub.ff and hub.ff.live)))
+            log.info("first run: local model switched on")
+        hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(swap()))
+
+    def _key_saved() -> None:
+        if hub.ff is not None:
+            hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(hub.ff.restart()))
+
+    def _set_planner(model: str) -> bool:
+        if model not in MODELS or hub.ff is None or hub.busy or hub.ff.live:
+            return False
+        if model != current_model():
+            set_model(model)
+            log.info("Planner set to %s from Echo settings; restarting Freefall", MODELS[model])
+            hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(hub.ff.restart()))
+            hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(
+                hub.broadcast_local({"type": "settings", "model": model})))
+        return True
+
+    hub.first_run = FirstRun(_models_ready, _key_saved, current_model, _set_planner)
+    async def _setup_progress() -> None:
+        # First run: model download progress in the pill under the cloud.
+        fr = hub.first_run
+        last = None
+        while fr.state["phase"] == "downloading":
+            st = fr.state
+            pct = int(st["done"] * 100 / st["total"]) if st["total"] else 0
+            if pct != last:
+                last = pct
+                await hub.broadcast_local({"type": "task.update", "id": "setup", "state": "running",
+                                           "label": f"Getting Echo ready · {pct}%"})
+            await asyncio.sleep(1.0)
+        ok = fr.state["phase"] == "ready"
+        await hub.broadcast_local({"type": "task.done", "id": "setup", "ok": ok,
+                                   "summary": "Echo is ready." if ok else "Download paused: it resumes next start."})
+
+    if hub.first_run.models:
+        hub.first_run.start_downloads()
+        asyncio.create_task(_setup_progress())
 
     hosts = ["127.0.0.1"]
     with socket.socket() as probe:

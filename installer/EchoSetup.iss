@@ -3,7 +3,7 @@
 ; clean uninstaller, and First-Run Setup Wizard (DPAPI API keys + Echo Vision 1 & Kokoro download).
 
 #define MyAppName "Echo"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "Echo"
 #define MyAppExeName "Echo.exe"
 
@@ -16,7 +16,6 @@ DefaultDirName={localappdata}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..
@@ -25,25 +24,36 @@ SetupIconFile=stage\bridge\echo.ico
 UninstallDisplayIcon={app}\app\{#MyAppExeName}
 Compression=lzma2/normal
 SolidCompression=yes
-WizardStyle=modern
-LicenseFile=stage\LICENSE
-CloseApplications=yes
+WizardStyle=modern dark windows11
+WizardSmallImageFile=wizard-small.bmp
+WizardImageBackColor=#2b2b2b
+DisableWelcomePage=yes
+DisableDirPage=yes
+DisableReadyPage=yes
+DisableFinishedPage=yes
+DisableStartupPrompt=yes
+CloseApplications=force
+RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
 Source: "stage\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; IconFilename: "{app}\bridge\echo.ico"
-Name: "{group}\Echo Setup (API Keys & Models)"; Filename: "{app}\brain\python\pythonw.exe"; Parameters: """{app}\installer\echo_setup_wizard.py"""; WorkingDir: "{app}"; IconFilename: "{app}\bridge\echo.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; IconFilename: "{app}\bridge\echo.ico"; Tasks: desktopicon
+Name: "{userdesktop}\{#MyAppName}"; Filename: "{app}\app\{#MyAppExeName}"; IconFilename: "{app}\bridge\echo.ico"
 
 [Run]
-Filename: "{app}\brain\python\pythonw.exe"; Parameters: """{app}\installer\echo_setup_wizard.py"""; WorkingDir: "{app}"; Description: "Run Echo First-Run Setup (API keys & local models)"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\app\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent unchecked
+Filename: "{app}\app\{#MyAppExeName}"; Flags: nowait
+
+[Code]
+// One click: Inno always shows a Ready page when every other page is off, so press Install for the user
+// (a posted BM_CLICK runs once the page is fully shown).
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpReady then
+    PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0);
+end;

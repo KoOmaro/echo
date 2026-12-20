@@ -130,6 +130,10 @@ struct Bar {
     waiting_ok: Option<String>,
     transcript: Vec<(bool, String)>, // (agent, text)
     model: String,
+    /// Saved API keys, one bit per menu::KEYS row (names only; keys never reach the bar).
+    keys: u8,
+    /// The text box takes an API key (env name) instead of a task: shown as dots, sent to the bridge.
+    key_for: Option<&'static str>,
     flash: Option<String>,
     caption: Option<String>,
     // The text box.
@@ -685,12 +689,17 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
                     1.5 * k,
                 );
             }
-            let shown = String::from_utf16_lossy(&b.input);
+            let shown = if b.key_for.is_some() {
+                "•".repeat(b.input.len().min(48))
+            } else {
+                String::from_utf16_lossy(&b.input)
+            };
             pen.clip(field.x, y + 4.0 * k, field.w, h - 8.0 * k);
             let caret_top = y + 15.0 * k;
             let caret_bot = y + h - 15.0 * k;
             if shown.is_empty() {
-                let ph = paint::text("Tell Echo what to do", 15.0 * k, 400, field.w, false)?;
+                let key_ph = b.key_for.map(|e| format!("Paste your {} key", key_name(e)));
+                let ph = paint::text(key_ph.as_deref().unwrap_or("Tell Echo what to do"), 15.0 * k, 400, field.w, false)?;
                 pen.text(&ph, field.x, y + (h - ph.height) / 2.0, pen.solid(white.alpha(0.42)));
                 if b.focused && b.caret_on {
                     pen.line(
@@ -965,8 +974,38 @@ fn flash(b: &mut Bar, text: &str, secs: u32) {
     }
 }
 
+/// Turns the text box into a key field for one provider.
+fn ask_key(b: &mut Bar, act: menu::Act) {
+    let Some(&(_, name, env)) = menu::KEYS.iter().find(|k| k.0 == act) else { return };
+    b.key_for = Some(env);
+    b.input.clear();
+    b.caret = 0;
+    b.all = false;
+    focus_input(b);
+    note(b, &format!("Paste your {name} key and press Enter"));
+}
+
+fn key_name(env: &str) -> &'static str {
+    menu::KEYS.iter().find(|k| k.2 == env).map(|k| k.1).unwrap_or("API")
+}
+
 fn submit(b: &mut Bar) {
     let text = String::from_utf16_lossy(&b.input).trim().to_string();
+    if let Some(env) = b.key_for {
+        if text.is_empty() {
+            return;
+        }
+        send(b, json!({"type": "key.set", "name": env, "key": text}));
+        b.input.iter_mut().for_each(|u| *u = 0);
+        b.input.clear();
+        b.caret = 0;
+        b.all = false;
+        b.key_for = None;
+        unfocus(b, true);
+        b.expanded = false;
+        note(b, "Saving the key…");
+        return;
+    }
     if text.is_empty() {
         return;
     }
@@ -1039,7 +1078,8 @@ fn menu(b: &mut Bar) {
         busy: b.busy,
         live: b.live,
         voice: b.voice,
-        luna: b.model == "luna",
+        model: menu::PLANNERS.iter().position(|p| p.0 == b.model).unwrap_or(0) as u8,
+        keys: b.keys,
         autostart: store::autostart(),
         hotkey: b.hotkey,
     };
@@ -1052,6 +1092,7 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
     use menu::Act;
     match act {
         Act::Pair => open_pair(b),
+        Act::Update => send(b, json!({"type": "app.update"})),
         Act::Stop => send(b, json!({"type": "task.stop"})),
         Act::Live => {
             if b.live {
@@ -1062,14 +1103,25 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
             }
         }
         Act::Voice => send(b, json!({"type": "voice.set", "on": !b.voice})),
-        Act::Haiku | Act::Luna => {
-            let model = if act == Act::Luna { "luna" } else { "haiku" };
+        Act::Haiku | Act::Luna | Act::Deep => {
+            let (model, name, need) = match act {
+                Act::Luna => menu::PLANNERS[1],
+                Act::Deep => menu::PLANNERS[2],
+                _ => menu::PLANNERS[0],
+            };
             if model != b.model {
                 b.model = model.into();
                 send(b, json!({"type": "settings.set", "model": model}));
-                note(b, "Switching model: Echo restarts its agent");
+                let bit = menu::KEYS.iter().position(|k| k.0 == need).map(|i| 1u8 << i).unwrap_or(0);
+                if b.keys & bit == 0 {
+                    ask_key(b, need);
+                } else {
+                    note(b, &format!("Planner: {name}"));
+                }
             }
         }
+        Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => ask_key(b, act),
+        Act::OpenPlanner | Act::OpenKeys => {}
         Act::Autostart => store::set_autostart(!store::autostart()),
         Act::Hide => show(b, false),
         Act::Quit => {
@@ -1162,7 +1214,23 @@ fn on_message(b: &mut Bar, v: &Value) {
                 b.waiting_ok = None;
             }
         }
-        "settings" => b.model = s("model"),
+        "settings" => {
+            b.model = s("model");
+            if let Some(list) = v["keys"].as_array() {
+                b.keys = menu::KEYS
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, k)| list.iter().any(|n| n.as_str() == Some(k.2)))
+                    .fold(0u8, |acc, (i, _)| acc | (1 << i));
+            }
+        }
+        "key.needed" => {
+            let env = s("name");
+            if let Some(k) = menu::KEYS.iter().find(|k| k.2 == env) {
+                ask_key(b, k.0);
+            }
+        }
+        "note" => note(b, &s("text")),
         "task.paused" => {
             b.paused = v["paused"].as_bool().unwrap_or(false);
             b.paused_detail = v["detail"].as_str().map(str::to_string);
@@ -1271,7 +1339,12 @@ fn key(b: &mut Bar, vk: u16) -> bool {
     match vk {
         v if v == VK_RETURN.0 => submit(b),
         v if v == VK_ESCAPE.0 => {
-            // Close the field; what was typed stays for next time.
+            // Close the field; what was typed stays for next time (a key never does).
+            if b.key_for.take().is_some() {
+                b.input.clear();
+                b.caret = 0;
+                b.all = false;
+            }
             b.expanded = false;
             unfocus(b, true);
         }

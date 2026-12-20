@@ -1,4 +1,4 @@
-﻿"""Echo: Freefall as a service for the bridge (phone) and the tray icon.
+"""Echo: Freefall as a service for the bridge (phone) and the tray icon.
 
 Runs one private Freefall brain and the Windows client in `--serve` mode with
 the same fresh owner token (only in these two processes' environments, never
@@ -21,12 +21,12 @@ from typing import Awaitable, Callable
 log = logging.getLogger("echo.freefall")
 
 ROOT = Path(__file__).resolve().parent.parent
-BRAIN_PY = ROOT / "brain" / "python" / "python.exe"
+BRAIN_PY = Path(r"C:\Program Files\Freefall\brain\python\python.exe")
 BRAIN_SRC = ROOT / "freefall-src" / "src"
 SPEECH = ROOT / "speech-deps"
-CLIENT = Path(os.environ.get("ECHO_CLIENT", str(ROOT / "bin" / "freefall-windows.exe")))
+CLIENT = Path(os.environ.get("ECHO_CLIENT", r"C:\ft\release\freefall-windows.exe"))
 PORT = int(os.environ.get("ECHO_BRAIN_PORT", "8767"))
-KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SUBQ_API_KEY", "GEMINI_API_KEY")
+KEYS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "SUBQ_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY")
 BOOT = (
     "import sys, runpy; sys.path.insert(0, sys.argv.pop(1)); sys.path.append(sys.argv.pop(1)); "
     "sys.argv[0] = 'freefall'; runpy.run_module('freefall.cli', run_name='__main__')"
