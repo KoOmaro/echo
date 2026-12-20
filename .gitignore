@@ -1,0 +1,28 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.scratch/
+*.egg-info/
+dist/
+build/
+
+# Rust
+target/
+**/*.rs.bk
+
+# Echo runtime secrets, logs & weights
+bridge/token.txt
+*.dpapi
+*.log
+*.bak
+*.gguf
+*.onnx
+*.bin
+local-ai/models/
+local-ai/voices/
+release/
+installer/stage/

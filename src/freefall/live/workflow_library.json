@@ -1,0 +1,72 @@
+{
+  "schema_version": 1,
+  "store": "shipped",
+  "workflows": [
+    {
+      "id": "explorer.folder_and_text_file",
+      "intent": "In {parent}, create folder {folder} with text file {file}",
+      "pattern": "(?i)^(?:in\\s+(?:my\\s+)?(?P<parent>Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\\s+folder)?,?\\s+)?(?:make|create)\\s+(?:a\\s+)?(?:new\\s+)?folder\\s+(?:called|named)\\s+(?P<folder>[^,.;]+?)\\s+(?:with|and)\\s+(?:a\\s+)?(?:new\\s+)?(?:text\\s+)?file\\s+(?:inside\\s+)?(?:named|called)\\s+(?P<file>[\\w .-]+\\.(?:txt|md|log|csv|json))(?:\\s*(?:\\.|and\\s+leave\\s+it\\s+empty|empty))?\\.?$",
+      "app": "explorer",
+      "app_version": "",
+      "win_lang": "en-US",
+      "params": ["parent", "folder", "file"],
+      "defaults": {"parent": "Documents"},
+      "steps": [
+        "open \"{parent}\"",
+        "press ctrl+shift+n",
+        "type \"{folder}\"",
+        "press enter",
+        "open \"Notepad\"",
+        "press ctrl+n",
+        "press ctrl+shift+s",
+        "press alt+n",
+        "type \"%USERPROFILE%\\{parent}\\{folder}\\{file}\"",
+        "click @\"Save\""
+      ],
+      "summary": "Created folder {folder} in {parent} with {file}."
+    },
+    {
+      "id": "explorer.zip_folder_7zip",
+      "intent": "Make a zip archive of folder {folder} in {parent}",
+      "pattern": "(?i)^(?:make|create)\\s+(?:a\\s+)?zip(?:\\s+file|\\s+archive)?\\s+of\\s+(?:the\\s+)?(?P<folder>[^,.;]+?)(?:\\s+folder)?\\s+in\\s+(?:my\\s+)?(?P<parent>Desktop|Documents|Downloads|Pictures|Music|Videos)(?:\\s+folder)?\\.?$",
+      "app": "explorer",
+      "app_version": "",
+      "win_lang": "en-US",
+      "params": ["parent", "folder"],
+      "steps": [
+        "open \"{parent}\"",
+        "click @\"{folder}\" right",
+        "click @\"7-Zip\"",
+        "click @\"Add to {folder}.zip\""
+      ],
+      "summary": "Created {folder}.zip in {parent}."
+    },
+    {
+      "id": "browser.github_releases",
+      "intent": "Open GitHub releases page for {repo}",
+      "pattern": "(?i)^open\\s+(?:the\\s+)?(?P<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)\\s+github\\s+(?:page|repo|repository)\\s+(?:and\\s+)?(?:go\\s+to|open|show)\\s+(?:its\\s+)?releases\\.?$",
+      "app": "msedge",
+      "app_version": "",
+      "win_lang": "en-US",
+      "params": ["repo"],
+      "steps": [
+        "open \"https://github.com/{repo}/releases\""
+      ],
+      "summary": "Opened {repo} releases on GitHub."
+    },
+    {
+      "id": "explorer.undo_last_action",
+      "intent": "Undo the last action in File Explorer",
+      "pattern": "(?i)^undo\\s+(?:that|the\\s+last)\\s+(?:rename|move|folder|action)\\s+in\\s+file\\s+explorer\\.?$",
+      "app": "explorer",
+      "app_version": "",
+      "win_lang": "en-US",
+      "params": [],
+      "steps": [
+        "open \"File Explorer\"",
+        "press ctrl+z"
+      ],
+      "summary": "Undid the last File Explorer action."
+    }
+  ]
+}

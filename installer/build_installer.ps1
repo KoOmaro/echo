@@ -1,0 +1,100 @@
+﻿# Stage scrubbed Echo runtime files and compile EchoSetup.exe
+$ErrorActionPreference = "Stop"
+
+$root = if ($env:ECHO_ROOT) { $env:ECHO_ROOT } else { (Resolve-Path (Join-Path $PSScriptRoot "..")).Path }
+$inst = Join-Path $root "release\installer"
+$stage = Join-Path $inst "stage"
+
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+New-Item -ItemType Directory -Force -Path `
+  (Join-Path $stage "app"), `
+  (Join-Path $stage "bin"), `
+  (Join-Path $stage "bridge"), `
+  (Join-Path $stage "freefall-src\src"), `
+  (Join-Path $stage "local-ai\llama-vk2"), `
+  (Join-Path $stage "installer") | Out-Null
+
+Write-Host "1/6 Staging binaries (Echo.exe, freefall-windows.exe)..."
+Copy-Item (Join-Path $root "clients\target\release\echo.exe") (Join-Path $stage "app\Echo.exe") -Force
+Copy-Item (Join-Path $root "clients\target\release\freefall-windows.exe") (Join-Path $stage "bin\freefall-windows.exe") -Force
+
+Write-Host "2/6 Staging embedded Python runtime (excluding caches/user data)..."
+$srcPy = "C:\Program Files\Freefall\brain\python"
+$dstPy = Join-Path $stage "brain\python"
+robocopy $srcPy $dstPy /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy brain\python failed ($LASTEXITCODE)" }
+
+Write-Host "3/6 Staging Freefall/Echo brain source..."
+robocopy (Join-Path $root "freefall-src\src") (Join-Path $stage "freefall-src\src") /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy freefall-src failed ($LASTEXITCODE)" }
+
+Write-Host "4/6 Staging scrubbed bridge + relocatable paths..."
+foreach ($f in @("bridge.py", "freefall_service.py", "killswitch.py", "local_model.py", "screen.py", "tray.py", "echo.ico", "PROTOCOL-NOTES.md")) {
+  Copy-Item (Join-Path $root "bridge\$f") (Join-Path $stage "bridge\$f") -Force
+}
+# Make staged freefall_service.py and local_model.py 100% relocatable (no hardcoded dev paths)
+$ffSvcPath = Join-Path $stage "bridge\freefall_service.py"
+$ffSvc = Get-Content $ffSvcPath -Raw -Encoding UTF8
+$ffSvc = $ffSvc.Replace(
+  'BRAIN_PY = Path(r"C:\Program Files\Freefall\brain\python\python.exe")',
+  'BRAIN_PY = ROOT / "brain" / "python" / "python.exe"'
+)
+Set-Content -Path $ffSvcPath -Value $ffSvc -Encoding UTF8 -NoNewline
+
+$lmPath = Join-Path $stage "bridge\local_model.py"
+$lm = Get-Content $lmPath -Raw -Encoding UTF8
+$lm = $lm.Replace(
+  '_MERGED_DIR = ROOT.parent / "release" / "echo-vision-1"',
+  '_MERGED_DIR = ROOT / "models" / "echo-vision-1"'
+).Replace(
+  'STT_PY = ROOT.parent / "freefall-src" / ".venv" / "Scripts" / "python.exe"',
+  'STT_PY = ROOT.parent / "brain" / "python" / "python.exe"'
+)
+Set-Content -Path $lmPath -Value $lm -Encoding UTF8 -NoNewline
+
+Write-Host "5/6 Staging llama-vk2 server runtime + stt_server.py + setup wizard + licenses..."
+foreach ($f in @(
+  "llama-server.exe", "llama.dll", "llama-common.dll", "llama-server-impl.dll",
+  "mtmd.dll", "ggml.dll", "ggml-base.dll", "ggml-vulkan.dll", "libomp.dll",
+  "LICENSE-LLVM-OpenMP"
+)) {
+  $srcF = Join-Path $root "local-ai\llama-vk2\$f"
+  if (Test-Path $srcF) { Copy-Item $srcF (Join-Path $stage "local-ai\llama-vk2\$f") -Force }
+}
+Get-ChildItem (Join-Path $root "local-ai\llama-vk2") -Filter "ggml-cpu-*.dll" | ForEach-Object {
+  Copy-Item $_.FullName (Join-Path $stage "local-ai\llama-vk2\$($_.Name)") -Force
+}
+Copy-Item (Join-Path $root "local-ai\stt_server.py") (Join-Path $stage "local-ai\stt_server.py") -Force
+foreach ($f in @("echo_keys.py", "echo_setup_wizard.py", "models.json")) {
+  Copy-Item (Join-Path $inst $f) (Join-Path $stage "installer\$f") -Force
+}
+Copy-Item (Join-Path $root "freefall-src\LICENSE") (Join-Path $stage "LICENSE") -Force
+Copy-Item (Join-Path $root "release\CREDITS.md") (Join-Path $stage "CREDITS.md") -Force
+
+# Secret / personal-path sanity scan on staged text files
+$badHits = @()
+Get-ChildItem $stage -Recurse -Include *.py,*.json,*.md,*.toml -File | Where-Object { $_.FullName -notmatch '\\brain\\python\\' } | ForEach-Object {
+  $txt = Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue
+  if ($txt -match 'sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|AIzaSy[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{16,}|C:\\Users\\[^\\]+\\Desktop\\private-secrets') {
+    $badHits += $_.FullName
+  }
+}
+if ($badHits.Count -gt 0) {
+  throw "ABORT: sensitive data found in installer stage: $($badHits -join ', ')"
+}
+
+Write-Host "6/6 Compiling EchoSetup.exe with Inno Setup 6..."
+$iscc = @(
+  "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+  "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+  "C:\Program Files\Inno Setup 6\ISCC.exe"
+) | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) { throw "ISCC.exe not found" }
+
+& $iscc (Join-Path $inst "EchoSetup.iss")
+if ($LASTEXITCODE -ne 0) { throw "ISCC failed ($LASTEXITCODE)" }
+
+$outExe = Join-Path $root "release\EchoSetup.exe"
+Get-Item $outExe | Select-Object FullName, @{n='MB';e={[math]::Round($_.Length/1MB,2)}}
+Remove-Item $stage -Recurse -Force
+Write-Host "EchoSetup.exe built and stage cleaned!"

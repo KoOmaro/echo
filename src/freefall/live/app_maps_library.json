@@ -1,0 +1,168 @@
+{
+  "schema_version": 1,
+  "store": "shipped",
+  "apps": {
+    "obs64": {
+      "app": "obs64",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Startup Safe Mode prompt: click @\"Run in Normal Mode\"",
+        "App Settings (NEVER use open \"Settings\" — that launches Windows Settings!): click @\"Settings\" inside OBS Controls dock",
+        "Video specs (read-only): click @\"Settings\" > click @\"Video\" > read Base (Canvas) Resolution and FPS > click @\"Cancel\"",
+        "Recording Path: click @\"Settings\" > click @\"Output\" > set Recording Path > click @\"OK\"",
+        "Add Scene / Source: click @\"Add Scene\" (+) > type name > click @\"OK\"; click @\"Add Source\" (+) > click source type > click @\"OK\"",
+        "Record (never Stream): click @\"Start Recording\" > wait > click @\"Stop Recording\""
+      ],
+      "controls": [
+        {"role": "AXButton", "name": "Settings"},
+        {"role": "AXButton", "name": "Cancel"},
+        {"role": "AXButton", "name": "OK"},
+        {"role": "AXButton", "name": "Run in Normal Mode"},
+        {"role": "AXRow", "name": "Video"},
+        {"role": "AXRow", "name": "Output"},
+        {"role": "AXRow", "name": "Audio"}
+      ]
+    },
+    "explorer": {
+      "app": "explorer",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "New folder: press ctrl+shift+n > type name > press enter",
+        "Rename selected file/folder: click @\"name\" > press f2 > type full name > press enter",
+        "Archive folder: right-click @\"folder\" > click @\"7-Zip\" > click @\"Add to <folder>.zip\" (or click @\"Compress to\" > click @\"ZIP file\")",
+        "Search current folder: press ctrl+f > type query > press enter"
+      ],
+      "controls": [
+        {"role": "AXMenuItem", "name": "7-Zip"},
+        {"role": "AXMenuItem", "name": "Compress to"},
+        {"role": "AXMenuItem", "name": "ZIP file"},
+        {"role": "AXButton", "name": "New"}
+      ]
+    },
+    "code": {
+      "app": "code",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "New file + save: press ctrl+n > type code lines > press ctrl+s > press alt+n > type %USERPROFILE%\\...\\file.py > click @\"Save\"",
+        "Run Python file: click @\"Run Python File\" (or press ctrl+shift+p > type \"Python: Run Python File in Terminal\" > press enter)",
+        "Command Palette: press ctrl+shift+p"
+      ],
+      "controls": [
+        {"role": "AXButton", "name": "Run Python File"},
+        {"role": "AXButton", "name": "Save"},
+        {"role": "AXMenuBarItem", "name": "File"},
+        {"role": "AXMenuBarItem", "name": "Terminal"}
+      ]
+    },
+    "msedge": {
+      "app": "msedge",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Address bar: press ctrl+l or use open \"https://...\"",
+        "Downloads: press ctrl+j; History: press ctrl+h",
+        "Excalidraw flowchart: click @\"More tools\" > click @\"Mermaid to Excalidraw\" > click @\"Insert\" > press ctrl+shift+e > click @\"Download PNG\"",
+        "Gmail (ES): click @\"Redactar\" > click @\"Asunto\" (or type recipient > press tab; never press enter in Para/Destinatarios) > type subject > press tab > type body > press ctrl+a > click @\"Opciones de formato\" > click @\"Fuente\" > click @\"Georgia\" (never click Más opciones de envío for formatting)"
+      ],
+      "controls": [
+        {"role": "AXButton", "name": "More tools"},
+        {"role": "AXMenuItem", "name": "Mermaid to Excalidraw"},
+        {"role": "AXButton", "name": "Insert"},
+        {"role": "AXButton", "name": "Download PNG"},
+        {"role": "AXButton", "name": "Save"},
+        {"role": "AXButton", "name": "Redactar"},
+        {"role": "AXButton", "name": "Opciones de formato"},
+        {"role": "AXButton", "name": "Fuente"},
+        {"role": "AXButton", "name": "Enviar"}
+      ]
+    },
+    "notepad": {
+      "app": "notepad",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "New tab + save as: press ctrl+n > press ctrl+s > press alt+n > type %USERPROFILE%\\...\\file.txt > click @\"Save\"",
+        "Replace all text + save: press ctrl+a > type lines > press ctrl+s"
+      ],
+      "controls": [
+        {"role": "AXButton", "name": "Save"},
+        {"role": "AXMenuBarItem", "name": "File"},
+        {"role": "AXMenuBarItem", "name": "Edit"}
+      ]
+    },
+    "settings": {
+      "app": "settings",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Direct pages: open \"ms-settings:display\", \"ms-settings:sound\", \"ms-settings:bluetooth\", \"ms-settings:network-wifi\", \"ms-settings:windowsupdate\""
+      ],
+      "controls": [
+        {"role": "AXComboBox", "name": "Scale"},
+        {"role": "AXComboBox", "name": "Display resolution"}
+      ]
+    },
+    "mspaint": {
+      "app": "mspaint",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Save image: press ctrl+s > press alt+n > type %USERPROFILE%\\...\\drawing.png > click @\"Save\"",
+        "Resize/Skew: press ctrl+w"
+      ],
+      "controls": [
+        {"role": "AXButton", "name": "Save"},
+        {"role": "AXButton", "name": "Brushes"},
+        {"role": "AXButton", "name": "Shapes"}
+      ]
+    },
+    "taskmgr": {
+      "app": "taskmgr",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Tabs: click @\"Processes\", @\"Performance\", @\"Startup apps\", @\"Details\""
+      ],
+      "controls": [
+        {"role": "AXTab", "name": "Processes"},
+        {"role": "AXTab", "name": "Performance"},
+        {"role": "AXTab", "name": "Startup apps"}
+      ]
+    },
+    "vlc": {
+      "app": "vlc",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "Preferences: press ctrl+p",
+        "Open File: press ctrl+o; Open Network Stream: press ctrl+n"
+      ],
+      "controls": [
+        {"role": "AXMenuBarItem", "name": "Media"},
+        {"role": "AXMenuBarItem", "name": "Tools"},
+        {"role": "AXButton", "name": "Play"}
+      ]
+    },
+    "photoshop": {
+      "app": "photoshop",
+      "app_version": "",
+      "win_lang": "en-US",
+      "routes": [
+        "New document: press ctrl+n > set Width/Height > click @\"Create\"",
+        "Tools: press g (Gradient), press t (Text, commit with press escape), press v (Move)",
+        "Place image: click @\"File\" > click @\"Place Embedded...\" > press alt+n > type full path > click @\"Place\" > press enter",
+        "Export PNG: click @\"File\" > click @\"Export\" > click @\"Quick Export as PNG\" (or File > Save a Copy...)"
+      ],
+      "controls": [
+        {"role": "AXMenuBarItem", "name": "File"},
+        {"role": "AXMenuBarItem", "name": "Layer"},
+        {"role": "AXButton", "name": "Create"},
+        {"role": "AXButton", "name": "Save"},
+        {"role": "AXButton", "name": "OK"}
+      ]
+    }
+  }
+}

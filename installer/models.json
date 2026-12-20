@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "min_free_disk_gb": 12.0,
+  "vram_q8_threshold_gb": 12.0,
+  "models": [
+    {
+      "id": "echo_vision_1_q8",
+      "name": "Echo Vision 1 Q8_0 (Best accuracy, >= 12 GB VRAM)",
+      "dest_rel": "local-ai/models/echo-vision-1/echo-vision-1-Q8_0.gguf",
+      "url": "https://huggingface.co/deegoo/echo-vision-1/resolve/main/echo-vision-1-Q8_0.gguf",
+      "approx_mb": 8305,
+      "min_vram_gb": 12.0,
+      "tier": "high_vram",
+      "required": true,
+      "placeholder": false
+    },
+    {
+      "id": "echo_vision_1_q4",
+      "name": "Echo Vision 1 Q4_K_M (Compact, < 12 GB VRAM)",
+      "dest_rel": "local-ai/models/echo-vision-1/echo-vision-1-Q4_K_M.gguf",
+      "url": "https://huggingface.co/deegoo/echo-vision-1/resolve/main/echo-vision-1-Q4_K_M.gguf",
+      "approx_mb": 4794,
+      "max_vram_gb": 12.0,
+      "tier": "standard_vram",
+      "required": true,
+      "placeholder": false
+    },
+    {
+      "id": "echo_vision_1_mmproj",
+      "name": "Echo Vision 1 Vision Encoder (mmproj F16)",
+      "dest_rel": "local-ai/models/echo-vision-1/echo-vision-1-mmproj-F16.gguf",
+      "url": "https://huggingface.co/deegoo/echo-vision-1/resolve/main/echo-vision-1-mmproj-F16.gguf",
+      "approx_mb": 1044,
+      "required": true,
+      "placeholder": false
+    },
+    {
+      "id": "parakeet_stt",
+      "name": "Parakeet v3 On-Device Speech Recognition (ONNX)",
+      "dest_rel": "local-ai/models/parakeet-tdt-0.6b-v3",
+      "hf_repo": "istupakov/onnx-asr",
+      "approx_mb": 650,
+      "required": true,
+      "installer_hook": "parakeet_prefetch"
+    },
+    {
+      "id": "kokoro_tts_model",
+      "name": "Kokoro-82M Natural Local Voice (ONNX, Apache-2.0)",
+      "dest_rel": "local-ai/voices/kokoro/kokoro-v1.0.onnx",
+      "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx",
+      "approx_mb": 311,
+      "license": "Apache-2.0",
+      "required": true
+    },
+    {
+      "id": "kokoro_tts_voices",
+      "name": "Kokoro-82M Voice Pack (Apache-2.0)",
+      "dest_rel": "local-ai/voices/kokoro/voices-v1.0.bin",
+      "url": "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin",
+      "approx_mb": 27,
+      "license": "Apache-2.0",
+      "required": true
+    }
+  ]
+}

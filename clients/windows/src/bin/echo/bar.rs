@@ -1,0 +1,1868 @@
+//! The Echo bar: a pill at the top of the screen, expanded on a click or
+//! Ctrl+Alt+E into a panel with a text box, a mic button, Live, Stop, the
+//! steps of the running task and its result.
+//!
+//! A layered window with per-pixel alpha, so clicks fall through everywhere
+//! but its own shapes. Always on top, hidden from screen capture (the agent
+//! and the phone's view never see it), never activated unless the user types
+//! in it, and it steps aside (lets input through) when Freefall's pointer
+//! will land on it. Idle, it draws nothing and runs no timer.
+
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
+
+use freefall_windows::win::paint::{self, Palette, Pen, Rgba, Surface};
+use serde_json::{Value, json};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint,
+};
+use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE,
+    TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN,
+    VK_RIGHT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    BringWindowToTop, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetCursorPos,
+    GetForegroundWindow, GetMessageExtraInfo, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, IDC_ARROW,
+    IDC_HAND, IDC_IBEAM, DestroyWindow, IsWindow, KillTimer, LoadCursorW, LoadIconW, MSG, PostQuitMessage, RegisterClassW,
+    SC_MINIMIZE, SC_RESTORE, SPI_GETCLIENTAREAANIMATION, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCursor, SetForegroundWindow, SetTimer, SetWindowDisplayAffinity,
+    SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, TranslateMessage, WA_INACTIVE, WDA_EXCLUDEFROMCAPTURE,
+    WM_ACTIVATE, WM_APP, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_RBUTTONUP, WM_SETCURSOR, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU,
+};
+use windows::core::{PCWSTR, w};
+
+use windows::Win32::Graphics::Direct2D::Common::{D2D_SIZE_F, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_OPEN};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1_ARC_SEGMENT, D2D1_ARC_SIZE_SMALL, D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+};
+
+use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+
+use crate::link::Link;
+use crate::{menu, pair, store};
+
+/// Must match `freefall_windows::win::input::ECHO_BAR_CLASS`.
+pub const CLASS: PCWSTR = w!("EchoBarWindow");
+/// Show the bar (wparam 1: and the pairing code): from a second launch.
+pub const WM_SHOW: u32 = WM_APP + 0x52;
+const WM_LINK: u32 = WM_APP + 0x53;
+/// From the pairing window: wparam 1 = make a new token.
+pub const WM_PAIR: u32 = WM_APP + 0x54;
+
+const STEP_ASIDE: u32 = freefall_windows::win::input::ECHO_BAR_STEP_ASIDE;
+
+const T_ANIM: usize = 1;
+const T_ASIDE: usize = 2;
+const T_CARET: usize = 3;
+const T_FLASH: usize = 4;
+const T_CAPTION: usize = 5;
+const T_PAINT: usize = 6;
+const HOTKEY_ID: i32 = 7;
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
+const MARGIN: f32 = 26.0; // room for shadow and soft orb glow without ever clipping the top screen edge
+const EVENT_TAG: i64 = freefall_client_core::safety::EVENT_TAG;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Hit {
+    Header,
+    Input,
+    Mic,
+    Send,
+    Resume,
+    Stop,
+}
+
+#[derive(Clone, Copy)]
+struct R {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+impl R {
+    fn has(&self, x: f32, y: f32) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+#[derive(Default, PartialEq, Clone, Copy)]
+enum LinkState {
+    #[default]
+    Starting,
+    Up,
+    Failed,
+}
+
+#[derive(Default)]
+struct Bar {
+    hwnd: HWND,
+    link: Option<Link>,
+    place: Option<store::Place>,
+    expanded: bool,
+    visible: bool,
+    link_state: LinkState,
+    // From the bridge.
+    busy: bool,
+    paused: bool,
+    paused_detail: Option<String>,
+    live: bool,
+    auto_live_sent: bool,
+    voice: bool,
+    recording: bool,
+    voice_level: f32,
+    voice_smooth: f32,
+    orb_phase: f32,
+    last_anim: Option<Instant>,
+    task_id: Option<String>,
+    label: String,
+    steps: Vec<String>,
+    result: Option<(bool, String)>,
+    waiting_ok: Option<String>,
+    transcript: Vec<(bool, String)>, // (agent, text)
+    model: String,
+    flash: Option<String>,
+    caption: Option<String>,
+    // The text box.
+    input: Vec<u16>,
+    caret: usize,
+    all: bool,
+    focused: bool,
+    caret_on: bool,
+    prev_front: isize,
+    // Pointer.
+    hits: Vec<(Hit, R)>,
+    hover: Option<Hit>,
+    tracking: bool,
+    drag: Option<(POINT, store::Place, bool)>,
+    aside: bool,
+    anim: Option<u32>,
+    started: Option<Instant>,
+    hotkey: bool,
+    pair_wanted: bool,
+    win: (i32, i32, i32, i32), // x, y, w, h of the window
+    paint_pending: bool,
+    surface: Option<(i32, i32, Surface)>,
+}
+
+thread_local! {
+    static BAR: RefCell<Bar> = RefCell::new(Bar::default());
+}
+
+fn with<T>(f: impl FnOnce(&mut Bar) -> T) -> Option<T> {
+    BAR.with(|b| b.try_borrow_mut().ok().map(|mut b| f(&mut b)))
+}
+
+// --- place and scale ----------------------------------------------------------
+
+fn monitor_k(p: store::Place) -> f32 {
+    // SAFETY: plain monitor queries.
+    unsafe {
+        let m = MonitorFromPoint(POINT { x: p.cx, y: p.top + 4 }, MONITOR_DEFAULTTOPRIMARY);
+        let (mut dx, mut dy) = (96u32, 96u32);
+        let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        dx.max(96) as f32 / 96.0
+    }
+}
+
+fn default_place() -> store::Place {
+    // SAFETY: plain monitor queries.
+    unsafe {
+        let m = MonitorFromPoint(POINT { x: 0, y: 0 }, MONITOR_DEFAULTTOPRIMARY);
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let _ = GetMonitorInfoW(m, &mut info);
+        let w = info.rcWork;
+        let (mut dx, mut dy) = (96u32, 96u32);
+        let _ = GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dx, &mut dy);
+        store::Place {
+            cx: (w.left + w.right) / 2,
+            top: w.top + (14.0 * dx as f32 / 96.0) as i32,
+            visible: true,
+        }
+    }
+}
+
+fn on_a_monitor(p: store::Place) -> bool {
+    // SAFETY: a plain query.
+    !unsafe { MonitorFromPoint(POINT { x: p.cx, y: p.top + 4 }, MONITOR_DEFAULTTONULL) }.is_invalid()
+}
+
+// --- what the bar says ------------------------------------------------------
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mood {
+    Idle,
+    Listening,
+    Thinking,
+    Working,
+    Paused,
+    Hold,
+    Off,
+}
+
+fn mood(b: &Bar) -> Mood {
+    match b.link_state {
+        LinkState::Failed => Mood::Off,
+        LinkState::Starting => Mood::Thinking,
+        LinkState::Up if b.waiting_ok.is_some() => Mood::Hold,
+        LinkState::Up if b.paused => Mood::Paused,
+        LinkState::Up if b.recording || b.live => Mood::Listening,
+        LinkState::Up if b.busy && matches!(b.label.as_str(), "" | "Thinking" | "Starting") => Mood::Thinking,
+        LinkState::Up if b.busy => Mood::Working,
+        LinkState::Up => Mood::Idle,
+    }
+}
+
+/// The one word under the orb (None: the orb alone).
+fn status(b: &Bar) -> Option<String> {
+    match b.link_state {
+        LinkState::Failed => return Some("Echo didn't start".into()),
+        LinkState::Starting => return Some("Starting".into()),
+        LinkState::Up => {}
+    }
+    if b.waiting_ok.is_some() {
+        return Some("Waiting for your OK".into());
+    }
+    if b.paused {
+        return Some(
+            b.paused_detail
+                .clone()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "Paused · say continue".into()),
+        );
+    }
+    if let Some(f) = &b.flash {
+        return Some(f.clone());
+    }
+    // Replies & status belong ONLY in the cursor bubble — never show a 'Live' or
+    // duplicate 'Working' label under the orb.
+    None
+}
+
+/// How often the cloud moves, in ms (None: it holds still). Idle it only
+/// floats, slowly and at a low frame rate; with Windows' animation effects
+/// off it moves only while something happens.
+fn frame_ms(b: &Bar) -> Option<u32> {
+    match mood(b) {
+        Mood::Off => None,
+        Mood::Idle if b.expanded && b.focused => Some(80),
+        Mood::Idle => animations_on().then_some(80),
+        _ => Some(33),
+    }
+}
+
+fn animations_on() -> bool {
+    let mut on = windows::core::BOOL(1);
+    // SAFETY: reads one system setting into a local.
+    unsafe {
+        let _ = SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(&mut on as *mut _ as *mut std::ffi::c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+    }
+    on.as_bool()
+}
+
+// --- layout and drawing -------------------------------------------------------
+
+const ORB: f32 = 54.0;
+const INPUT_W: f32 = 460.0;
+const CAPTION_W: f32 = 440.0;
+const TAU: f32 = std::f32::consts::TAU;
+
+/// The cloud's puffs: (angle in degrees, distance from the centre, radius),
+/// in units of its radius. The app icon is drawn from the same numbers.
+const PUFFS: [(f32, f32, f32); 7] = [
+    (0.0, 0.0, 0.60),
+    (-100.0, 0.40, 0.46),
+    (-38.0, 0.44, 0.42),
+    (22.0, 0.43, 0.45),
+    (84.0, 0.42, 0.44),
+    (146.0, 0.45, 0.40),
+    (205.0, 0.43, 0.46),
+];
+const EDGE_N: usize = 180;
+
+/// The cloud's outline: its edge's distance from the centre at EDGE_N
+/// angles (largest 0.98). `wob` makes the puffs breathe, each in its own time.
+fn cloud_edge(wob: Option<(f32, f32, f32)>) -> [f32; EDGE_N] {
+    let mut best = [0f32; EDGE_N];
+    for (j, (ang, dist, r)) in PUFFS.iter().enumerate() {
+        // (time, how much, how fast): each puff breathes in its own time.
+        let r = match wob {
+            Some((t, amp, speed)) => r * (1.0 + amp * (t * speed + j as f32 * 1.7).sin()),
+            None => *r,
+        };
+        let (px, py) = (dist * ang.to_radians().cos(), dist * ang.to_radians().sin());
+        for (i, e) in best.iter_mut().enumerate() {
+            let th = -std::f32::consts::PI + i as f32 * TAU / EDGE_N as f32;
+            let bd = px * th.cos() + py * th.sin();
+            let disc = bd * bd - (px * px + py * py - r * r);
+            if disc >= 0.0 {
+                *e = e.max(bd + disc.sqrt());
+            }
+        }
+    }
+    // Soften the joins between puffs a little.
+    let k = 2usize;
+    let mut out = [0f32; EDGE_N];
+    for (i, o) in out.iter_mut().enumerate() {
+        let sm: f32 = (0..=2 * k).map(|d| best[(i + EDGE_N + d - k) % EDGE_N]).sum::<f32>() / (2 * k + 1) as f32;
+        *o = (best[i] * 0.6 + sm * 0.4).max(sm);
+    }
+    let max = out.iter().cloned().fold(0.0, f32::max).max(1e-3);
+    out.map(|e| e / max * 0.98)
+}
+
+/// The cloud's colours, light to deep.
+fn orb_colors(m: Mood) -> [Rgba; 4] {
+    let p = Palette::new(true);
+    match m {
+        Mood::Paused => [
+            Rgba::hex(0xF5D9E4, 0.82),
+            p.canopy_hi.alpha(0.76),
+            p.canopy.alpha(0.72),
+            p.canopy_deep.alpha(0.74),
+        ],
+        Mood::Hold => [Rgba::hex(0xFFF5D6, 1.0), Rgba::hex(0xFFD060, 1.0), p.hold, p.hold_deep],
+        Mood::Off => [
+            Rgba::hex(0xF0F0F4, 1.0),
+            Rgba::hex(0xBDBDC6, 1.0),
+            Rgba::hex(0x8E8E9A, 1.0),
+            Rgba::hex(0x5E5E6A, 1.0),
+        ],
+        _ => [Rgba::hex(0xFFF2EA, 1.0), p.canopy_hi, p.canopy, p.canopy_deep],
+    }
+}
+
+/// Echo's cloud: soft and glassy. It breathes while it listens, and its
+/// puffs drift and its light turns while it works.
+fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: bool, voice_level: f32) {
+    // Each mood moves its own way (no outer ring/circle, NO rotation/jerks while listening):
+    //   idle      very slow, calm breathing morph (~5.0 s cycle);
+    //   listening smooth growth (~8-20%, scaled by attack/release smoothed mic level)
+    //             + gentle faster phase-continuous morph; ZERO rotation;
+    //   thinking  soft morph while its highlight circles;
+    //   working   lively morph while its highlight circles;
+    //   paused    calm orb (no glow unless ECHO_SCREEN_GLOW=1) + 'Paused · say continue' pill;
+    //   waiting   breathes slowly, amber.
+    let vl = voice_level.clamp(0.0, 1.0);
+    let (amp, light, bob, size_scale, pulse) = match m {
+        Mood::Idle => (0.026, 0.25, 1.4, 1.00, 0.012),
+        Mood::Listening => (0.052 + 0.042 * vl, 0.45, 0.0, 1.08 + 0.12 * vl, 0.024),
+        Mood::Thinking => (0.045, 1.6, 0.8, 1.02, 0.0),
+        Mood::Working => (0.045, 2.2, 0.0, 1.03, 0.0),
+        Mood::Paused => (0.018, 0.3, 0.4, 0.96, 0.01),
+        Mood::Hold => (0.03, 0.4, 0.0, 1.00, 0.025),
+        Mood::Off => (0.0, 0.0, 0.0, 1.00, 0.0),
+    };
+    let breath_rate = if m == Mood::Listening { TAU / 1.4 } else { TAU / 5.0 };
+    let r_draw = r * (size_scale + pulse * (t * breath_rate).sin());
+    let cy = cy + bob * (t * TAU / 5.0).sin() * (r / 27.0);
+    // Phase-continuous morph: passing (phase, amp, 1.0) guarantees ZERO jumps even when mic level changes!
+    let wob = (m != Mood::Off).then_some((phase, amp, 1.0));
+    let spin = 0.0f32; // Never rotate the cloud — prevents any jerky spin while listening/talking.
+    let c = orb_colors(m);
+    let glow_opt_in = matches!(
+        std::env::var("ECHO_SCREEN_GLOW").ok().as_deref().map(str::trim),
+        Some("1" | "true" | "TRUE" | "yes")
+    );
+    let glow = if m == Mood::Paused && !glow_opt_in {
+        0.0
+    } else {
+        (if hover {
+            0.52
+        } else if m == Mood::Idle {
+            0.18
+        } else if m == Mood::Listening {
+            0.44 + 0.34 * vl
+        } else if m == Mood::Paused {
+            0.22
+        } else if m == Mood::Thinking {
+            0.30 + 0.10 * (t * TAU * 0.8).sin()
+        } else {
+            0.36
+        })
+        .min(0.84)
+    };
+    if glow > 0.001 {
+        // Keep the ambient soft glow strictly inside the window bounds so it never
+        // clips into a flat pink horizontal line at the top edge of the screen.
+        let glow_r = (r_draw * (1.38 + 0.14 * vl)).min((cy - 2.0).max(r_draw * 1.12));
+        pen.circle(
+            cx,
+            cy,
+            glow_r,
+            pen.radial(
+                paint::v(cx, cy),
+                glow_r,
+                glow_r,
+                &[(0.45, c[2].alpha(glow)), (1.0, c[2].alpha(0.0))],
+            ),
+        );
+    }
+    let r = r_draw;
+    let edge = cloud_edge(wob);
+    let pts: Vec<(f32, f32)> = edge
+        .iter()
+        .enumerate()
+        .map(|(i, e)| {
+            let th = -std::f32::consts::PI + i as f32 * TAU / EDGE_N as f32;
+            let th = th + spin;
+            (cx + th.cos() * e * r, cy + th.sin() * e * r)
+        })
+        .collect();
+    let Some(shape) = paint::polygon(pen, &pts) else { return };
+    let a = -2.27
+        + 0.35 * (t * light).sin()
+        + if matches!(m, Mood::Thinking | Mood::Working) {
+            t * light
+        } else {
+            0.0
+        };
+    let (hx, hy) = (cx + a.cos() * 0.5 * r, cy + a.sin() * 0.5 * r);
+    pen.fill(
+        &shape,
+        pen.radial(
+            paint::v(hx, hy),
+            r * 1.6,
+            r * 1.6,
+            &[(0.0, c[0]), (0.35, c[1]), (0.7, c[2]), (1.0, c[3])],
+        ),
+    );
+    pen.stroke(&shape, pen.solid(Rgba::hex(0xFFFFFF, 0.35)), 1.3);
+    // Gloss: a highlight on top, a little bounce light below.
+    pen.ellipse(
+        cx - 0.22 * r,
+        cy - 0.45 * r,
+        0.5 * r,
+        0.26 * r,
+        pen.radial(
+            paint::v(cx - 0.22 * r, cy - 0.45 * r),
+            0.5 * r,
+            0.26 * r,
+            &[(0.0, Rgba::hex(0xFFFFFF, 0.9)), (1.0, Rgba::hex(0xFFFFFF, 0.0))],
+        ),
+    );
+    pen.ellipse(
+        cx + 0.15 * r,
+        cy + 0.6 * r,
+        0.45 * r,
+        0.16 * r,
+        pen.radial(
+            paint::v(cx + 0.15 * r, cy + 0.6 * r),
+            0.45 * r,
+            0.16 * r,
+            &[(0.0, Rgba::hex(0xFFFFFF, 0.25)), (1.0, Rgba::hex(0xFFFFFF, 0.0))],
+        ),
+    );
+}
+
+/// A microphone: a capsule in a U-shaped holder on a short stand.
+fn mic_glyph(pen: &Pen, mx: f32, my: f32, k: f32, ink: Rgba) {
+    pen.round_rect(mx - 3.4 * k, my - 9.0 * k, 6.8 * k, 11.5 * k, 3.4 * k, pen.solid(ink));
+    let (l, r) = (
+        paint::v(mx - 6.5 * k, my - 2.0 * k),
+        paint::v(mx + 6.5 * k, my - 2.0 * k),
+    );
+    if let Some(geo) = pen.path(|s| unsafe {
+        s.BeginFigure(l, D2D1_FIGURE_BEGIN_HOLLOW);
+        s.AddArc(&D2D1_ARC_SEGMENT {
+            point: r,
+            size: D2D_SIZE_F {
+                width: 6.5 * k,
+                height: 6.5 * k,
+            },
+            rotationAngle: 0.0,
+            sweepDirection: D2D1_SWEEP_DIRECTION_COUNTER_CLOCKWISE,
+            arcSize: D2D1_ARC_SIZE_SMALL,
+        });
+        s.EndFigure(D2D1_FIGURE_END_OPEN);
+    }) {
+        pen.stroke(&geo, pen.solid(ink), 1.6 * k);
+    }
+    pen.line(paint::v(mx, my + 4.5 * k), paint::v(mx, my + 8.5 * k), ink, 1.6 * k);
+    pen.line(
+        paint::v(mx - 3.5 * k, my + 8.5 * k),
+        paint::v(mx + 3.5 * k, my + 8.5 * k),
+        ink,
+        1.6 * k,
+    );
+}
+
+/// A dark capsule or bubble.
+fn plate(pen: &Pen, x: f32, y: f32, w: f32, h: f32, rad: f32, k: f32) {
+    pen.shadow(x, y, w, h, rad, k);
+    pen.round_rect(x, y, w, h, rad, pen.solid(Rgba::hex(0x17181E, 1.0)));
+    pen.round_rect_line(x, y, w, h, rad, Rgba::hex(0xFFFFFF, 0.10), k);
+}
+
+/// Lays the bar out (and draws it when `pen` is given): its size in physical
+/// pixels and where its controls are. A column, centred: the orb; under it
+/// the status label (with a stop while a task runs); the text field when
+/// open; and Echo's last words in a caption.
+fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)>), String> {
+    // The bar's capsules are always dark glass (#17181E), so use the dark-mode Echo palette.
+    let p = Palette::new(true);
+    let m = MARGIN * k;
+    let white = Rgba::hex(0xFFFFFF, 1.0);
+    let t = b.started.map(|s| s.elapsed().as_secs_f32()).unwrap_or(0.0);
+    let md = mood(b);
+    let mut hits = Vec::new();
+
+    // Measure everything first: the window is as wide as its widest part.
+    let d = ORB * k;
+    let label = status(b)
+        .map(|w| paint::text(&w, 12.5 * k, 600, 400.0 * k, false))
+        .transpose()?;
+    let resume = b.paused && !b.busy;
+    let stop = b.busy || b.paused;
+    let extra_w = match (resume, stop) {
+        (true, true) => 68.0 * k,
+        (false, true) => 46.0 * k,
+        _ => 24.0 * k,
+    };
+    let label_w = label.as_ref().map(|t| t.width + extra_w);
+    let caption = b
+        .caption
+        .as_ref()
+        .map(|c| paint::text(c, 14.0 * k, 500, CAPTION_W * k - 28.0 * k, true))
+        .transpose()?;
+    let mut inner_w = d * 1.6;
+    if let Some(w) = label_w {
+        inner_w = inner_w.max(w);
+    }
+    if b.expanded {
+        inner_w = inner_w.max(INPUT_W * k);
+    }
+    if let Some(c) = &caption {
+        inner_w = inner_w.max(c.width + 28.0 * k);
+    }
+    let width = inner_w + 2.0 * m;
+    let cx = width / 2.0;
+
+    // The orb.
+    let oy = m;
+    hits.push((
+        Hit::Header,
+        R {
+            x: cx - d / 2.0,
+            y: oy,
+            w: d,
+            h: d,
+        },
+    ));
+    if let Some(pen) = pen {
+        orb(
+            pen,
+            cx,
+            oy + d / 2.0,
+            d / 2.0,
+            md,
+            t,
+            b.orb_phase,
+            b.hover == Some(Hit::Header),
+            b.voice_smooth,
+        );
+    }
+    let mut y = oy + d + 7.0 * k;
+
+    // The label.
+    if let (Some(tx), Some(lw)) = (&label, label_w) {
+        let h = 26.0 * k;
+        let x = cx - lw / 2.0;
+        let stop_r = R {
+            x: x + lw - 24.0 * k,
+            y: y + 3.0 * k,
+            w: 20.0 * k,
+            h: 20.0 * k,
+        };
+        let resume_r = R {
+            x: stop_r.x - 23.0 * k,
+            y: y + 3.0 * k,
+            w: 20.0 * k,
+            h: 20.0 * k,
+        };
+        if resume {
+            hits.insert(0, (Hit::Resume, resume_r));
+        }
+        if stop {
+            hits.insert(0, (Hit::Stop, stop_r));
+        }
+        if let Some(pen) = pen {
+            plate(pen, x, y, lw, h, h / 2.0, k);
+            pen.text(
+                tx,
+                x + 12.0 * k,
+                y + (h - tx.height) / 2.0,
+                pen.solid(white.alpha(0.95)),
+            );
+            if resume {
+                let (rx, ry) = (resume_r.x + resume_r.w / 2.0, resume_r.y + resume_r.h / 2.0);
+                let hot = b.hover == Some(Hit::Resume);
+                pen.circle(
+                    rx,
+                    ry,
+                    9.0 * k,
+                    pen.solid(if hot { p.landed } else { p.landed.alpha(0.82) }),
+                );
+                if let Some(tri) = paint::polygon(
+                    pen,
+                    &[
+                        (rx - 2.3 * k, ry - 3.6 * k),
+                        (rx + 3.8 * k, ry),
+                        (rx - 2.3 * k, ry + 3.6 * k),
+                    ],
+                ) {
+                    pen.fill(&tri, pen.solid(white));
+                }
+            }
+            if stop {
+                let (sx, sy) = (stop_r.x + stop_r.w / 2.0, stop_r.y + stop_r.h / 2.0);
+                let hot = b.hover == Some(Hit::Stop);
+                pen.circle(
+                    sx,
+                    sy,
+                    9.0 * k,
+                    pen.solid(if hot { p.cutaway } else { Rgba::hex(0xFFFFFF, 0.16) }),
+                );
+                pen.round_rect(sx - 3.2 * k, sy - 3.2 * k, 6.4 * k, 6.4 * k, 1.2 * k, pen.solid(white));
+            }
+        }
+        y += h + 8.0 * k;
+    }
+
+    // The text field.
+    if b.expanded {
+        let w = INPUT_W * k;
+        let h = 48.0 * k;
+        let x = cx - w / 2.0;
+        let send = R {
+            x: x + w - 42.0 * k,
+            y: y + 7.0 * k,
+            w: 34.0 * k,
+            h: 34.0 * k,
+        };
+        let mic = R {
+            x: send.x - 38.0 * k,
+            y: y + 8.0 * k,
+            w: 32.0 * k,
+            h: 32.0 * k,
+        };
+        let field = R {
+            x: x + 20.0 * k,
+            y,
+            w: mic.x - x - 26.0 * k,
+            h,
+        };
+        hits.insert(0, (Hit::Send, send));
+        hits.insert(0, (Hit::Mic, mic));
+        hits.push((Hit::Input, field));
+        if let Some(pen) = pen {
+            plate(pen, x, y, w, h, h / 2.0, k);
+            if b.focused {
+                pen.round_rect_line(
+                    x - 1.0 * k,
+                    y - 1.0 * k,
+                    w + 2.0 * k,
+                    h + 2.0 * k,
+                    h / 2.0 + 1.0 * k,
+                    p.canopy.alpha(0.65),
+                    1.5 * k,
+                );
+            }
+            let shown = String::from_utf16_lossy(&b.input);
+            pen.clip(field.x, y + 4.0 * k, field.w, h - 8.0 * k);
+            let caret_top = y + 15.0 * k;
+            let caret_bot = y + h - 15.0 * k;
+            if shown.is_empty() {
+                let ph = paint::text("Tell Echo what to do", 15.0 * k, 400, field.w, false)?;
+                pen.text(&ph, field.x, y + (h - ph.height) / 2.0, pen.solid(white.alpha(0.42)));
+                if b.focused && b.caret_on {
+                    pen.line(
+                        paint::v(field.x, caret_top),
+                        paint::v(field.x, caret_bot),
+                        white,
+                        1.2 * k,
+                    );
+                }
+            } else {
+                let tx = paint::text(&shown, 15.0 * k, 400, 100_000.0, false)?;
+                let cxr = tx.caret_x(b.caret as u32);
+                let scroll = (cxr - field.w + 4.0 * k).max(0.0);
+                if b.all {
+                    pen.round_rect(
+                        field.x - scroll,
+                        y + 12.0 * k,
+                        tx.width,
+                        h - 24.0 * k,
+                        3.0 * k,
+                        pen.solid(p.sky.alpha(0.4)),
+                    );
+                }
+                pen.text(&tx, field.x - scroll, y + (h - tx.height) / 2.0, pen.solid(white));
+                if b.focused && b.caret_on {
+                    let xx = field.x - scroll + cxr;
+                    pen.line(paint::v(xx, caret_top), paint::v(xx, caret_bot), white, 1.2 * k);
+                }
+            }
+            pen.unclip();
+            // The mic.
+            let (mx, my) = (mic.x + mic.w / 2.0, mic.y + mic.h / 2.0);
+            let hot = b.hover == Some(Hit::Mic) || b.recording;
+            if hot {
+                pen.circle(
+                    mx,
+                    my,
+                    15.0 * k,
+                    pen.solid(if b.recording {
+                        p.cutaway.alpha(0.92)
+                    } else {
+                        Rgba::hex(0xFFFFFF, 0.10)
+                    }),
+                );
+            }
+            let ink = white.alpha(if hot { 1.0 } else { 0.72 });
+            mic_glyph(pen, mx, my, k, ink);
+            // Send: a small orb with an arrow, lit once there is text.
+            let (sx, sy) = (send.x + send.w / 2.0, send.y + send.h / 2.0);
+            let ready = !b.input.is_empty();
+            let c = orb_colors(Mood::Idle);
+            if ready {
+                pen.circle(
+                    sx,
+                    sy,
+                    16.0 * k,
+                    pen.radial(
+                        paint::v(sx - 5.0 * k, sy - 6.0 * k),
+                        22.0 * k,
+                        22.0 * k,
+                        &[(0.0, c[0]), (0.35, c[1]), (0.75, c[2]), (1.0, c[3])],
+                    ),
+                );
+            } else {
+                pen.circle(sx, sy, 16.0 * k, pen.solid(Rgba::hex(0xFFFFFF, 0.12)));
+            }
+            let ink = white.alpha(if ready { 1.0 } else { 0.5 });
+            pen.line(paint::v(sx, sy + 6.5 * k), paint::v(sx, sy - 6.0 * k), ink, 2.0 * k);
+            pen.line(
+                paint::v(sx - 5.0 * k, sy - 1.0 * k),
+                paint::v(sx, sy - 6.5 * k),
+                ink,
+                2.0 * k,
+            );
+            pen.line(
+                paint::v(sx + 5.0 * k, sy - 1.0 * k),
+                paint::v(sx, sy - 6.5 * k),
+                ink,
+                2.0 * k,
+            );
+        }
+        y += h + 8.0 * k;
+    }
+
+    // Echo's words.
+    if let Some(c) = &caption {
+        let w = c.width + 28.0 * k;
+        let h = c.height + 18.0 * k;
+        let x = cx - w / 2.0;
+        if let Some(pen) = pen {
+            plate(pen, x, y, w, h, 14.0 * k, k);
+            pen.text(c, x + 14.0 * k, y + 9.0 * k, pen.solid(white.alpha(0.95)));
+        }
+        y += h + 8.0 * k;
+    }
+    let _ = m;
+    Ok((width, y - 8.0 * k + m, hits))
+}
+
+/// Lay out, draw and show the bar where it belongs.
+/// Ask for a repaint; however many changes arrive first, it paints once.
+fn redraw(b: &mut Bar) {
+    if !b.paint_pending && !b.hwnd.is_invalid() {
+        b.paint_pending = true;
+        // A timer: Windows sends WM_TIMER only once nothing else is queued,
+        // so a burst of keys or updates becomes one frame.
+        // SAFETY: a timer on our own window.
+        unsafe {
+            SetTimer(Some(b.hwnd), T_PAINT, 1, None);
+        }
+    }
+}
+
+fn paint_now(b: &mut Bar) {
+    b.paint_pending = false;
+    if !b.visible {
+        return;
+    }
+    let Some(place) = b.place else { return };
+    let k = monitor_k(place);
+    let Ok((w, h, _)) = compose(b, k, None) else { return };
+    let (wi, hi) = (w.ceil() as i32, h.ceil() as i32);
+    // Reuse the canvas while the bar keeps its size (making one costs far
+    // more than drawing on it).
+    let t0 = Instant::now();
+    let mut s = match b.surface.take() {
+        Some((sw, sh, s)) if (sw, sh) == (wi, hi) => s,
+        _ => match Surface::new_software(wi, hi) {
+            Ok(s) => s,
+            Err(_) => return,
+        },
+    };
+    let mut hits = Vec::new();
+    let drawn = s.draw(|pen| {
+        let (_, _, hh) = compose(b, k, Some(pen))?;
+        hits = hh;
+        Ok(())
+    });
+    if drawn.is_err() {
+        return;
+    }
+    let ms = t0.elapsed().as_millis();
+    if ms > 30 {
+        store::log(&format!("slow frame: {ms} ms ({wi}x{hi})"));
+    }
+    b.hits = hits;
+    let x = place.cx - wi / 2;
+    let y = place.top - (MARGIN * k) as i32;
+    b.win = (x, y, wi, hi);
+    let _ = s.present(b.hwnd, x, y, if b.aside { 0.25 } else { 1.0 });
+    b.surface = Some((wi, hi, s));
+    // Animate only while something happens; idle, no timer at all.
+    let want = frame_ms(b).filter(|_| b.visible);
+    // SAFETY: timers on our own window.
+    unsafe {
+        if want != b.anim {
+            match want {
+                Some(ms) => {
+                    SetTimer(Some(b.hwnd), T_ANIM, ms, None);
+                }
+                None => {
+                    let _ = KillTimer(Some(b.hwnd), T_ANIM);
+                }
+            }
+        }
+    }
+    b.anim = want;
+}
+
+fn hit_at(b: &Bar, sx: i32, sy: i32) -> Option<Hit> {
+    let (x, y) = ((sx - b.win.0) as f32, (sy - b.win.1) as f32);
+    b.hits.iter().find(|(_, r)| r.has(x, y)).map(|(h, _)| *h)
+}
+
+// --- actions --------------------------------------------------------------------
+
+fn send(b: &Bar, v: Value) {
+    if let Some(l) = &b.link {
+        l.send(v);
+    }
+}
+
+fn set_noactivate(hwnd: HWND, on: bool) {
+    // SAFETY: our own window's style.
+    unsafe {
+        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        let ex = if on {
+            ex | WS_EX_NOACTIVATE.0 as isize
+        } else {
+            ex & !(WS_EX_NOACTIVATE.0 as isize)
+        };
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+    }
+}
+
+fn focus_input(b: &mut Bar) {
+    b.expanded = true;
+    if b.focused {
+        return;
+    }
+    // SAFETY: the user just clicked the bar or pressed its hotkey, so this
+    // process may take the foreground; the previous window gets it back.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front != b.hwnd {
+            b.prev_front = front.0 as isize;
+        }
+        set_noactivate(b.hwnd, false);
+        // Windows lets a window take the keyboard from another app only in
+        // step with that app's input queue: join it for the switch.
+        let me = GetCurrentThreadId();
+        let theirs = if front.is_invalid() {
+            0
+        } else {
+            GetWindowThreadProcessId(front, None)
+        };
+        let joined = theirs != 0 && theirs != me && AttachThreadInput(me, theirs, true).as_bool();
+        let _ = BringWindowToTop(b.hwnd);
+        let _ = SetForegroundWindow(b.hwnd);
+        let _ = SetFocus(Some(b.hwnd));
+        if joined {
+            let _ = AttachThreadInput(me, theirs, false);
+        }
+        if GetForegroundWindow() != b.hwnd {
+            // Not ours after all: typing would land in the other app, so
+            // don't pretend the field has the keyboard.
+            set_noactivate(b.hwnd, true);
+            note(b, "Click the field to type");
+            return;
+        }
+        SetTimer(Some(b.hwnd), T_CARET, 530, None);
+    }
+    b.focused = true;
+    b.caret_on = true;
+}
+
+fn unfocus(b: &mut Bar, give_back: bool) {
+    if !b.focused {
+        return;
+    }
+    b.focused = false;
+    set_noactivate(b.hwnd, true);
+    // SAFETY: our own timer, and the window that was in front before.
+    unsafe {
+        let _ = KillTimer(Some(b.hwnd), T_CARET);
+        let prev = HWND(b.prev_front as *mut _);
+        if give_back && !prev.is_invalid() && IsWindow(Some(prev)).as_bool() {
+            let _ = SetForegroundWindow(prev);
+        }
+    }
+}
+
+/// Echo's words (or a note) under the orb, for a while.
+fn note(b: &mut Bar, text: &str) {
+    let text: String = text.trim().chars().take(240).collect();
+    if text.is_empty() {
+        return;
+    }
+    let secs = (3.0 + text.chars().count() as f32 * 0.06).min(12.0);
+    b.caption = Some(text);
+    // SAFETY: our own timer.
+    unsafe {
+        SetTimer(Some(b.hwnd), T_CAPTION, (secs * 1000.0) as u32, None);
+    }
+}
+
+fn flash(b: &mut Bar, text: &str, secs: u32) {
+    b.flash = Some(text.chars().take(200).collect());
+    // SAFETY: our own timer.
+    unsafe {
+        SetTimer(Some(b.hwnd), T_FLASH, secs * 1000, None);
+    }
+}
+
+fn submit(b: &mut Bar) {
+    let text = String::from_utf16_lossy(&b.input).trim().to_string();
+    if text.is_empty() {
+        return;
+    }
+    if b.link_state != LinkState::Up {
+        note(b, "Echo is still starting");
+        return;
+    }
+    if b.busy {
+        note(b, "Echo is busy: Stop the task first");
+        return;
+    }
+    // Hand the keyboard back first: the task starts on the screen as the
+    // user left it, and the switch must not race the agent's first steps.
+    unfocus(b, true);
+    b.expanded = false;
+    let id = format!("pc-{:08x}", rand_u32());
+    send(b, json!({"type": "task.start", "id": id, "text": text}));
+    b.input.clear();
+    b.caret = 0;
+    b.all = false;
+    b.steps.clear();
+    b.result = None;
+    b.flash = None;
+    b.task_id = Some(id);
+    b.busy = true;
+    b.label = "Starting".into();
+}
+
+fn rand_u32() -> u32 {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    (t as u32) ^ ((t >> 32) as u32).rotate_left(13) ^ std::process::id()
+}
+
+fn show(b: &mut Bar, on: bool) {
+    b.visible = on;
+    if let Some(p) = b.place.as_mut() {
+        p.visible = on;
+        store::save(*p);
+    }
+    // SAFETY: our own window.
+    unsafe {
+        let _ = ShowWindow(b.hwnd, if on { SW_SHOWNOACTIVATE } else { SW_SHOWMINNOACTIVE });
+    }
+    if on {
+        redraw(b);
+    } else {
+        unfocus(b, true);
+        // Hidden: no frames at all.
+        // SAFETY: our own timer.
+        unsafe {
+            let _ = KillTimer(Some(b.hwnd), T_ANIM);
+        }
+        b.anim = None;
+    }
+}
+
+fn open_pair(b: &mut Bar) {
+    b.pair_wanted = true;
+    send(b, json!({"type": "pair.info"}));
+    if b.link_state != LinkState::Up {
+        note(b, "Pairing opens once Echo has started");
+    }
+}
+
+fn menu(b: &mut Bar) {
+    let state = menu::State {
+        busy: b.busy,
+        live: b.live,
+        voice: b.voice,
+        luna: b.model == "luna",
+        autostart: store::autostart(),
+        hotkey: b.hotkey,
+    };
+    // SAFETY: our own module's instance handle.
+    let instance = unsafe { GetModuleHandleW(None) }.map(|h| h.into()).unwrap_or_default();
+    menu::open(b.hwnd, state, instance);
+}
+
+fn menu_choice(b: &mut Bar, act: menu::Act) {
+    use menu::Act;
+    match act {
+        Act::Pair => open_pair(b),
+        Act::Stop => send(b, json!({"type": "task.stop"})),
+        Act::Live => {
+            if b.live {
+                send(b, json!({"type": "live.stop"}));
+            } else {
+                send(b, json!({"type": "live.start", "source": "pc", "speak": false}));
+                flash(b, "Starting Live", 4);
+            }
+        }
+        Act::Voice => send(b, json!({"type": "voice.set", "on": !b.voice})),
+        Act::Haiku | Act::Luna => {
+            let model = if act == Act::Luna { "luna" } else { "haiku" };
+            if model != b.model {
+                b.model = model.into();
+                send(b, json!({"type": "settings.set", "model": model}));
+                note(b, "Switching model: Echo restarts its agent");
+            }
+        }
+        Act::Autostart => store::set_autostart(!store::autostart()),
+        Act::Hide => show(b, false),
+        Act::Quit => {
+            send(b, json!({"type": "app.quit"}));
+            // SAFETY: ends this thread's message loop.
+            unsafe { PostQuitMessage(0) };
+        }
+    }
+}
+
+fn click(b: &mut Bar, hit: Hit) {
+    match hit {
+        Hit::Header => {
+            if b.link_state == LinkState::Failed {
+                b.link_state = LinkState::Starting;
+            }
+            b.expanded = !b.expanded;
+            if b.expanded {
+                focus_input(b);
+            } else {
+                unfocus(b, true);
+            }
+        }
+        Hit::Input => focus_input(b),
+        Hit::Mic => {
+            if b.live {
+                note(b, "Live is on: just talk");
+            } else {
+                send(b, json!({"type": "voice.talk"}));
+            }
+        }
+        Hit::Resume => {
+            b.paused = false;
+            b.paused_detail = None;
+            send(b, json!({"type": "task.resume"}));
+        }
+        Hit::Stop => {
+            b.paused = false;
+            b.paused_detail = None;
+            send(b, json!({"type": "task.stop"}));
+        }
+        Hit::Send => submit(b),
+    }
+}
+
+// --- messages from the bridge ---------------------------------------------------
+
+fn take_link(b: &mut Bar) {
+    let msgs = b.link.as_ref().map(|l| l.take()).unwrap_or_default();
+    for v in msgs {
+        on_message(b, &v);
+    }
+}
+
+fn on_message(b: &mut Bar, v: &Value) {
+    let s = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    match v["type"].as_str().unwrap_or_default() {
+        "_link" => {
+            b.link_state = match v["state"].as_str() {
+                Some("up") => LinkState::Up,
+                Some("failed") => LinkState::Failed,
+                _ => LinkState::Starting,
+            };
+            if b.link_state != LinkState::Up {
+                b.busy = false;
+                b.paused = false;
+                b.paused_detail = None;
+                b.live = false;
+                b.auto_live_sent = false;
+                b.voice_level = 0.0;
+                b.recording = false;
+                b.waiting_ok = None;
+            }
+            if b.link_state == LinkState::Up {
+                if !b.auto_live_sent && std::env::var("ECHO_BAR_NO_AUTO_LISTEN").ok().as_deref() != Some("1") {
+                    b.auto_live_sent = true;
+                    send(b, json!({"type": "live.start", "speak": false, "auto": true}));
+                }
+                if b.pair_wanted {
+                    send(b, json!({"type": "pair.info"}));
+                }
+            }
+        }
+        "status" => {
+            b.busy = v["busy"].as_bool().unwrap_or(false);
+            b.live = v["live"].as_bool().unwrap_or(false);
+            b.voice = v["voice"].as_bool().unwrap_or(false);
+            b.recording = v["recording"].as_bool().unwrap_or(false);
+            if !b.busy {
+                b.waiting_ok = None;
+            }
+        }
+        "settings" => b.model = s("model"),
+        "task.paused" => {
+            b.paused = v["paused"].as_bool().unwrap_or(false);
+            b.paused_detail = v["detail"].as_str().map(str::to_string);
+            if b.paused {
+                b.busy = false;
+                b.waiting_ok = None;
+            }
+        }
+        "task.update" => {
+            let id = s("id");
+            if b.task_id.as_deref() != Some(id.as_str()) {
+                b.task_id = Some(id);
+                b.steps.clear();
+                b.result = None;
+            }
+            let label = s("label");
+            if v["state"] == "running" {
+                b.busy = true;
+                b.paused = false;
+                b.paused_detail = None;
+                if !label.is_empty() && b.steps.last() != Some(&label) && !matches!(label.as_str(), "Starting") {
+                    b.steps.push(label.clone());
+                    if b.steps.len() > 12 {
+                        b.steps.remove(0);
+                    }
+                }
+                b.label = label;
+            }
+        }
+        "task.done" => {
+            let ok = v["ok"].as_bool().unwrap_or(false);
+            let summary = s("summary");
+            b.busy = false;
+            b.paused = false;
+            b.paused_detail = None;
+            b.waiting_ok = None;
+            b.label.clear();
+            b.result = Some((ok, summary));
+            // Replies show ONLY in the cursor bubble, never duplicated under the orb.
+        }
+        "say" => {
+            let t = s("text");
+            if !t.is_empty() {
+                b.steps.push(format!("“{t}”"));
+            }
+        }
+        "confirm.request" => b.waiting_ok = Some(s("summary")),
+        "confirm.resolved" => b.waiting_ok = None,
+        "voice.level" => {
+            let lvl = v["level"].as_f64().unwrap_or(0.0) as f32;
+            b.voice_level = lvl.clamp(0.0, 1.0);
+        }
+        "echo.control" => match v["action"].as_str().unwrap_or_default() {
+            "hide_bar" => show(b, false),
+            "show_bar" => show(b, true),
+            _ => {}
+        },
+        "live.state" => {
+            b.live = v["on"].as_bool().unwrap_or(false);
+            if !b.live {
+                b.transcript.clear();
+                b.voice_level = 0.0;
+                b.voice_smooth = 0.0;
+            }
+            if let Some(e) = v["error"].as_str() {
+                flash(b, &format!("Live: {e}"), 10);
+            } else if b.live {
+                b.flash = None;
+            }
+        }
+        "live.transcript" => {
+            let agent = v["role"] == "agent";
+            b.transcript.push((agent, s("text")));
+            if b.transcript.len() > 8 {
+                b.transcript.remove(0);
+            }
+        }
+        "error" => note(b, &s("message")),
+        "pair.info" => {
+            if b.pair_wanted {
+                pair::show(b.hwnd, &s("host"), v["port"].as_u64().unwrap_or(8790), &s("token"));
+            }
+        }
+        "bar.show" => {
+            show(b, true);
+            // Open already listening; text box appears only when the user clicks to type.
+            b.expanded = false;
+        }
+        "bar.pair" => {
+            show(b, true);
+            open_pair(b);
+        }
+        _ => {}
+    }
+}
+
+// --- keyboard ---------------------------------------------------------------------
+
+fn is_low(u: u16) -> bool {
+    (0xDC00..0xE000).contains(&u)
+}
+
+fn key(b: &mut Bar, vk: u16) -> bool {
+    // SAFETY: a plain key-state read.
+    let ctrl = unsafe { GetKeyState(VK_CONTROL.0 as i32) } < 0;
+    match vk {
+        v if v == VK_RETURN.0 => submit(b),
+        v if v == VK_ESCAPE.0 => {
+            // Close the field; what was typed stays for next time.
+            b.expanded = false;
+            unfocus(b, true);
+        }
+        v if v == VK_BACK.0 => {
+            if b.all {
+                b.input.clear();
+                b.caret = 0;
+                b.all = false;
+            } else if b.caret > 0 {
+                let from = if ctrl {
+                    word_start(&b.input, b.caret)
+                } else {
+                    b.caret - 1 - usize::from(b.caret >= 2 && is_low(b.input[b.caret - 1]))
+                };
+                b.input.drain(from..b.caret);
+                b.caret = from;
+            }
+        }
+        v if v == VK_DELETE.0 => {
+            if b.all {
+                b.input.clear();
+                b.caret = 0;
+                b.all = false;
+            } else if b.caret < b.input.len() {
+                let n = 1 + usize::from(b.caret + 1 < b.input.len() && is_low(b.input[b.caret + 1]));
+                b.input.drain(b.caret..b.caret + n);
+            }
+        }
+        v if v == VK_LEFT.0 => {
+            b.all = false;
+            if b.caret > 0 {
+                b.caret -= 1;
+                if b.caret > 0 && is_low(b.input[b.caret]) {
+                    b.caret -= 1;
+                }
+            }
+        }
+        v if v == VK_RIGHT.0 => {
+            b.all = false;
+            if b.caret < b.input.len() {
+                b.caret += 1;
+                if b.caret < b.input.len() && is_low(b.input[b.caret]) {
+                    b.caret += 1;
+                }
+            }
+        }
+        v if v == VK_HOME.0 => {
+            b.all = false;
+            b.caret = 0;
+        }
+        v if v == VK_END.0 => {
+            b.all = false;
+            b.caret = b.input.len();
+        }
+        0x41 if ctrl => {
+            b.all = !b.input.is_empty();
+            b.caret = b.input.len();
+        }
+        0x56 if ctrl => {
+            let t = clipboard();
+            insert(
+                b,
+                &t.encode_utf16().filter(|&u| u != 10 && u != 13).collect::<Vec<u16>>(),
+            );
+        }
+        _ => return false,
+    }
+    b.caret_on = true;
+    true
+}
+
+fn word_start(s: &[u16], caret: usize) -> usize {
+    let mut i = caret;
+    while i > 0 && s[i - 1] == b' ' as u16 {
+        i -= 1;
+    }
+    while i > 0 && s[i - 1] != b' ' as u16 {
+        i -= 1;
+    }
+    i
+}
+
+fn insert(b: &mut Bar, units: &[u16]) {
+    if b.all {
+        b.input.clear();
+        b.caret = 0;
+        b.all = false;
+    }
+    if b.input.len() + units.len() > 2000 {
+        return;
+    }
+    for (i, &u) in units.iter().enumerate() {
+        b.input.insert(b.caret + i, u);
+    }
+    b.caret += units.len();
+}
+
+fn clipboard() -> String {
+    const CF_UNICODETEXT: u32 = 13;
+    // SAFETY: the clipboard is opened, read as UTF-16 text and closed here.
+    unsafe {
+        if OpenClipboard(None).is_err() {
+            return String::new();
+        }
+        let mut out = String::new();
+        if let Ok(h) = GetClipboardData(CF_UNICODETEXT) {
+            let g = windows::Win32::Foundation::HGLOBAL(h.0);
+            let p = GlobalLock(g) as *const u16;
+            if !p.is_null() {
+                let mut n = 0;
+                while *p.add(n) != 0 && n < 4000 {
+                    n += 1;
+                }
+                out = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+                let _ = GlobalUnlock(g);
+            }
+        }
+        let _ = CloseClipboard();
+        out
+    }
+}
+
+// --- the window -------------------------------------------------------------------
+
+fn injected() -> bool {
+    // Freefall's own clicks carry its tag: they never press the bar's buttons.
+    // SAFETY: reads the extra info of this thread's last input message.
+    unsafe { GetMessageExtraInfo() }.0 as i64 == EVENT_TAG
+}
+
+fn screen_pt(hwnd: HWND, lparam: LPARAM) -> POINT {
+    let _ = hwnd;
+    let mut p = POINT::default();
+    // SAFETY: a plain read; layered windows here have their client at the
+    // window origin, so the cursor position is what we hit-test.
+    unsafe {
+        let _ = GetCursorPos(&mut p);
+    }
+    let _ = lparam;
+    p
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    let handled = with(|b| handle(b, hwnd, msg, wparam, lparam)).flatten();
+    match handled {
+        Some(r) => r,
+        // SAFETY: default handling for everything else.
+        None => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+    if b.hwnd != hwnd {
+        return None;
+    }
+    let done = LRESULT(0);
+    match msg {
+        menu::WM_MENU => {
+            if let Some(act) = menu::Act::from(wparam.0) {
+                menu_choice(b, act);
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_LINK => {
+            take_link(b);
+            redraw(b);
+            Some(done)
+        }
+        WM_SHOW => {
+            show(b, true);
+            b.expanded = true;
+            if wparam.0 == 1 {
+                open_pair(b);
+            }
+            redraw(b);
+            Some(done)
+        }
+        WM_PAIR => {
+            if wparam.0 == 1 {
+                send(b, json!({"type": "token.rotate"}));
+            } else {
+                b.pair_wanted = false;
+            }
+            Some(done)
+        }
+        STEP_ASIDE => {
+            // Freefall's pointer will land here: let input through a moment.
+            // SAFETY: our own window's style and timer.
+            unsafe {
+                let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | WS_EX_TRANSPARENT.0 as isize);
+                SetTimer(Some(hwnd), T_ASIDE, (wparam.0 as u32).clamp(200, 10_000), None);
+            }
+            if !b.aside {
+                b.aside = true;
+                redraw(b);
+            }
+            Some(LRESULT(1))
+        }
+        WM_TIMER => {
+            match wparam.0 {
+                T_ANIM => {
+                    let now = Instant::now();
+                    let dt = b
+                        .last_anim
+                        .map(|p| now.duration_since(p).as_secs_f32())
+                        .unwrap_or(0.033)
+                        .clamp(0.005, 0.1);
+                    b.last_anim = Some(now);
+                    // Asymmetric attack (~80 ms) / release (~300 ms) mic smoothing for silk-smooth growth.
+                    let tau = if b.voice_level > b.voice_smooth { 0.08 } else { 0.30 };
+                    let alpha = 1.0 - (-dt / tau).exp();
+                    b.voice_smooth = (b.voice_smooth + (b.voice_level - b.voice_smooth) * alpha).clamp(0.0, 1.0);
+                    b.voice_level *= (-dt / 0.25).exp();
+                    let morph_speed = match mood(b) {
+                        Mood::Idle => TAU / 5.0,
+                        Mood::Listening => (TAU / 1.15) + 1.5 * b.voice_smooth,
+                        Mood::Thinking => 2.2,
+                        Mood::Working => 3.0,
+                        Mood::Paused => TAU / 5.5,
+                        Mood::Hold => 1.3,
+                        Mood::Off => 0.0,
+                    };
+                    b.orb_phase = (b.orb_phase + morph_speed * dt) % (TAU * 100.0);
+                }
+                T_ASIDE => {
+                    // SAFETY: our own window's style and timer.
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), T_ASIDE);
+                        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+                        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex & !(WS_EX_TRANSPARENT.0 as isize));
+                    }
+                    b.aside = false;
+                }
+                T_CARET => b.caret_on = !b.caret_on,
+                T_PAINT => {
+                    // SAFETY: our own timer.
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), T_PAINT);
+                    }
+                    paint_now(b);
+                    return Some(done);
+                }
+                T_CAPTION => {
+                    // SAFETY: our own timer.
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), T_CAPTION);
+                    }
+                    b.caption = None;
+                }
+                T_FLASH => {
+                    // SAFETY: our own timer.
+                    unsafe {
+                        let _ = KillTimer(Some(hwnd), T_FLASH);
+                    }
+                    b.flash = None;
+                }
+                _ => {}
+            }
+            redraw(b);
+            Some(done)
+        }
+        WM_HOTKEY => {
+            if !b.visible {
+                show(b, true);
+                focus_input(b);
+            } else if b.focused {
+                b.expanded = false;
+                unfocus(b, true);
+            } else {
+                focus_input(b);
+            }
+            redraw(b);
+            Some(done)
+        }
+        WM_MOUSEMOVE => {
+            if !b.tracking {
+                let mut t = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: hwnd,
+                    dwHoverTime: 0,
+                };
+                // SAFETY: tracks the pointer leaving our window.
+                unsafe {
+                    let _ = TrackMouseEvent(&mut t);
+                }
+                b.tracking = true;
+            }
+            let p = screen_pt(hwnd, lparam);
+            if let Some((start, from, moved)) = b.drag.as_mut() {
+                let (dx, dy) = (p.x - start.x, p.y - start.y);
+                if *moved || dx.abs() + dy.abs() > 4 {
+                    *moved = true;
+                    b.place = Some(store::Place {
+                        cx: from.cx + dx,
+                        top: from.top + dy,
+                        ..*from
+                    });
+                    redraw(b);
+                }
+                return Some(done);
+            }
+            let hover = hit_at(b, p.x, p.y);
+            if hover != b.hover {
+                b.hover = hover;
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_MOUSELEAVE => {
+            b.tracking = false;
+            if b.hover.is_some() {
+                b.hover = None;
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_LBUTTONDOWN => {
+            if injected() {
+                return Some(done);
+            }
+            let p = screen_pt(hwnd, lparam);
+            if hit_at(b, p.x, p.y) == Some(Hit::Header)
+                && let Some(place) = b.place
+            {
+                b.drag = Some((p, place, false));
+                // SAFETY: capture for the drag, released on button up.
+                unsafe {
+                    SetCapture(hwnd);
+                }
+            }
+            Some(done)
+        }
+        WM_LBUTTONUP => {
+            if injected() {
+                return Some(done);
+            }
+            let p = screen_pt(hwnd, lparam);
+            if let Some((_, _, moved)) = b.drag.take() {
+                // SAFETY: ends the drag's capture.
+                unsafe {
+                    let _ = ReleaseCapture();
+                }
+                if moved {
+                    if let Some(pl) = b.place
+                        && on_a_monitor(pl)
+                    {
+                        store::save(pl);
+                    } else {
+                        b.place = Some(default_place());
+                    }
+                    redraw(b);
+                    return Some(done);
+                }
+            }
+            if let Some(hit) = hit_at(b, p.x, p.y) {
+                click(b, hit);
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_RBUTTONUP => {
+            if !injected() {
+                menu(b);
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_SETCURSOR => {
+            let p = screen_pt(hwnd, lparam);
+            let cursor = match hit_at(b, p.x, p.y) {
+                Some(Hit::Input) => IDC_IBEAM,
+                Some(Hit::Header) | None => IDC_ARROW,
+                _ => IDC_HAND,
+            };
+            // SAFETY: sets the system cursor shape.
+            unsafe {
+                let _ = SetCursor(LoadCursorW(None, cursor).ok());
+            }
+            Some(LRESULT(1))
+        }
+        WM_KEYDOWN => {
+            if b.focused && key(b, wparam.0 as u16) {
+                redraw(b);
+                return Some(done);
+            }
+            None
+        }
+        WM_CHAR => {
+            let u = wparam.0 as u16;
+            if b.focused && u >= 0x20 && u != 0x7f {
+                insert(b, &[u]);
+                b.caret_on = true;
+                redraw(b);
+            }
+            Some(done)
+        }
+        WM_ACTIVATE => {
+            if (wparam.0 & 0xffff) as u32 == WA_INACTIVE && b.focused {
+                // Another window took the keyboard: stop typing here.
+                unfocus(b, false);
+                redraw(b);
+            }
+            None
+        }
+        WM_SYSCOMMAND => match (wparam.0 & 0xFFF0) as u32 {
+            // The taskbar button: minimise hides the bar, restore brings it back.
+            SC_MINIMIZE => {
+                show(b, false);
+                Some(done)
+            }
+            SC_RESTORE => {
+                show(b, true);
+                Some(done)
+            }
+            _ => None,
+        },
+        WM_CLOSE => {
+            // "Close window" on the taskbar button quits Echo, like the menu.
+            send(b, json!({"type": "app.quit"}));
+            // SAFETY: ends this thread's message loop.
+            unsafe { PostQuitMessage(0) };
+            Some(done)
+        }
+        WM_DISPLAYCHANGE => {
+            if let Some(pl) = b.place
+                && !on_a_monitor(pl)
+            {
+                b.place = Some(store::Place {
+                    visible: pl.visible,
+                    ..default_place()
+                });
+            }
+            redraw(b);
+            None
+        }
+        WM_DESTROY => {
+            // SAFETY: ends the message loop.
+            unsafe { PostQuitMessage(0) };
+            Some(done)
+        }
+        _ => None,
+    }
+}
+
+pub fn run(pair_now: bool, at_login: bool) -> Result<(), String> {
+    // SAFETY: one window of our own class on this thread, its message loop,
+    // and the hotkey bound to it.
+    unsafe {
+        let instance = GetModuleHandleW(None).map_err(|e| e.to_string())?;
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(wndproc),
+            hInstance: instance.into(),
+            hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
+            // Resource 1: the Echo icon build.rs embeds (taskbar, Alt+Tab).
+            hIcon: LoadIconW(Some(instance.into()), PCWSTR(1 as _)).unwrap_or_default(),
+            lpszClassName: CLASS,
+            ..Default::default()
+        };
+        if RegisterClassW(&class) == 0 {
+            return Err("could not register the bar's window class".into());
+        }
+        pair::register(instance.into())?;
+        menu::register(instance.into())?;
+        let hwnd = CreateWindowExW(
+            // APPWINDOW: a taskbar button (pinnable) while Echo runs.
+            WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
+            CLASS,
+            w!("Echo"),
+            WS_POPUP | WS_SYSMENU | WS_MINIMIZEBOX,
+            0,
+            0,
+            0,
+            0,
+            None,
+            None,
+            Some(instance.into()),
+            None,
+        )
+        .map_err(|e| e.to_string())?;
+        // Never in a screenshot: not the agent's frames, not the phone's view.
+        // (ECHO_BAR_IN_CAPTURE=1: visible in screenshots, for looking at it in tests.)
+        if std::env::var("ECHO_BAR_IN_CAPTURE").as_deref() != Ok("1") {
+            let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
+        let hotkey = RegisterHotKey(Some(hwnd), HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x45).is_ok();
+        let place = store::load().filter(|p| on_a_monitor(*p)).unwrap_or_else(default_place);
+        let link = Link::start(hwnd, WM_LINK);
+        with(|b| {
+            b.hwnd = hwnd;
+            b.link = Some(link);
+            b.place = Some(place);
+            b.visible = !at_login || place.visible || pair_now;
+            b.hotkey = hotkey;
+            b.started = Some(Instant::now());
+            b.model = "haiku".into();
+            if pair_now {
+                open_pair(b);
+            }
+            if b.visible {
+                let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                redraw(b);
+            } else {
+                // Hidden: just its taskbar button.
+                let _ = ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+            }
+        });
+        let mut msg = MSG::default();
+        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+        // Give the link a moment to send a quit.
+        std::thread::sleep(Duration::from_millis(250));
+        // Release every window and Direct2D surface now, while the process is
+        // whole. Left to thread-local teardown at exit, they were released
+        // after Windows had begun unloading, and Echo crashed on quit
+        // (0xc000000d in ntdll).
+        menu::close();
+        pair::close();
+        with(|b| {
+            for t in [T_ANIM, T_ASIDE, T_CARET, T_FLASH, T_CAPTION, T_PAINT] {
+                let _ = KillTimer(Some(hwnd), t);
+            }
+            b.surface = None;
+            b.link = None;
+        });
+        if IsWindow(Some(hwnd)).as_bool() {
+            let _ = DestroyWindow(hwnd);
+        }
+    }
+    let _ = RECT::default();
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bar_composes_and_renders_offscreen_with_echo_palette() {
+        let _ = freefall_windows::win::init();
+        let b = Bar {
+            expanded: true,
+            focused: true,
+            caret_on: true,
+            link_state: LinkState::Up,
+            busy: true,
+            label: "Working".into(),
+            input: "Open Notepad".encode_utf16().collect(),
+            caret: 12,
+            ..Default::default()
+        };
+        let (w, h, hits) = compose(&b, 2.0, None).unwrap();
+        assert!(!hits.is_empty());
+        let mut s = Surface::new_software(w.ceil() as i32, h.ceil() as i32).unwrap();
+        s.draw(|pen| {
+            compose(&b, 2.0, Some(pen))?;
+            Ok(())
+        })
+        .unwrap();
+        let png = s.encode_png().unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    /// Render orb v2 previews (Idle, Listening quiet, Listening loud, Paused)
+    /// into `ECHO_ORB_PREVIEWS` so we can visually inspect no-ring, size growth,
+    /// and zero top-edge clip.
+    #[test]
+    #[ignore]
+    fn write_orb_previews() {
+        let _ = freefall_windows::win::init();
+        let dir = std::path::PathBuf::from(std::env::var("ECHO_ORB_PREVIEWS").expect("set ECHO_ORB_PREVIEWS"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cases: &[(&str, Mood, f32, f32)] = &[
+            ("after-orb-idle.png", Mood::Idle, 0.0, 1.2),
+            ("after-orb-listening-quiet.png", Mood::Listening, 0.12, 0.45),
+            ("after-orb-listening-loud.png", Mood::Listening, 0.85, 0.72),
+            ("after-orb-paused.png", Mood::Paused, 0.0, 0.5),
+        ];
+        for (name, m, vl, t) in cases {
+            let mut s = Surface::new_software(240, 220).unwrap();
+            s.draw(|pen| {
+                pen.round_rect(0.0, 0.0, 240.0, 220.0, 0.0, pen.solid(Rgba::hex(0x16171E, 1.0)));
+                orb(pen, 120.0, 110.0, 54.0, *m, *t, *t * 2.5, false, *vl);
+                Ok(())
+            })
+            .unwrap();
+            paint::save_png(&s, &dir.join(name)).unwrap();
+        }
+    }
+}

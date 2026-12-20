@@ -1,0 +1,2 @@
+// The Echo app's icon (resource 1: what Explorer, the taskbar and pins show).
+1 ICON "echo.ico"

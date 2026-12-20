@@ -1,0 +1,135 @@
+# Echo
+
+**A fast, voice-first Windows desktop agent that sees your screen, clicks natively through Windows UI Automation + a local vision model, and yields control the instant you touch your mouse.**
+
+> *[Insert 20-second demo GIF / screenshot here]*
+
+Echo combines a lightweight Rust Windows desktop companion (floating top orb + companion cursor + on-screen notes) with a streaming hybrid planner (Windows UI Automation first, local **Echo Vision 1** Vulkan grounding fallback, and cloud multimodal planning) plus fully local speech-to-text (**Parakeet v3**) and neural text-to-speech (**Kokoro-82M ONNX**).
+
+---
+
+## Install (Windows 11 x64)
+
+1. Download and run **`EchoSetup.exe`** from the [Releases](../../releases) page.
+   - Installs per-user into `%LOCALAPPDATA%\Echo` (no administrator rights required).
+   - Creates Start Menu & optional Desktop shortcuts and a clean uninstaller.
+2. On first launch, the **Echo Setup Wizard** walks you through:
+   - Adding your planner API key (**Anthropic Claude** recommended, or **OpenAI** / **Google Gemini**), encrypted locally with **Windows DPAPI** (`CryptProtectData` in `%APPDATA%\Echo\keys.dpapi`).
+   - Downloading the local models matched to your GPU VRAM:
+     - **≥ 12 GB VRAM (default)**: `Echo Vision 1 Q8_0` (`8.1 GB`, `83.3%` local zoom accuracy) + `mmproj-F16`
+     - **8–11 GB VRAM**: `Echo Vision 1 Q4_K_M` (`4.7 GB`, `80.6%` local zoom accuracy) + `mmproj-F16`
+     - **Voice (CPU)**: Parakeet v3 STT + Kokoro-82M ONNX 24 kHz TTS (`~337 MB`)
+3. Launch **Echo** from the Start Menu and start talking or typing.
+
+### Hardware & Requirements
+
+| Component | Recommended | Minimum |
+|---|---|---|
+| **OS** | Windows 11 (64-bit) | Windows 10/11 (64-bit) |
+| **GPU (Local Vision)** | 12+ GB Vulkan GPU (`Echo Vision 1 Q8_0`) | 8 GB Vulkan GPU (`Q4_K_M`) or CPU-only UIA mode |
+| **RAM** | 16 GB+ | 16 GB |
+| **Planner API Key** | Anthropic Claude (`claude-haiku-5-5`) | Anthropic, OpenAI, or Gemini API key |
+
+---
+
+## Highlights
+
+- **UIA-First + Local Vision Grounding**: Resolves **88–96%** of real desktop clicks directly through Windows UI Automation (`~172 ms` average, 0 GPU) and falls back to single-file **Echo Vision 1** running locally on Vulkan (`220–345 ms` single-pass, `80.6–83.3%` with zoom).
+- **Streaming Whole-Task Execution**: Executes safe action batches as tokens arrive from the planner, cutting cloud planner calls by **52%** (`1.69` calls/task average) and reaching **0 planner calls** for instant commands and Experience Replay workflows.
+- **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
+- **Companion Cursor & Top Orb**:
+  - Minimal floating top orb with smooth mic-reactive breathing and zero screen-clutter text underneath.
+  - Gradient companion cursor with a single contextual bubble or playful *Thinking* pill, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.
+  - Agent-controlled **on-screen floating note cards** (`note.show` / `note.update` / `note.hide`) for checklists, reminders, and visual callouts.
+- **Natural On-Device Voice**: Local CPU speech recognition (**Parakeet v3**) with Adaptive End-of-Turn detection + local 24 kHz neural voice (**Kokoro-82M ONNX** with GPL-free `misaki[en]` dictionary G2P).
+- **Self-Control Commands**: Say *"hide yourself"*, *"show yourself"*, *"stop listening"*, *"be quiet"*, *"unmute"*, or *"clear notes"* (English or Spanish) to control Echo directly without touching your active app.
+- **Phone & Glasses Companion Bridge**: Optional WebSocket bridge over Tailscale (`ws://<tailscale-ip>:8791/v1`) with bearer-token auth for remote voice tasks, live status, and confirmations from mobile devices.
+- **Safety Gates Always On**: Sending messages/emails, submitting forms, deleting files, and interacting with password/credential fields are gated behind explicit on-screen confirmation pills and UIA password masking.
+
+---
+
+## Benchmarks
+
+All Echo measurements below were recorded end-to-end on real **Windows 11** desktop apps (AMD RX 7800 XT 16 GB Vulkan) with independent file/OS/window verification checks.
+
+![Echo benchmarks](charts/echo-benchmarks.png)
+
+Top row: Freefall's own speed benchmark (Freefall's numbers are the ones it publishes) and 16 real desktop tasks against a skilled person. Bottom row: every vision model we ran, on the same 72 Windows 11 targets and the same PC, each at its best setting.
+
+### Summary Table
+
+| Metric | Echo Release Result | Notes & Source |
+|---|---|---|
+| **Core Desktop Suite (16 tasks)** | **16 / 16 (100.0%)**, `100.1 s` total | `3.51×` faster than skilled human baseline (`351.0 s`); `1.69` planner calls/task; `96.2%` UIA clicks |
+| **Broadened Windows Suite (10 tasks)** | **9 / 10 (90.0%)** | Includes 5 WAA-ported pilot tasks (`5/5`, indicative subset only — not apples-to-apples with the 154-task WAA VM); sole miss is elevated Task Manager (UIPI respected) |
+| **Live Voice Suite (9 tasks, Adaptive EOT)** | **8 / 9 (88.9%)**, `1,172 ms` median `end_to_first` | `0` false early cuts; `100%` UIA clicks (`61 ms` avg); `2.68×` faster than human on passing tasks |
+| **Echo Vision 1 `Q8_0` (72 Win11 targets)** | **83.3% (60/72)** Zoom / **77.8% (56/72)** Single | `8.11 GB` GGUF, `~10.6 GB` VRAM on RX 7800 XT Vulkan; `345 ms` med single-pass, `1,142 ms` med zoom |
+| **Echo Vision 1 `Q4_K_M` (72 Win11 targets)** | **80.6% (58/72)** Zoom / **70.8% (51/72)** Single | `4.68 GB` GGUF, `~7.1 GB` VRAM; `220 ms` med single-pass, `825 ms` med zoom |
+| **Local Voice TTS (Kokoro-82M ONNX CPU)** | `~400–580 ms` synthesis, 24 kHz | `af_heart` voice, `misaki[en]` dictionary G2P (`fallback=None`), zero GPL dependencies |
+
+See [`MODEL-CARD.md`](MODEL-CARD.md) for full **Echo Vision 1** quantization benchmarks, training mix, and dataset license notes.
+
+---
+
+## Build from Source
+
+### Prerequisites
+- Python 3.12+
+- Rust toolchain (`rustup`, MSVC build tools on Windows)
+- Optional: Inno Setup 6 (to build `EchoSetup.exe`)
+
+### 1. Python Brain & Tests
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev,voice,local-stt]"
+.\.venv\Scripts\python.exe -m pytest
+```
+
+### 2. Rust Windows Client & Companion Bar
+```powershell
+cd clients
+cargo test -p freefall-windows --lib
+cargo test -p freefall-windows --bin echo
+cargo build --release -p freefall-windows
+```
+Built binaries appear in `clients\target\release\echo.exe` and `clients\target\release\freefall-windows.exe`.
+
+### 3. Build Windows Installer (`EchoSetup.exe`)
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps1
+```
+
+---
+
+## Privacy & Security
+
+- **What Runs Locally**: Speech-to-text (**Parakeet v3**), text-to-speech (**Kokoro-82M ONNX**), Windows UI Automation inspection, visual click grounding (**Echo Vision 1**), and Experience Replay all run locally on your machine.
+- **What Goes to the Cloud**: When a task needs multi-step planning, Echo sends your text/transcribed command, a downscaled screenshot (with password fields masked), and a compact UI element list to the cloud planner provider you configure (Anthropic, OpenAI, or Gemini) using your own API key. Instant commands, self-control commands, and cached Experience Replay workflows make **0** cloud calls.
+- **Encrypted API Keys**: Keys entered in the Setup Wizard are encrypted per-user using Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and are never logged, printed, or stored in plaintext config files.
+- **Credential Protection**: Password fields are automatically masked from UI Automation trees and screen sharing, and on-screen note/action safety gates block phishing or credential-harvesting prompts.
+- **No Privilege Escalation**: Echo runs as a standard per-user process and respects Windows UIPI boundaries (elevated system dialogs require manual user action).
+
+---
+
+## Repository Structure
+
+```text
+├── src/freefall/          # Python brain: streaming planner, UIA resolver, safety gate, voice & replay
+├── clients/               # Rust workspace: Windows UIA/capture/input engine + Echo top orb & companion cursor
+├── bridge/                # Local & Tailscale WebSocket bridge, Freefall service manager, local model launcher
+├── local-ai/              # Local CPU speech server (Parakeet v3 STT + Kokoro-82M ONNX TTS)
+├── installer/             # Inno Setup 6 script, DPAPI key manager, first-run model download wizard
+├── charts/                # Benchmark chart generator and release figures
+├── tests/                 # Unit and integration test suite
+├── MODEL-CARD.md          # Echo Vision 1 model card and quantization benchmarks
+├── CREDITS.md             # Third-party attributions and license boundary notices
+└── LICENSE                # MIT License
+```
+
+---
+
+## Credits & License
+
+Echo is licensed under the **MIT License** (see [`LICENSE`](LICENSE)). It builds on **[Freefall](https://github.com/walidboulanouar/freefall)** (`MIT License`) and integrates open-source runtimes and models including **llama.cpp** (MIT), **MiniCPM-o 4.5** (Apache-2.0 per official HF repo; **Echo Vision 1** merged weights are marked **research and non-commercial use** due to `2,428` `webui` training rows — see [`MODEL-CARD.md`](MODEL-CARD.md)), **Parakeet v3** (CC-BY-4.0), **Kokoro-82M** (Apache-2.0), and **Misaki** (Apache-2.0).
+
+**Zero GPL-licensed code is vendored in this repository.** Full attributions, dataset audits, and optional external fallback notices are documented in [`CREDITS.md`](CREDITS.md).
