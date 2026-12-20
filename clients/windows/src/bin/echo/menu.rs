@@ -19,7 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetForegroundWindow, GetMessageExtraInfo, IDC_ARROW,
     IsWindow, KillTimer, LoadCursorW, PostMessageW, RegisterClassW, SW_SHOW, SetForegroundWindow, SetTimer,
     SetWindowDisplayAffinity, ShowWindow, WA_INACTIVE, WDA_EXCLUDEFROMCAPTURE, WM_ACTIVATE, WM_APP, WM_DESTROY,
-    WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WM_CHAR, WM_KEYDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
     WS_POPUP,
 };
 use windows::core::{PCWSTR, w};
@@ -50,6 +50,16 @@ pub enum Act {
     KeyOpenai,
     KeyDeepseek,
     KeyGemini,
+    /// The key typed in the menu is ready: the bar takes it with `take_key`.
+    KeySave,
+}
+
+/// A key typed into the menu, waiting for the bar to send it (env name, key).
+static PENDING_KEY: std::sync::Mutex<Option<(&'static str, String)>> = std::sync::Mutex::new(None);
+
+/// The key the user just saved in the menu, once.
+pub fn take_key() -> Option<(&'static str, String)> {
+    PENDING_KEY.lock().ok()?.take()
 }
 
 /// The planner models, in menu order: (id the bridge uses, name shown, key it needs).
@@ -75,7 +85,7 @@ impl Act {
         use Act::*;
         [
             Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Pair, Hide, Quit, OpenPlanner, OpenKeys,
-            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini,
+            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave,
         ]
             .into_iter()
             .find(|a| *a as usize == n)
@@ -104,6 +114,8 @@ enum Row {
     Expand(Act),
     /// An indented choice inside an open section.
     Sub(Act),
+    /// The key field under a key row, while the user pastes a key.
+    Edit(Act),
     Line,
 }
 
@@ -120,6 +132,15 @@ struct Menu {
     surface: Option<(i32, i32, Surface)>,
     tracking: bool,
     open: Option<Act>,
+    /// The key row being edited, and what was typed (never drawn as text).
+    editing: Option<Act>,
+    buf: Vec<u16>,
+}
+
+impl Drop for Menu {
+    fn drop(&mut self) {
+        self.buf.iter_mut().for_each(|u| *u = 0);
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -148,6 +169,7 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Quit => ("Quit Echo", None),
         Act::OpenPlanner => ("Planner", Some(PLANNERS[(s.model as usize).min(2)].1)),
         Act::OpenKeys => ("API keys", None),
+        Act::KeySave => ("Save", None),
         Act::Haiku => (PLANNERS[0].1, None),
         Act::Luna => (PLANNERS[1].1, None),
         Act::Deep => (PLANNERS[2].1, None),
@@ -185,7 +207,7 @@ pub fn register(instance: HINSTANCE) -> Result<(), String> {
 }
 
 /// Opens the menu at the pointer (closing one already open).
-fn build(state: &State, open: Option<Act>) -> Vec<Row> {
+fn build(state: &State, open: Option<Act>, editing: Option<Act>) -> Vec<Row> {
     let mut rows = Vec::new();
     if state.busy {
         rows.push(Row::Plain(Act::Stop));
@@ -203,7 +225,12 @@ fn build(state: &State, open: Option<Act>) -> Vec<Row> {
     }
     rows.push(Row::Expand(Act::OpenKeys));
     if open == Some(Act::OpenKeys) {
-        rows.extend(KEYS.iter().map(|k| Row::Sub(k.0)));
+        for k in KEYS.iter() {
+            rows.push(Row::Sub(k.0));
+            if editing == Some(k.0) {
+                rows.push(Row::Edit(k.0));
+            }
+        }
     }
     rows.extend([Row::Line, Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
     if std::env::var("ECHO_PHONE").as_deref() == Ok("1") {
@@ -215,8 +242,18 @@ fn build(state: &State, open: Option<Act>) -> Vec<Row> {
 
 /// Opens the menu at the pointer (closing one already open).
 pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
+    open_at(owner, state, instance, None);
+}
+
+/// Opens the menu with the API keys section open and the field for `edit` ready to paste into.
+pub fn open_key(owner: HWND, state: State, instance: HINSTANCE, edit: Act) {
+    open_at(owner, state, instance, Some(edit));
+}
+
+fn open_at(owner: HWND, state: State, instance: HINSTANCE, edit: Option<Act>) {
     close();
-    let rows = build(&state, None);
+    let open = edit.map(|_| Act::OpenKeys);
+    let rows = build(&state, open, edit);
     // SAFETY: a popup window of our own class, and plain monitor queries.
     unsafe {
         let mut pt = POINT::default();
@@ -277,7 +314,9 @@ pub fn open(owner: HWND, state: State, instance: HINSTANCE) {
                 hits: Vec::new(),
                 surface: None,
                 tracking: false,
-                open: None,
+                open,
+                editing: edit,
+                buf: Vec::new(),
             })
         });
         paint_now();
@@ -355,9 +394,40 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
         }
         let rh = ROW * k;
         let hot = m.hover == Some(Hot::Row(i));
+        if let Row::Edit(a) = row {
+            // A dark field with dots for what was pasted, and a Save pill.
+            let rh = ROW * k;
+            let (fx, fy, fh) = (x + 26.0 * k, y + 4.0 * k, rh - 8.0 * k);
+            let sw = 58.0 * k;
+            let fw = rw - 26.0 * k - sw - 6.0 * k;
+            pen.round_rect(fx, fy, fw, fh, 8.0 * k, pen.solid(Rgba::hex(0x0B0B10, 1.0)));
+            pen.round_rect_line(fx, fy, fw, fh, 8.0 * k, p.canopy.alpha(0.7), 1.2 * k);
+            let name = KEYS.iter().find(|kk| kk.0 == *a).map(|kk| kk.1).unwrap_or("API");
+            let (txt, ink) = if m.buf.is_empty() {
+                (format!("Paste your {name} key"), white(0.40))
+            } else {
+                ("•".repeat(m.buf.len().min(26)), white(0.92))
+            };
+            let t = paint::text(&txt, 12.5 * k, 500, fw - 16.0 * k, false)?;
+            pen.clip(fx + 8.0 * k, fy, fw - 16.0 * k, fh);
+            pen.text(&t, fx + 10.0 * k, fy + (fh - t.height) / 2.0, pen.solid(ink));
+            pen.unclip();
+            let sx = fx + fw + 6.0 * k;
+            hits.push((Hot::Row(i), (sx, fy, sw, fh)));
+            if m.buf.is_empty() {
+                pen.round_rect(sx, fy, sw, fh, fh / 2.0, pen.solid(white(0.10)));
+            } else {
+                pen.round_rect(sx, fy, sw, fh, fh / 2.0, accent(pen, &p, sx, sx + sw));
+            }
+            let st = paint::text("Save", 12.5 * k, 600, sw, false)?;
+            let a = if m.buf.is_empty() { 0.45 } else { 1.0 };
+            pen.text(&st, sx + (sw - st.width) / 2.0, fy + (fh - st.height) / 2.0, pen.solid(white(a)));
+            y += rh;
+            continue;
+        }
         let (act, danger) = match row {
             Row::Plain(a) | Row::Switch(a) | Row::Expand(a) | Row::Sub(a) => (*a, *a == Act::Stop),
-            Row::Line => (Act::Hide, false),
+            Row::Edit(_) | Row::Line => (Act::Hide, false),
         };
         hits.push((Hot::Row(i), (x, y, rw, rh)));
         if hot {
@@ -459,7 +529,7 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
                     pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(c));
                 }
             }
-            Row::Line => {}
+            Row::Edit(_) | Row::Line => {}
         }
         y += rh;
     }
@@ -507,6 +577,7 @@ fn choose(hot: Hot) {
         let row = *m.rows.get(i)?;
         let act = match row {
             Row::Plain(a) | Row::Switch(a) | Row::Expand(a) | Row::Sub(a) => a,
+            Row::Edit(_) => Act::KeySave,
             Row::Line => return None,
         };
         // Switches flip in place and the menu stays; sections open in place;
@@ -526,9 +597,37 @@ fn choose(hot: Hot) {
             }
             Act::OpenPlanner | Act::OpenKeys => {
                 m.open = if m.open == Some(act) { None } else { Some(act) };
-                m.rows = build(&m.state, m.open);
+                m.editing = None;
+                m.rows = build(&m.state, m.open, None);
                 m.hover = None;
                 (true, false)
+            }
+            Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => {
+                // The field opens right under the row; typing goes there.
+                m.editing = if m.editing == Some(act) { None } else { Some(act) };
+                m.buf.iter_mut().for_each(|u| *u = 0);
+                m.buf.clear();
+                m.rows = build(&m.state, m.open, m.editing);
+                m.hover = None;
+                (true, false)
+            }
+            Act::KeySave => {
+                let Some(edit) = m.editing else { return None };
+                let key: String = String::from_utf16_lossy(&m.buf).trim().to_string();
+                if key.is_empty() {
+                    return None;
+                }
+                let env = KEYS.iter().find(|kk| kk.0 == edit).map(|kk| kk.2)?;
+                if let Ok(mut p) = PENDING_KEY.lock() {
+                    *p = Some((env, key));
+                }
+                m.buf.iter_mut().for_each(|u| *u = 0);
+                m.buf.clear();
+                m.state.keys |= key_bit(edit);
+                m.editing = None;
+                m.rows = build(&m.state, m.open, None);
+                m.hover = None;
+                (true, true)
             }
             Act::Haiku | Act::Luna | Act::Deep => {
                 m.state.model = match act {
@@ -536,6 +635,14 @@ fn choose(hot: Hot) {
                     Act::Deep => 2,
                     _ => 0,
                 };
+                // No key for it yet: open its key field right here.
+                let need = PLANNERS[m.state.model as usize].2;
+                if m.state.keys & key_bit(need) == 0 {
+                    m.open = Some(Act::OpenKeys);
+                    m.editing = Some(need);
+                    m.rows = build(&m.state, m.open, m.editing);
+                    m.hover = None;
+                }
                 (true, true)
             }
             _ => (false, true),
@@ -626,8 +733,52 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
             }
             LRESULT(0)
         }
+        WM_CHAR => {
+            let ch = wparam.0 as u16;
+            let typed = MENU.with(|c| {
+                let mut g = c.borrow_mut();
+                let m = g.as_mut()?;
+                m.editing?;
+                if ch == 0x16 {
+                    // Ctrl+V
+                    let clip: Vec<u16> = super::bar::clipboard().trim().encode_utf16().collect();
+                    m.buf.extend(clip.into_iter().filter(|u| *u > 0x20 && *u < 0x7F));
+                } else if ch == 0x08 {
+                    m.buf.pop();
+                } else if ch > 0x20 && ch < 0x7F && m.buf.len() < 300 {
+                    m.buf.push(ch);
+                }
+                Some(())
+            });
+            if typed.is_some() {
+                paint_now();
+            }
+            LRESULT(0)
+        }
         WM_KEYDOWN => {
             let vk = wparam.0 as u16;
+            let editing = MENU.with(|c| c.borrow().as_ref().and_then(|m| m.editing));
+            if let Some(edit) = editing {
+                if vk == VK_ESCAPE.0 {
+                    MENU.with(|c| {
+                        if let Some(m) = c.borrow_mut().as_mut() {
+                            m.buf.iter_mut().for_each(|u| *u = 0);
+                            m.buf.clear();
+                            m.editing = None;
+                            m.rows = build(&m.state, m.open, None);
+                        }
+                    });
+                    paint_now();
+                } else if vk == VK_RETURN.0 {
+                    let at = MENU.with(|c| {
+                        c.borrow().as_ref().and_then(|m| m.rows.iter().position(|r| *r == Row::Edit(edit)))
+                    });
+                    if let Some(i) = at {
+                        choose(Hot::Row(i));
+                    }
+                }
+                return LRESULT(0);
+            }
             if vk == VK_ESCAPE.0 {
                 close();
             } else if vk == VK_UP.0 || vk == VK_DOWN.0 {

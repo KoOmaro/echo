@@ -10,16 +10,23 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
 
 ## Install (Windows 11 x64)
 
-1. Download and run **`EchoSetup.exe`** from the [Releases](../../releases) page.
-   - Installs per-user into `%LOCALAPPDATA%\Echo` (no administrator rights required).
-   - Creates Start Menu & optional Desktop shortcuts and a clean uninstaller.
-2. On first launch, the **Echo Setup Wizard** walks you through:
-   - Adding your planner API key (**Anthropic Claude** recommended, or **OpenAI** / **Google Gemini**), encrypted locally with **Windows DPAPI** (`CryptProtectData` in `%APPDATA%\Echo\keys.dpapi`).
-   - Downloading the local models matched to your GPU VRAM:
-     - **≥ 12 GB VRAM (default)**: `Echo Vision 1 Q8_0` (`8.1 GB`, `83.3%` local zoom accuracy) + `mmproj-F16`
-     - **8–11 GB VRAM**: `Echo Vision 1 Q4_K_M` (`4.7 GB`, `80.6%` local zoom accuracy) + `mmproj-F16`
-     - **Voice (CPU)**: Parakeet v3 STT + Kokoro-82M ONNX 24 kHz TTS (`~337 MB`)
-3. Launch **Echo** from the Start Menu and start talking or typing.
+1. Download and run **`EchoSetup.exe`** from the [Releases](../../releases) page. One click: it installs per-user into `%LOCALAPPDATA%\Echo` (no administrator rights) and opens Echo.
+2. On first launch Echo downloads its own models in the background, matched to your GPU, with progress under the cloud at the top of your screen:
+   - **12 GB+ VRAM**: `Echo Vision 1 Q8_0` (`8.1 GB`, `83.3%` click accuracy) + `mmproj-F16`
+   - **8 to 11 GB VRAM**: `Echo Vision 1 Q4_K_M` (`4.7 GB`, `80.6%`) + `mmproj-F16`
+   - **Voice (CPU)**: Parakeet v3 speech recognition + Kokoro-82M voice
+3. Right-click the cloud, open **API keys** and paste the key for your planner. If you ask for something before adding one, Echo opens that field for you. Keys are encrypted with Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and never logged.
+4. Click the cloud or press **Ctrl+Alt+Space** and say what you need. **Check for updates** in the same menu installs new releases.
+
+### Planners
+
+| Planner | Model | Key |
+|---|---|---|
+| Claude Haiku 5.5 (default) | `claude-haiku-5-5` | Anthropic |
+| GPT-6 Luna | `gpt-6-luna` | OpenAI |
+| DeepSeek V4.1 Flash | `deepseek-flash` | DeepSeek |
+
+Thinking is kept at its lowest: off on routine steps, `low` only to recover from a mistake (DeepSeek: always off).
 
 ### Hardware & Requirements
 
@@ -28,7 +35,7 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
 | **OS** | Windows 11 (64-bit) | Windows 10/11 (64-bit) |
 | **GPU (Local Vision)** | 12+ GB Vulkan GPU (`Echo Vision 1 Q8_0`) | 8 GB Vulkan GPU (`Q4_K_M`) or CPU-only UIA mode |
 | **RAM** | 16 GB+ | 16 GB |
-| **Planner API Key** | Anthropic Claude (`claude-haiku-5-5`) | Anthropic, OpenAI, or Gemini API key |
+| **Planner API Key** | Anthropic (Claude Haiku 5.5) | Anthropic, OpenAI or DeepSeek key |
 
 ---
 
@@ -42,8 +49,7 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
   - Gradient companion cursor with a single contextual bubble or playful *Thinking* pill, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.
   - Agent-controlled **on-screen floating note cards** (`note.show` / `note.update` / `note.hide`) for checklists, reminders, and visual callouts.
 - **Natural On-Device Voice**: Local CPU speech recognition (**Parakeet v3**) with Adaptive End-of-Turn detection + local 24 kHz neural voice (**Kokoro-82M ONNX** with GPL-free `misaki[en]` dictionary G2P).
-- **Self-Control Commands**: Say *"hide yourself"*, *"show yourself"*, *"stop listening"*, *"be quiet"*, *"unmute"*, or *"clear notes"* (English or Spanish) to control Echo directly without touching your active app.
-- **Phone & Glasses Companion Bridge**: Optional WebSocket bridge over Tailscale (`ws://<tailscale-ip>:8791/v1`) with bearer-token auth for remote voice tasks, live status, and confirmations from mobile devices.
+- **Self-Control Commands**: Say *"hide yourself"*, *"show yourself"* (or *"unhide"*, *"come back"*), *"stop listening"*, *"be quiet"*, *"unmute"*, or *"clear notes"* (English or Spanish) to control Echo directly without touching your active app.
 - **Safety Gates Always On**: Sending messages/emails, submitting forms, deleting files, and interacting with password/credential fields are gated behind explicit on-screen confirmation pills and UIA password masking.
 
 ---
@@ -104,8 +110,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps
 ## Privacy & Security
 
 - **What Runs Locally**: Speech-to-text (**Parakeet v3**), text-to-speech (**Kokoro-82M ONNX**), Windows UI Automation inspection, visual click grounding (**Echo Vision 1**), and Experience Replay all run locally on your machine.
-- **What Goes to the Cloud**: When a task needs multi-step planning, Echo sends your text/transcribed command, a downscaled screenshot (with password fields masked), and a compact UI element list to the cloud planner provider you configure (Anthropic, OpenAI, or Gemini) using your own API key. Instant commands, self-control commands, and cached Experience Replay workflows make **0** cloud calls.
-- **Encrypted API Keys**: Keys entered in the Setup Wizard are encrypted per-user using Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and are never logged, printed, or stored in plaintext config files.
+- **What Goes to the Cloud**: When a task needs multi-step planning, Echo sends your text/transcribed command, a downscaled screenshot (with password fields masked), and a compact UI element list to the cloud planner you choose (Anthropic, OpenAI or DeepSeek) using your own API key. Instant commands, self-control commands, and cached Experience Replay workflows make **0** cloud calls.
+- **Encrypted API Keys**: Keys entered in Echo's menu are encrypted per-user using Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and are never logged, printed, or stored in plaintext config files.
 - **Credential Protection**: Password fields are automatically masked from UI Automation trees and screen sharing, and on-screen note/action safety gates block phishing or credential-harvesting prompts.
 - **No Privilege Escalation**: Echo runs as a standard per-user process and respects Windows UIPI boundaries (elevated system dialogs require manual user action).
 
@@ -118,7 +124,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps
 ├── clients/               # Rust workspace: Windows UIA/capture/input engine + Echo top orb & companion cursor
 ├── bridge/                # Local & Tailscale WebSocket bridge, Freefall service manager, local model launcher
 ├── local-ai/              # Local CPU speech server (Parakeet v3 STT + Kokoro-82M ONNX TTS)
-├── installer/             # Inno Setup 6 script, DPAPI key manager, first-run model download wizard
+├── installer/             # Inno Setup 6 script, DPAPI key store, model list for the first-run download
 ├── charts/                # Benchmark chart generator and release figures
 ├── tests/                 # Unit and integration test suite
 ├── MODEL-CARD.md          # Echo Vision 1 model card and quantization benchmarks

@@ -84,8 +84,8 @@ _URL_RE = re.compile(r"https?://\S+", re.I)
 
 
 _SELF_CTRL_BRIDGE: list[tuple[str, str]] = [
-    ("hide_bar", r"^(?:please\s+)?(?:hide|hide\s+yourself|hide\s+(?:the\s+)?(?:orb|bar|echo|cursor)|go\s+away|minimize\s+echo|esc[oó]ndete|oc[uú]ltate)(?:\s+please)?[.!]*$"),
-    ("show_bar", r"^(?:please\s+)?(?:show\s+yourself|show\s+(?:the\s+)?(?:orb|bar|echo)|come\s+back|mu[eé]strate|vuelve)(?:\s+please)?[.!]*$"),
+    ("hide_bar", r"^(?:please\s+)?(?:hide|hide\s+yourself|hide\s+(?:the\s+)?(?:orb|bar|echo|cursor|cloud)|disappear|vanish|get\s+out\s+of\s+the\s+way|go\s+away|minimize\s+echo|esc[oó]ndete|oc[uú]ltate)(?:\s+please)?[.!]*$"),
+    ("show_bar", r"^(?:please\s+)?(?:show|show\s+(?:yourself|up)|show\s+(?:the\s+)?(?:orb|bar|echo|cloud)|un-?hide(?:\s+(?:yourself|echo|the\s+(?:orb|bar|cloud)))?|appear|reappear|come\s+back|where\s+are\s+you|mu[eé]strate|vuelve|aparece)(?:\s+please)?[.!]*$"),
     ("stop_live", r"^(?:please\s+)?(?:stop\s+listening|pause\s+listening|turn\s+off\s+live|go\s+to\s+sleep|deja\s+de\s+escuchar)(?:\s+please)?[.!]*$"),
     ("mute_voice", r"^(?:please\s+)?(?:be\s+quiet|quiet|mute\s+yourself|shut\s+up|stop\s+talking|don'?t\s+talk|c[aá]llate|silencio)(?:\s+please)?[.!]*$"),
     ("unmute_voice", r"^(?:please\s+)?(?:unmute\s+yourself|unmute\s+echo|speak\s+again|talk\s+to\s+me)(?:\s+please)?[.!]*$"),
@@ -505,21 +505,21 @@ class Hub:
         if not text:
             await c.send({"type": "error", "message": "task.start needs text"})
             return
-        fr = getattr(self, "first_run", None)
-        need = {"haiku": "ANTHROPIC_API_KEY", "luna": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY"}.get(current_model())
-        if fr is not None and need and need not in fr.saved_names():
-            # No key for the chosen planner yet: the bar's box turns into a key field.
-            prov = {"ANTHROPIC_API_KEY": "Anthropic", "OPENAI_API_KEY": "OpenAI", "DEEPSEEK_API_KEY": "DeepSeek"}[need]
-            await c.send({"type": "task.done", "id": tid, "ok": False,
-                          "summary": f"I need your {prov} API key first: paste it in the box."})
-            await c.send({"type": "key.needed", "name": need})
-            return
         sc = classify_self_control(text)
         if sc is not None:
             await self._apply_self_control(sc)
             if sc in ("hide_bar", "show_bar", "stop_live"):
                 await c.send({"type": "task.done", "id": tid, "ok": True, "summary": "Done."})
                 return
+        fr = getattr(self, "first_run", None)
+        need = {"haiku": "ANTHROPIC_API_KEY", "luna": "OPENAI_API_KEY", "deepseek": "DEEPSEEK_API_KEY"}.get(current_model())
+        if fr is not None and need and need not in fr.saved_names():
+            # No key for the chosen planner yet: the bar's box turns into a key field.
+            prov = {"ANTHROPIC_API_KEY": "Anthropic", "OPENAI_API_KEY": "OpenAI", "DEEPSEEK_API_KEY": "DeepSeek"}[need]
+            await c.send({"type": "task.done", "id": tid, "ok": False,
+                          "summary": f"Add your {prov} API key in the menu that just opened."})
+            await c.send({"type": "key.needed", "name": need})
+            return
         if self._is_duplicate_task(text):
             log.info("Ignoring duplicate task.start %s (%r)", tid, text[:80])
             if not self.busy:

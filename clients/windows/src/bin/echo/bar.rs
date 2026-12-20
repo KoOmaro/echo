@@ -132,8 +132,6 @@ struct Bar {
     model: String,
     /// Saved API keys, one bit per menu::KEYS row (names only; keys never reach the bar).
     keys: u8,
-    /// The text box takes an API key (env name) instead of a task: shown as dots, sent to the bridge.
-    key_for: Option<&'static str>,
     flash: Option<String>,
     caption: Option<String>,
     // The text box.
@@ -689,17 +687,12 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
                     1.5 * k,
                 );
             }
-            let shown = if b.key_for.is_some() {
-                "•".repeat(b.input.len().min(48))
-            } else {
-                String::from_utf16_lossy(&b.input)
-            };
+            let shown = String::from_utf16_lossy(&b.input);
             pen.clip(field.x, y + 4.0 * k, field.w, h - 8.0 * k);
             let caret_top = y + 15.0 * k;
             let caret_bot = y + h - 15.0 * k;
             if shown.is_empty() {
-                let key_ph = b.key_for.map(|e| format!("Paste your {} key", key_name(e)));
-                let ph = paint::text(key_ph.as_deref().unwrap_or("Tell Echo what to do"), 15.0 * k, 400, field.w, false)?;
+                let ph = paint::text("Tell Echo what to do", 15.0 * k, 400, field.w, false)?;
                 pen.text(&ph, field.x, y + (h - ph.height) / 2.0, pen.solid(white.alpha(0.42)));
                 if b.focused && b.caret_on {
                     pen.line(
@@ -974,15 +967,12 @@ fn flash(b: &mut Bar, text: &str, secs: u32) {
     }
 }
 
-/// Turns the text box into a key field for one provider.
+/// Opens Echo's menu with that provider's key field ready to paste into.
 fn ask_key(b: &mut Bar, act: menu::Act) {
-    let Some(&(_, name, env)) = menu::KEYS.iter().find(|k| k.0 == act) else { return };
-    b.key_for = Some(env);
-    b.input.clear();
-    b.caret = 0;
-    b.all = false;
-    focus_input(b);
-    note(b, &format!("Paste your {name} key and press Enter"));
+    let state = menu_state(b);
+    // SAFETY: our own module's instance handle.
+    let instance = unsafe { GetModuleHandleW(None) }.map(|h| h.into()).unwrap_or_default();
+    menu::open_key(b.hwnd, state, instance, act);
 }
 
 fn key_name(env: &str) -> &'static str {
@@ -991,21 +981,6 @@ fn key_name(env: &str) -> &'static str {
 
 fn submit(b: &mut Bar) {
     let text = String::from_utf16_lossy(&b.input).trim().to_string();
-    if let Some(env) = b.key_for {
-        if text.is_empty() {
-            return;
-        }
-        send(b, json!({"type": "key.set", "name": env, "key": text}));
-        b.input.iter_mut().for_each(|u| *u = 0);
-        b.input.clear();
-        b.caret = 0;
-        b.all = false;
-        b.key_for = None;
-        unfocus(b, true);
-        b.expanded = false;
-        note(b, "Saving the key…");
-        return;
-    }
     if text.is_empty() {
         return;
     }
@@ -1074,7 +1049,14 @@ fn open_pair(b: &mut Bar) {
 }
 
 fn menu(b: &mut Bar) {
-    let state = menu::State {
+    let state = menu_state(b);
+    // SAFETY: our own module's instance handle.
+    let instance = unsafe { GetModuleHandleW(None) }.map(|h| h.into()).unwrap_or_default();
+    menu::open(b.hwnd, state, instance);
+}
+
+fn menu_state(b: &Bar) -> menu::State {
+    menu::State {
         busy: b.busy,
         live: b.live,
         voice: b.voice,
@@ -1082,10 +1064,7 @@ fn menu(b: &mut Bar) {
         keys: b.keys,
         autostart: store::autostart(),
         hotkey: b.hotkey,
-    };
-    // SAFETY: our own module's instance handle.
-    let instance = unsafe { GetModuleHandleW(None) }.map(|h| h.into()).unwrap_or_default();
-    menu::open(b.hwnd, state, instance);
+    }
 }
 
 fn menu_choice(b: &mut Bar, act: menu::Act) {
@@ -1113,14 +1092,17 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
                 b.model = model.into();
                 send(b, json!({"type": "settings.set", "model": model}));
                 let bit = menu::KEYS.iter().position(|k| k.0 == need).map(|i| 1u8 << i).unwrap_or(0);
-                if b.keys & bit == 0 {
-                    ask_key(b, need);
-                } else {
-                    note(b, &format!("Planner: {name}"));
-                }
+                let _ = bit;
+                note(b, &format!("Planner: {name}"));
             }
         }
-        Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => ask_key(b, act),
+        Act::KeySave => {
+            if let Some((env, key)) = menu::take_key() {
+                send(b, json!({"type": "key.set", "name": env, "key": key}));
+                note(b, &format!("Saving the {} key…", key_name(env)));
+            }
+        }
+        Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => {}
         Act::OpenPlanner | Act::OpenKeys => {}
         Act::Autostart => store::set_autostart(!store::autostart()),
         Act::Hide => show(b, false),
@@ -1339,12 +1321,7 @@ fn key(b: &mut Bar, vk: u16) -> bool {
     match vk {
         v if v == VK_RETURN.0 => submit(b),
         v if v == VK_ESCAPE.0 => {
-            // Close the field; what was typed stays for next time (a key never does).
-            if b.key_for.take().is_some() {
-                b.input.clear();
-                b.caret = 0;
-                b.all = false;
-            }
+            // Close the field; what was typed stays for next time.
             b.expanded = false;
             unfocus(b, true);
         }
@@ -1442,7 +1419,7 @@ fn insert(b: &mut Bar, units: &[u16]) {
     b.caret += units.len();
 }
 
-fn clipboard() -> String {
+pub(crate) fn clipboard() -> String {
     const CF_UNICODETEXT: u32 = 13;
     // SAFETY: the clipboard is opened, read as UTF-16 text and closed here.
     unsafe {
