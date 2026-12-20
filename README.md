@@ -1,7 +1,5 @@
 <p align="center"><img src="assets/banner.png" alt="Echo" width="100%"></p>
 
-<h1 align="center">Echo</h1>
-
 <p align="center"><b>Free and open source Skydive alternative for Windows</b><br><a href="https://github.com/deegolol/echo/releases/latest/download/EchoSetup.exe">Download</a> · <a href="https://huggingface.co/deegoo/echo-vision-1">Echo Vision 1 model</a> · <a href="https://x.com/deegolol/status/2134782265939075219">Launch post</a></p>
 
 **A fast, voice-first Windows desktop agent that sees your screen, clicks natively through Windows UI Automation + a local vision model, and yields control the instant you touch your mouse.**
