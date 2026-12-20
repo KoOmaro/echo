@@ -1,8 +1,12 @@
-# Echo
+<p align="center"><img src="assets/banner.png" alt="Echo" width="100%"></p>
+
+<h1 align="center">Echo</h1>
+
+<p align="center"><b>Free and open source Skydive alternative for Windows</b><br><a href="https://github.com/deegolol/echo/releases/latest/download/EchoSetup.exe">Download</a> · <a href="https://huggingface.co/deegoo/echo-vision-1">Echo Vision 1 model</a> · <a href="https://x.com/deegolol/status/2134782265939075219">Launch post</a></p>
 
 **A fast, voice-first Windows desktop agent that sees your screen, clicks natively through Windows UI Automation + a local vision model, and yields control the instant you touch your mouse.**
 
-> *[Insert 20-second demo GIF / screenshot here]*
+<p align="center"><img src="assets/demo.gif" alt="Echo demo" width="720"></p>
 
 Echo combines a lightweight Rust Windows desktop companion (floating top orb + companion cursor + on-screen notes) with a streaming hybrid planner (Windows UI Automation first, local **Echo Vision 1** Vulkan grounding fallback, and cloud multimodal planning) plus fully local speech-to-text (**Parakeet v3**) and neural text-to-speech (**Kokoro-82M ONNX**).
 
