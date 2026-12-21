@@ -192,10 +192,63 @@ def current_model() -> str:
     return "haiku"
 
 
+# Echo's settings for a new install (Freefall's own defaults are for the Mac
+# app: an OpenRouter planner and Gemini Live). Written once, never over a
+# file the user has.
+DEFAULT_CONFIG = """\
+# Echo settings (Freefall config). API keys are not stored here: Echo keeps them
+# in your Windows user environment (Echo menu > API keys).
+provider = "anthropic:claude-haiku-5-5"
+decider = "openai:gpt-6-luna"
+confirmations = true
+max_tokens = 4000
+# The local Echo Vision model, started by Echo while it works.
+grounder = "minicpm:http://127.0.0.1:8081/v1"
+live_provider = "local:owl"
+operator = "owl:http://127.0.0.1:8081/v1"
+"""
+
+
+def ensure_config() -> None:
+    """A new install has no config file: write Echo's. One without a planner
+    line gets Claude Haiku (what the Echo menu shows by default)."""
+    try:
+        if not FREEFALL_CONFIG.exists():
+            FREEFALL_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+            FREEFALL_CONFIG.write_text(DEFAULT_CONFIG, encoding="utf-8")
+            return
+        text = FREEFALL_CONFIG.read_text(encoding="utf-8")
+        if not _provider_line(text.splitlines()):
+            FREEFALL_CONFIG.write_text(_with_provider(text, MODELS["haiku"]), encoding="utf-8")
+    except OSError as exc:
+        log.warning("could not write %s: %s", FREEFALL_CONFIG, exc)
+
+
+def _provider_line(lines: list[str]) -> int | None:
+    """Index of the top-level `provider = ...` line (not one inside a [table])."""
+    for i, ln in enumerate(lines):
+        t = ln.strip()
+        if t.startswith("["):
+            return None
+        if t.startswith("provider") and t[len("provider"):].lstrip().startswith("="):
+            return i
+    return None
+
+
+def _with_provider(text: str, value: str) -> str:
+    lines = text.splitlines()
+    i = _provider_line(lines)
+    if i is not None:
+        lines[i] = f'provider = "{value}"'
+    else:
+        lines.insert(0, f'provider = "{value}"')  # before any [table], so it stays top-level
+    return "\n".join(lines) + "\n"
+
+
 def set_model(model: str) -> None:
-    lines = FREEFALL_CONFIG.read_text(encoding="utf-8").splitlines()
-    out = [f'provider = "{MODELS[model]}"' if ln.strip().startswith("provider") and "=" in ln else ln for ln in lines]
-    FREEFALL_CONFIG.write_text("\n".join(out) + "\n", encoding="utf-8")
+    ensure_config()
+    text = FREEFALL_CONFIG.read_text(encoding="utf-8")
+    FREEFALL_CONFIG.write_text(_with_provider(text, MODELS[model]), encoding="utf-8")
 
 
 def tailscale_ip(wait_s: float = 30) -> str | None:
@@ -978,6 +1031,7 @@ async def main() -> None:
                         handlers=[logging.StreamHandler(sys.stdout),
                                   logging.FileHandler(HERE / "logs" / "bridge.log", encoding="utf-8")])
     restore_cursor()  # a crash or kill last time may have left it hidden
+    ensure_config()  # before Freefall starts: it reads this file
     hub = Hub(load_token())
     hub.loop = asyncio.get_running_loop()
     hub.update_watch = asyncio.create_task(hub.watch_updates())
