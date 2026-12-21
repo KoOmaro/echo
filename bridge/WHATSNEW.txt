@@ -1,0 +1,6 @@
+New in 1.0.4
+•  I watch your screen live while I work
+•  I wait for windows like Save to open
+•  I remember more in long tasks
+•  I ignore talk that isn't for me
+•  You can add your API key later

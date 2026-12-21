@@ -218,6 +218,21 @@ const NON_WEBSITE_NAMES: [&str; 26] = [
 /// 1) bare domain ("youtube.com"),
 /// 2) curated known website ("Gmail" -> "https://mail.google.com"),
 /// 3) single clean alphanumeric word ("Pinterest" -> "https://pinterest.com").
+/// Echo: a shortcut's app name without a trailing version or year:
+/// "Blender 5.2" -> "Blender", "Adobe Photoshop 2026" -> "Adobe Photoshop".
+pub fn shortcut_app_name(stem: &str) -> String {
+    let mut words: Vec<&str> = stem.split_whitespace().collect();
+    while words.len() > 1
+        && words.last().is_some_and(|w| {
+            let w = w.trim_start_matches(['v', 'V']).trim_matches(['(', ')']);
+            !w.is_empty() && w.chars().all(|c| c.is_ascii_digit() || c == '.')
+        })
+    {
+        words.pop();
+    }
+    words.join(" ")
+}
+
 pub fn website_fallback(name: &str) -> Option<String> {
     if let Some(url) = bare_web_address(name) {
         return Some(url);
@@ -604,5 +619,18 @@ mod tests {
         assert_eq!(website_fallback("settings"), None);
         assert_eq!(website_fallback("notepad"), None);
         assert_eq!(website_fallback("nonexistent multi word app"), None);
+    }
+}
+
+#[cfg(test)]
+mod echo_shortcut_tests {
+    use super::shortcut_app_name;
+
+    #[test]
+    fn shortcut_names_drop_versions_and_years() {
+        assert_eq!(shortcut_app_name("Blender 5.2"), "Blender");
+        assert_eq!(shortcut_app_name("Adobe Photoshop 2026"), "Adobe Photoshop");
+        assert_eq!(shortcut_app_name("OBS Studio"), "OBS Studio");
+        assert_eq!(shortcut_app_name("7"), "7");
     }
 }

@@ -804,7 +804,8 @@ def instant_plan_lines(request: str, *, web_search: bool = True) -> list[str] | 
             where = _KNOWN_FOLDERS.get(m["where"].lower())
             name = m["name"].strip(" .")
             if where and name and ".." not in name and not re.search(r"\b(?:with|and|then|inside|containing)\b", name, re.I):
-                return ["open " + quote(where), "press ctrl+shift+n", "type " + quote(name), "press enter"]
+                # Echo's file tool makes it exactly (live/files.py); then it shows the folder.
+                return ["file.mkdir " + quote(where + "\\" + name), "open " + quote(where)]
     if m := _INSTANT_RENAME.fullmatch(s):
         folder = m["folder"].strip(" .")
         old_name = m["old"].strip()

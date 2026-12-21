@@ -1,6 +1,7 @@
 """Per-run bridge from the streaming planner to an acknowledging client."""
 
 import asyncio
+import re
 import time
 import base64
 import math
@@ -120,6 +121,10 @@ def _reported_name(name: str) -> str:
     return _unside(normalize_key(k) or k)
 
 
+
+# A spreadsheet window: Google Sheets in a browser (English or Spanish) or Excel.
+SPREADSHEET_TITLE = re.compile(r" - (?:Google Sheets|Hojas de c[aá]lculo de Google|Excel)(?:\s|$)")
+
 class WireGate(SafetyGate):
     def __init__(self, session, decider):
         self.s = session
@@ -226,7 +231,20 @@ class WireGate(SafetyGate):
         if (unknown_focus or save_combo) and (app := self._front_editor()):
             return Verdict("allow", f"{app}: {'saves, sends nothing' if save_combo else 'Enter/typing in an editor'}",
                            v.risk, v.decision_ms, v.backend)
+        # Echo: Google Sheets' cell editor is an unnamed box; Return there stores
+        # the cell and moves down (real test 2026-12-21: a research table stopped
+        # on an empty sheet). Only an unnamed box: a named one (a comment, the
+        # Gemini side panel) still asks.
+        if (reason in ("the focused element is field, where Return may send", "the focused element is unknown")
+                and cmd.verb == "press" and SPREADSHEET_TITLE.search(self._front_title())):
+            return Verdict("allow", "Enter in a spreadsheet cell", v.risk, v.decision_ms, v.backend)
         return v
+
+    def in_spreadsheet(self) -> bool:
+        return bool(SPREADSHEET_TITLE.search(self._front_title()))
+
+    def _front_title(self) -> str:
+        return str((getattr(self.s, "state", None) or {}).get("front_title") or "")
 
     def needs_risk_check(self, cmd, held=()):
         # Echo (Windows sessions only; the shared gate and its parity fixture
@@ -277,6 +295,14 @@ class WireGate(SafetyGate):
             else (verdict.reason if verdict.reason.startswith("the focused element") else "")
         )
         what = f"{cmd.raw} ({target})" if target else describe_command(cmd)
+        # Echo: why it asked, for the step recorder (2026-12-21: a Save-dialog path asked
+        # and nothing said why).
+        try:
+            from ..live import recorder as _rec
+
+            _rec.note_confirm(what, verdict.reason or "", getattr(verdict, "risk", None))
+        except Exception:  # noqa: BLE001 - recording only
+            pass
         s.open_confirm = (key, what)  # Echo: a spoken yes/no answers it (live/voice.py)
         approved = await s.request(
             key,

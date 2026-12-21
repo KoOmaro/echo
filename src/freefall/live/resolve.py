@@ -18,6 +18,7 @@ import asyncio
 from collections import OrderedDict
 from difflib import SequenceMatcher
 import hashlib
+import logging
 import re
 import time
 import unicodedata
@@ -31,6 +32,8 @@ from ..providers.base import Message
 from ..types import Frame
 from .pending import same_patch
 from .screen_stream import ClickPrewarm
+
+log = logging.getLogger("freefall.live.resolve")
 
 TEXT_ROLES = {"AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"}
 BUTTON_ROLES = {
@@ -569,9 +572,12 @@ class SwoopGrounder:
         self.calls = 0
         self.zoom = zoom
         self.transport = transport
+        self.down = False  # the last lookup got no answer from the server (not "it is not there")
 
     async def locate(self, target: str, frame: Frame) -> tuple[int, int] | None:
         from . import swoop
+
+        self.down = False
 
         if self.warmer:
             # Reuse the exact KV-cached frame (or briefly await a >65%-done matching
@@ -590,7 +596,12 @@ class SwoopGrounder:
                         capture_crop=self.capture_crop, observe=self.warmer.observe,
                     )
                 return await swoop.swoop_locate(client, frame, target, zoom=self.zoom, capture_crop=self.capture_crop)
+        except httpx.HTTPError as exc:
+            self.down = True
+            log.warning("click finder: no answer for %r: %s", target[:60], type(exc).__name__)
+            return None
         except Exception:
+            log.exception("click finder failed on %r", target[:60])
             return None
 
 

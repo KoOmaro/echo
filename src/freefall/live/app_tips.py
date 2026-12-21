@@ -106,6 +106,10 @@ APP_TIPS: dict[str, list[str]] = {
         "Undo and Redo scene or source edits: ctrl+z undo, ctrl+shift+z redo (supported in OBS 31 and 32).",
         "Open recorded files folder: click File > Show Recordings to verify newly created recordings in File Explorer.",
     ],
+    # Paint (mspaint.exe, Windows 11)
+    "mspaint": [
+        "Resize or canvas size: click @\"Resize and skew\" on the Home toolbar (do not press ctrl+w: closing shortcuts ask the user first), pick Pixels, untick Maintain aspect ratio when both sizes are given, type Horizontal and Vertical, click @\"OK\".",
+    ],
     # Microsoft Edge (msedge.exe, v159)
     "msedge": [
         "Fastest way to open a known website: use Echo open with the full URL instead of typing in the address bar.",

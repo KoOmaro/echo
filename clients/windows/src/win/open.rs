@@ -13,7 +13,7 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::UI::Shell::{
-    BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
+    BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_PublicDesktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
     FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
     SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW,
 };
@@ -350,6 +350,33 @@ fn settle_web(before: HWND) {
     }
 }
 
+fn is_settings(h: HWND) -> bool {
+    probe::image_path(probe::owner_of(h).0).is_some_and(|exe| exe.to_lowercase().ends_with("systemsettings.exe"))
+}
+
+/// Echo: bring Windows Settings to the front after opening a page of it. It is a Store app, and its
+/// title is in the user's language, so it is known by its program (2026-12-21: "show me where to
+/// change my display scale" opened the right page behind the browser).
+fn settle_settings() {
+    let start = Instant::now();
+    let mut last_push: Option<Instant> = None;
+    while start.elapsed() < Duration::from_secs(5) {
+        // SAFETY: a plain read.
+        let front = unsafe { GetForegroundWindow() };
+        if !front.0.is_null() && is_settings(front) {
+            std::thread::sleep(Duration::from_millis(250)); // the page paints after the window
+            return;
+        }
+        if last_push.is_none_or(|t| t.elapsed() > Duration::from_millis(200))
+            && let Some(h) = pick_best_window(is_settings)
+        {
+            force_front(h);
+            last_push = Some(Instant::now());
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+}
+
 /// The app's main visible on-screen window, if it has one yet.
 fn app_window(name: &str) -> Option<HWND> {
     pick_best_window(|h| shows_app(h, name))
@@ -511,6 +538,9 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         } else if is_web(&url) && req.activate {
             settle_web(before);
             Ok(OpenResult { kind, opened_app: None })
+        } else if req.activate && url.starts_with("ms-settings:") {
+            settle_settings();
+            Ok(OpenResult { kind, opened_app: None })
         } else {
             done(kind, None)
         };
@@ -618,6 +648,19 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         }
         return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None } });
     }
+    // Echo: an app with no Start entry, only a shortcut on the desktop or the
+    // taskbar ("Blender 5.2.lnk" from a zip install), before guessing a website
+    // (2026-12-21: "open Blender" went to blender.com, a kitchen-blender site).
+    if let Some(lnk) = shortcut_for(&req.name) {
+        shell_open(&lnk, None, req.activate)?;
+        let stem = open::shortcut_app_name(
+            &std::path::Path::new(&lnk).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+        );
+        if req.activate {
+            settle_for(before, Some(stem.as_str()), Duration::from_secs(25));
+        }
+        return Ok(OpenResult { kind: "app", opened_app: if req.activate { Some(stem) } else { None } });
+    }
     if let Some(url) = open::website_fallback(&req.name) {
         return if open_link(&url, before, req.activate)? {
             tab_done("url")
@@ -629,6 +672,33 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         };
     }
     Err(open::NOT_FOUND.into())
+}
+
+/// Echo: a .lnk on the user's or the public desktop, or pinned to the taskbar,
+/// whose name (without a trailing version or year) is the requested app.
+fn shortcut_for(name: &str) -> Option<String> {
+    let want = open::shortcut_app_name(name).to_lowercase();
+    if want.len() < 2 {
+        return None;
+    }
+    let mut dirs: Vec<String> = [&FOLDERID_Desktop, &FOLDERID_PublicDesktop].iter().filter_map(|id| known_path(id)).collect();
+    if let Ok(appdata) = std::env::var("APPDATA") {
+        dirs.push(format!("{appdata}\\Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar"));
+    }
+    for dir in dirs {
+        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if !p.extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")) {
+                continue;
+            }
+            let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            if open::shortcut_app_name(&stem).to_lowercase() == want {
+                return Some(p.to_string_lossy().into_owned());
+            }
+        }
+    }
+    None
 }
 
 /// Echo: an http(s) link, the only kind a browser in front opens as a tab
