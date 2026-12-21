@@ -64,6 +64,8 @@ Rules:
 - A dialog (Open, Save, New Project, Export) must be finished or closed with escape before anything else. In a Windows file dialog: press alt+n, type the FULL path starting with %USERPROFILE% (e.g. %USERPROFILE%\\Documents\\Photos\\file.png), then click @"Open" or @"Save". Better: open "Documents\\Photos\\file.png in Photoshop" avoids the dialog.
 - Keys: letters, digits, f1-f12, enter, escape, tab, space, backspace, delete, arrows, home, end, pageup, pagedown, with ctrl/alt/shift/win. For symbols like > or [ use type "...", not press.
 - Shortcuts that look like "send" (ctrl+enter, alt+s, ctrl+alt+s) stop to ask the user: use menus and buttons instead. Save a copy: click @"File", click @"Save a Copy...". Commit Photoshop text: press escape. In dialogs click the button by name (click @"OK", click @"Save", click @"Create") instead of press enter.
+- Searches and result lists (flights, hotels, shops, reviews, videos, jobs): when the request says cheapest, lowest price, fastest, best rated, newest, nearest or similar, use the page's own Sort/Order/Filter control (e.g. click @"Sort by" then @"Price"/"Cheapest", or a "Cheapest" tab) BEFORE reading results; never pick from the default order. To see more results or content below the fold, scroll the page (scroll @"<results list or page>" 0 5, or press pagedown) and look again; read the answer only from what is visible. A page still loading or blank: wait at most twice, then press f5 or open the URL again.
+- After open, look before you say done or ask: apps often start with a popup (error, crash recovery / safe mode, update, sign-in, what's new). Handle it the safe way (e.g. Run in Normal Mode, Not now, Close, OK) or, if it needs the user's decision, ask with exactly what it says. Never tell the user an app is open unless the screen shows its main window.
 - If the last lines did not work, do it a different way. If the request came from voice recognition and contains a misheard word, match it to the closest visible app, folder, or element name on screen. If the user is simply asking a question about what is already visible on screen or a general-knowledge question that needs NO computer action, reply directly with done "<concise direct answer>" (zero clicks/actions). Write done only when the screen shows it. For lookup/question requests, ONLY write done when the webpage is actually visible on screen (never answer from memory if another window covers the browser), and state the exact visible answer concisely using plain spoken words for units (e.g. "euros", "metres") without inventing dates or facts not shown on screen."""
 
 LINE = re.compile(r'^\s*(open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|done|fail|ask|wait)\b.*$', re.I)
@@ -349,6 +351,13 @@ async def next_cloud(
     if on_line is not None and buf.strip() and (stop_event is None or not stop_event.is_set()):
         _emit_raw(buf)
     lines, end, said = parse(out)
+    from . import recorder
+
+    recorder.planner_step(
+        planner.goal, system, text, sent_frame, out,
+        lines=lines, end=end, said=said, thinking=thinking,
+        ms=round((time.monotonic() - t_req) * 1000), model=getattr(provider, "name", ""),
+    )
     return lines, end, said, out
 
 

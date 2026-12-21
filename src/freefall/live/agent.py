@@ -524,9 +524,14 @@ RAW_TOLERANCE_PX = 16
 
 PAUSED_TASK_TTL_S = 600.0  # Paused tasks expire after 10 minutes.
 
+# Echo (user, 2026-12-21: "continue" sometimes did not resume): fillers and
+# Echo's name may come first ("okay, continue", "hey Echo, keep going"), and
+# a few words may follow ("continue the task please", "you can continue now").
+_RESUME_LEAD = r"(?:(?:ok(?:ay)?|yeah|yes|yep|alright|all\s+right|right|so|now|hey|echo|you\s+can|please|vale|s[ií]|bueno)[\s,.!]*)*"
 _RESUME_PHRASE_RE = re.compile(
-    r"^\s*(?:please\s+)?(?:continue|resume|keep\s+going|go\s+on|carry\s+on|proceed"
-    r"|continua|contin[uú]a|continuar|sigue|reanuda|reanudar)(?:\s+(?:please|now|it|the\s+task))?[\s.!?,]*$",
+    r"^\s*" + _RESUME_LEAD + r"(?:continue|resume|keep\s+going|go\s+on|go\s+ahead|carry\s+on|proceed"
+    r"|continua|contin[uú]a|continuar|sigue|reanuda|reanudar)"
+    r"(?:[\s,]+(?:please|now|it|the\s+task|with\s+(?:it|the\s+task|that)|where\s+you\s+left\s+off|echo|por\s+favor))*[\s.!?,]*$",
     re.I,
 )
 _CANCEL_PHRASE_RE = re.compile(
@@ -2280,6 +2285,7 @@ class LiveAgent:
             # finds click targets (user's choice, 2026-12-17).
             cloud_mode = os.environ.get("ECHO_PLAN_CLOUD", "always")
             waits = 0
+            stuck_waits = 0  # every wait this task, for giving up on a page that never loads
             cloud = None
             auto = cloud_mode == "auto"
             use_cloud = cloud_mode == "always" or (auto and minicpm.needs_cloud(goal))
@@ -2486,10 +2492,10 @@ class LiveAgent:
                     if hasattr(self.s, "label"):
                         # Only the first plan shows the thinking words; the quick
                         # look after acting (checking the result) stays silent.
-                        if step == 1:
-                            await self.s.label("Thinking", "Thinking…")
-                        else:
-                            await self.s.label("Working", "")
+                        # 2026-12-21: every look shows it is thinking (the cloud turns, the
+                        # pill says so); a silent 2-4 s look between clicks looked frozen
+                        # and the user took the mouse back.
+                        await self.s.label("Thinking", "Thinking…")
                     started = time.monotonic()
                     executing = None
                     try:
@@ -2829,8 +2835,21 @@ class LiveAgent:
                             repeats = 0
                         if not lines and end is None and "wait" in raw.lower():
                             waits += 1
-                            if waits >= 4:  # 2026-12-17: the 8B planner said wait 12 times with Photoshop open
-                                planner.note(["wait"], "you waited 4 times; the window is there: act on it now")
+                            stuck_waits += 1
+                            if stuck_waits >= 9:
+                                # 2026-12-21: Haiku said wait 7 times on a blank Google Flights page.
+                                return result("Stuck: the page never finished loading")
+                            if waits >= 3:  # 2026-12-17: the 8B planner said wait 12 times with Photoshop open
+                                entry["stuck_reload"] = True
+                                # A page that stays blank or frozen through 3 waits: reload it once
+                                # ourselves, then forbid another wait.
+                                await self._run_plan_lines(["press f5"])
+                                planner.note(
+                                    ["wait", "wait", "wait", "press f5"],
+                                    "the screen did not change through 3 waits, so Echo reloaded it (F5). "
+                                    "Do NOT write wait again: act on what is on screen now. If it is still blank, "
+                                    "open the site's URL again or go back.",
+                                )
                                 if cloud_mode == "auto" and not use_cloud:
                                     use_cloud = True
                                     entry["escalate"] = "waits"
@@ -3058,11 +3077,28 @@ class LiveAgent:
                                 self._done_evidence_frame = frame
                             if end is None:
                                 continue
-                            opened_before_read = (
-                                end == "done"
-                                and any(line_verb(l) == "open" for l in lines)
-                                and bool(_READ_GOAL.search(planner.goal))
-                            )
+                            # 2026-12-21: "open OBS" + ask "what should I change?" in one reply
+                            # asked before anyone looked; OBS showed an error popup instead.
+                            # An open (any app, page or file) is always looked at before Echo
+                            # says it is done or asks the user anything.
+                            opened_before_read = end in ("done", "ask") and any(line_verb(l) == "open" for l in lines)
+                            if opened_before_read and not unresolved and not _READ_GOAL.search(planner.goal):
+                                # The fast local video model looks first (~0.5 s); only when it does
+                                # not clearly see a clean window does the planner take a look.
+                                if await self._opened_cleanly(frame, lines):
+                                    opened_before_read = False
+                                    entry["open_check"] = "local_yes"
+                                else:
+                                    entry["open_check"] = "planner"
+                            if end == "ask" and (opened_before_read or (lines and not unresolved and any(
+                                line_verb(l) in ("click", "double", "press") for l in lines
+                            ))):
+                                planner.history.append(
+                                    f"held ask {said[:160]!r}: look at the new screen first. If an error, popup, "
+                                    "update or permission dialog appeared, deal with it (or tell the user exactly what "
+                                    "it says); only ask once the screen really shows what you expected."
+                                )
+                                continue
                             if end == "done" and (unresolved or opened_before_read):
                                 # Echo: "done" was written before the lines ran; they failed,
                                 # or an `open` just launched a page/app that must be inspected to answer.
@@ -3916,6 +3952,29 @@ class LiveAgent:
             pass
         self.trace.append({"before_seq": before.seq, "after_seq": after.seq, "step_check": answer})
         return {**(effect or {"changed": True}), "check": answer}
+
+    async def _opened_cleanly(self, before, lines: list[str]) -> bool:
+        """Echo: did what the `open` lines opened come up clean (main window in
+        front, no error/crash/update popup)? The local MiniCPM step check;
+        anything but a clear yes (no, timeout, no local model) is False."""
+        after = self.s.ring.newest()
+        if after is None or before is None or after is before:
+            return False
+        names = [m.group(1) for l in lines if line_verb(l) == "open" for m in [re.search(r'"([^"]+)"', l)] if m]
+        what = ", ".join(names) or "the app"
+        description = (
+            f"{what} opened and its main window or page is fully shown in front, with no error, warning, "
+            "crash recovery, update, sign-in or other popup dialog over it"
+        )
+        answer = "unavailable"
+        try:
+            async with asyncio.timeout(2.5):
+                async with minicpm.client(getattr(self.resolver, "grounder", None), self.operator) as client:
+                    answer = await minicpm.check(client, before, after, description)
+        except Exception:
+            pass
+        self.trace.append({"open_check": answer, "what": what[:80]})
+        return answer == "yes"
 
     def _screen(self) -> dict:
         """Echo: where the step left things, from the client's last report:

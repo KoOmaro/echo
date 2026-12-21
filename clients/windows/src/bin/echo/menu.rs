@@ -41,7 +41,6 @@ pub enum Act {
     Deep,
     Autostart,
     Update,
-    Pair,
     Hide,
     Quit,
     OpenPlanner,
@@ -84,7 +83,7 @@ impl Act {
     pub fn from(n: usize) -> Option<Act> {
         use Act::*;
         [
-            Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Pair, Hide, Quit, OpenPlanner, OpenKeys,
+            Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Hide, Quit, OpenPlanner, OpenKeys,
             KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave,
         ]
             .into_iter()
@@ -164,7 +163,6 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Voice => ("Push to talk", Some("Ctrl+Alt+Space")),
         Act::Autostart => ("Start with Windows", None),
         Act::Update => ("Check for updates", None),
-        Act::Pair => ("Pair your phone…", None),
         Act::Hide => ("Hide", Some(if s.hotkey { "Ctrl+Alt+E" } else { "" })),
         Act::Quit => ("Quit Echo", None),
         Act::OpenPlanner => ("Planner", Some(PLANNERS[(s.model as usize).min(2)].1)),
@@ -233,10 +231,6 @@ fn build(state: &State, open: Option<Act>, editing: Option<Act>) -> Vec<Row> {
         }
     }
     rows.extend([Row::Line, Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
-    if std::env::var("ECHO_PHONE").as_deref() == Ok("1") {
-        let at = rows.iter().position(|r| *r == Row::Plain(Act::Hide)).unwrap_or(rows.len());
-        rows.insert(at, Row::Plain(Act::Pair));
-    }
     rows
 }
 

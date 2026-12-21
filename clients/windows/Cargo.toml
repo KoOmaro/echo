@@ -25,9 +25,6 @@ path = "src/bin/fixture.rs"
 
 [dependencies]
 freefall-client-core.workspace = true
-# Echo: the phone-pairing QR code in the Echo bar (Nayuki's QR Code
-# generator: MIT, no dependencies, no build script).
-qrcodegen = "=1.8.0"
 # Echo bar: its link to the Echo bridge (both already workspace crates).
 serde_json.workspace = true
 tungstenite.workspace = true

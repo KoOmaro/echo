@@ -1374,7 +1374,32 @@ def return_may_send(el: object, app: str | None = None) -> bool:
     if str(el.get("role") or "") in SINGLE_LINE_ROLES and any(
             n.strip().lower() in ("file name:", "file name") for n in element_names(el)):
         return False
+    # Echo: a one-line trip or place box (a flight or hotel site's "Where to?",
+    # "From", dates, guests) only fills in or picks a suggestion on Return
+    # (user, 2026-12-21: a flight search asked before Enter). Every other
+    # one-line box still asks (a chat box, a form's "Name"). Windows roles only.
+    role = str(el.get("role") or "")
+    if role in ("field", "combobox") and "secure" not in f"{role} {el.get('subrole') or ''}".lower():
+        names = element_names(el)
+        if names and all(TRIP_FIELD.search(n) for n in names) and not any(ONE_LINE_SENDS.search(n) for n in names):
+            return False
     return not editor_text_area(el, app)
+
+
+# Trip and place boxes: their Return fills in or picks a suggestion.
+TRIP_FIELD = re.compile(
+    r"\b(?:where|from|to|destination|origin|departure|depart|departing|arrival|arrive|return(?:ing)?|"
+    r"leaving|going|flying|airport|city|location|check[- ]?in|check[- ]?out|dates?|when|guests?|"
+    r"passengers?|travell?ers?|rooms?|adults?|children)\b",
+    re.I,
+)
+
+# One-line boxes whose Return can still send, post or sign in.
+ONE_LINE_SENDS = re.compile(
+    r"\b(?:message|chat|reply|comment|post|tweet|send|compose|caption|status|password|passcode|"
+    r"pin|otp|code|card|cvv|cvc|iban|account|amount|e-?mail)\b",
+    re.I,
+)
 
 
 def is_focus_key(cmd: Command) -> bool:

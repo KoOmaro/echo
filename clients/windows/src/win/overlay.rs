@@ -69,6 +69,10 @@ pub fn hide_cursor_during_demo() -> bool {
     hide_cursor_while_working()
 }
 
+/// How long the Windows cursor stays hidden after a batch of clicks, waiting
+/// for the next one (the brain flips to Listening and back to Working in ~0.3 s).
+const BETWEEN_STEPS_S: f64 = 1.5;
+
 static CURSOR_HIDDEN: AtomicBool = AtomicBool::new(false);
 
 struct DemoCursorGuard {
@@ -471,6 +475,25 @@ pub struct Model {
 /// Where the tip rests from the pointer (points), as on macOS.
 const REST: (f64, f64) = (24.0, 20.0);
 
+/// Same words, ignoring case and punctuation, or one a cut-off start of the other.
+fn same_words(a: &str, b: &str) -> bool {
+    let norm = |s: &str| -> String {
+        s.chars()
+            .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+            .collect::<String>()
+            .to_lowercase()
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let (a, b) = (norm(a), norm(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+    long.starts_with(short.as_str()) && short.len() * 2 >= long.len()
+}
+
 impl Model {
     pub fn new(k: f64) -> Model {
         let seed = std::time::SystemTime::now()
@@ -624,9 +647,14 @@ impl Model {
         let text: String = trimmed.chars().take(400).collect();
         // The same words often arrive twice (spoken line + transcript): keep the
         // bubble as it is instead of restarting the type-on.
-        let start = match &self.bubble {
-            Some((old, started, _)) if *old == text => *started,
-            _ => now,
+        // Nor when they differ only in case, punctuation or a cut-off end
+        // (the answer, then the same answer as the task's done reply).
+        let (text, start) = match &self.bubble {
+            Some((old, started, _)) if same_words(old, &text) => {
+                let longer = if text.chars().count() > old.chars().count() { text } else { old.clone() };
+                (longer, *started)
+            }
+            _ => (text, now),
         };
         self.bubble = Some((text, start, is_question));
         if is_question {
@@ -1268,6 +1296,10 @@ fn run(rx: Receiver<Msg>, done: Sender<()>) {
     let mut last = 0.0;
     let mut last_topmost_assert = 0.0;
     let mut prev_tip = (f64::NAN, f64::NAN);
+    // When Echo was last acting. The brain says Listening for a moment after
+    // every batch of clicks (then Working again for the next look); showing the
+    // real cursor in that gap made it flash on whatever Echo's arrow hovered.
+    let mut last_busy = f64::NEG_INFINITY;
     loop {
         let frame_start = Instant::now();
         // SAFETY: this thread's message queue.
@@ -1364,8 +1396,13 @@ fn run(rx: Receiver<Msg>, done: Sender<()>) {
                 last_topmost_assert = t;
             }
             if hide_sys_cursor {
-                let want_hidden =
-                    visible && (matches!(model.state, State::Working | State::Thinking) || model.flight.is_some());
+                let busy = matches!(model.state, State::Working | State::Thinking) || model.flight.is_some();
+                if busy {
+                    last_busy = t;
+                }
+                // A takeover (Paused) or the end of a task brings it back at once.
+                let between_steps = model.state == State::Idle && t - last_busy < BETWEEN_STEPS_S;
+                let want_hidden = visible && (busy || between_steps);
                 cursor_guard.set_hidden(want_hidden);
                 // Guard against Explorer/shell resetting system cursors mid-act:
                 // verify CURSORINFO stays valid without churning SPI_SETCURSORS.
@@ -1490,6 +1527,18 @@ impl Drop for WinOverlay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_same_answer_twice_does_not_retype() {
+        let mut m = Model::new(1.0);
+        m.say("The flight to Rovaniemi is 189 euros.", 1.0, (0.0, 0.0));
+        m.say("The flight to Rovaniemi is 189 euros", 2.0, (0.0, 0.0));
+        let (text, start, _) = m.bubble.clone().unwrap();
+        assert_eq!(start, 1.0);
+        assert_eq!(text, "The flight to Rovaniemi is 189 euros.");
+        m.say("Something else entirely.", 3.0, (0.0, 0.0));
+        assert_eq!(m.bubble.clone().unwrap().1, 3.0);
+    }
 
     #[test]
     fn labels_map_as_on_macos() {

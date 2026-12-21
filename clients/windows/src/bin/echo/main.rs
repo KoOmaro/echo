@@ -15,7 +15,6 @@ mod bar;
 mod link;
 mod menu;
 #[cfg(windows)]
-mod pair;
 #[cfg(windows)]
 mod store;
 
@@ -27,24 +26,23 @@ fn main() {
     use windows::Win32::UI::WindowsAndMessaging::{FindWindowW, PostMessageW};
     use windows::core::w;
 
-    let pair_now = std::env::args().any(|a| a == "--pair");
     // Started with Windows: the bar keeps the place and visibility it had.
     // Started by the user (shortcut, Start menu): it shows.
     let at_login = std::env::args().any(|a| a == "--autostart");
     // SAFETY: process-wide setup calls before any window exists.
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-        // One bar: a second launch shows the first one (and its pairing code).
+        // One bar: a second launch shows the first one.
         let _mutex = CreateMutexW(None, false, w!("Local\\EchoBar"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             if let Ok(h) = FindWindowW(bar::CLASS, None) {
-                let _ = PostMessageW(Some(h), bar::WM_SHOW, WPARAM(pair_now as usize), LPARAM(0));
+                let _ = PostMessageW(Some(h), bar::WM_SHOW, WPARAM(0), LPARAM(0));
             }
             return;
         }
         std::mem::forget(_mutex);
     }
-    if let Err(e) = bar::run(pair_now, at_login) {
+    if let Err(e) = bar::run(at_login) {
         store::log(&format!("Echo bar stopped: {e}"));
     }
 }

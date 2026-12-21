@@ -76,7 +76,11 @@ class Vad:
     """Energy voice-activity detection: an utterance is speech above an
     adaptive noise floor, ended by END_MS of quiet, with PRE_MS of pre-roll."""
 
-    END_MS, PRE_MS, MIN_MS, MAX_MS = 600, 300, 350, 30_000
+    # Echo (user, 2026-12-21: a quiet first request or a short "continue" got
+    # no reply): MIN_MS 350 -> 250 and a lower start bar (700 -> 450), and once
+    # speech started a quieter bar keeps a soft last syllable in it.
+    END_MS, PRE_MS, MIN_MS, MAX_MS = 600, 300, 250, 30_000
+    START_RMS, KEEP_RMS = 450.0, 300.0
     # Echo: after this much quiet, what was said so far is
     # transcribed at once (adapted from RealtimeSTT early silence preview);
     # the early transcript also tunes `end_ms` (360 ms complete vs 850 ms hold).
@@ -107,8 +111,9 @@ class Vad:
     def feed(self, pcm: bytes, rate: int) -> bytes | None:
         ms = len(pcm) / 2 / rate * 1000
         level = self.rms(pcm)
-        loud = level > max(700.0, self.floor * 3.0)
-        if not loud:
+        bar = max(self.START_RMS, self.floor * 2.5) if not self.active else max(self.KEEP_RMS, self.floor * 1.8)
+        loud = level > bar
+        if level <= max(self.START_RMS, self.floor * 2.5):
             self.floor = 0.95 * self.floor + 0.05 * level
         if not self.active:
             self.pre += pcm
@@ -602,6 +607,13 @@ class LocalLiveBackend:
         except Exception as exc:
             await self._q.put(LiveEvent("error", text=f"voice: {type(exc).__name__}"))
             move = {"do": "new", "goal": text, "add": "", "say": ""}
+        if move.get("do") == "continue" and not self._busy:
+            # 2026-12-21: Echo asked "Want me to try opening it again?", the user said
+            # "No, just look at the screen" and the model read it as "no" to a
+            # confirmation that was not open: silently dropped. With nothing running,
+            # real words are never thrown away: they answer the question or start a request.
+            move = {"do": "answer" if self._question else "new", "goal": "" if self._question else text,
+                    "add": "", "say": ""}
         await self._act_on(move, text)
 
     async def _new_request(self, text: str) -> None:

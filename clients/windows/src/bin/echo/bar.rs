@@ -30,7 +30,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, CreateWindowExW, DefWindowProcW, DispatchMessageW, GWL_EXSTYLE, GetCursorPos,
     GetForegroundWindow, GetMessageExtraInfo, GetMessageW, GetWindowLongPtrW, GetWindowThreadProcessId, IDC_ARROW,
     IDC_HAND, IDC_IBEAM, DestroyWindow, IsWindow, KillTimer, LoadCursorW, LoadIconW, MSG, PostQuitMessage, RegisterClassW,
-    SC_MINIMIZE, SC_RESTORE, SPI_GETCLIENTAREAANIMATION, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+    SC_MINIMIZE, SC_RESTORE, SPI_GETCLIENTAREAANIMATION, SPI_SETCURSORS, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
     SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetCursor, SetForegroundWindow, SetTimer, SetWindowDisplayAffinity,
     SetWindowLongPtrW, ShowWindow, SystemParametersInfoW, TranslateMessage, WA_INACTIVE, WDA_EXCLUDEFROMCAPTURE,
     WM_ACTIVATE, WM_APP, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_HOTKEY, WM_KEYDOWN, WM_LBUTTONDOWN,
@@ -47,15 +47,13 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 
 use crate::link::Link;
-use crate::{menu, pair, store};
+use crate::{menu, store};
 
 /// Must match `freefall_windows::win::input::ECHO_BAR_CLASS`.
 pub const CLASS: PCWSTR = w!("EchoBarWindow");
-/// Show the bar (wparam 1: and the pairing code): from a second launch.
+/// Show the bar: from a second launch.
 pub const WM_SHOW: u32 = WM_APP + 0x52;
 const WM_LINK: u32 = WM_APP + 0x53;
-/// From the pairing window: wparam 1 = make a new token.
-pub const WM_PAIR: u32 = WM_APP + 0x54;
 
 const STEP_ASIDE: u32 = freefall_windows::win::input::ECHO_BAR_STEP_ASIDE;
 
@@ -122,6 +120,11 @@ struct Bar {
     voice_level: f32,
     voice_smooth: f32,
     orb_phase: f32,
+    /// The cloud's turn while it thinks, and how fast it turns now.
+    spin: f32,
+    spin_vel: f32,
+    /// Heard you; thinking until the task starts (or this passes).
+    thinking_until: Option<Instant>,
     last_anim: Option<Instant>,
     task_id: Option<String>,
     label: String,
@@ -150,7 +153,6 @@ struct Bar {
     anim: Option<u32>,
     started: Option<Instant>,
     hotkey: bool,
-    pair_wanted: bool,
     win: (i32, i32, i32, i32), // x, y, w, h of the window
     paint_pending: bool,
     surface: Option<(i32, i32, Surface)>,
@@ -220,9 +222,10 @@ fn mood(b: &Bar) -> Mood {
         LinkState::Starting => Mood::Thinking,
         LinkState::Up if b.waiting_ok.is_some() => Mood::Hold,
         LinkState::Up if b.paused => Mood::Paused,
-        LinkState::Up if b.recording || b.live => Mood::Listening,
-        LinkState::Up if b.busy && matches!(b.label.as_str(), "" | "Thinking" | "Starting") => Mood::Thinking,
+        LinkState::Up if b.busy && matches!(b.label.as_str(), "" | "Thinking" | "Starting" | "Thinking…") => Mood::Thinking,
         LinkState::Up if b.busy => Mood::Working,
+        LinkState::Up if b.thinking_until.is_some_and(|u| Instant::now() < u) => Mood::Thinking,
+        LinkState::Up if b.recording || b.live => Mood::Listening,
         LinkState::Up => Mood::Idle,
     }
 }
@@ -353,7 +356,7 @@ fn orb_colors(m: Mood) -> [Rgba; 4] {
 
 /// Echo's cloud: soft and glassy. It breathes while it listens, and its
 /// puffs drift and its light turns while it works.
-fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: bool, voice_level: f32) {
+fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: bool, voice_level: f32, spin: f32) {
     // Each mood moves its own way (no outer ring/circle, NO rotation/jerks while listening):
     //   idle      very slow, calm breathing morph (~5.0 s cycle);
     //   listening smooth growth (~8-20%, scaled by attack/release smoothed mic level)
@@ -362,10 +365,11 @@ fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: 
     //   working   lively morph while its highlight circles;
     //   paused    calm orb (no glow unless ECHO_SCREEN_GLOW=1) + 'Paused · say continue' pill;
     //   waiting   breathes slowly, amber.
-    let vl = voice_level.clamp(0.0, 1.0);
+    // sqrt: quiet speech already shows, loud speech fills out.
+    let vl = voice_level.clamp(0.0, 1.0).sqrt();
     let (amp, light, bob, size_scale, pulse) = match m {
         Mood::Idle => (0.026, 0.25, 1.4, 1.00, 0.012),
-        Mood::Listening => (0.052 + 0.042 * vl, 0.45, 0.0, 1.08 + 0.12 * vl, 0.024),
+        Mood::Listening => (0.05 + 0.09 * vl, 0.45, 0.0, 1.04 + 0.26 * vl, 0.018),
         Mood::Thinking => (0.045, 1.6, 0.8, 1.02, 0.0),
         Mood::Working => (0.045, 2.2, 0.0, 1.03, 0.0),
         Mood::Paused => (0.018, 0.3, 0.4, 0.96, 0.01),
@@ -377,7 +381,7 @@ fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: 
     let cy = cy + bob * (t * TAU / 5.0).sin() * (r / 27.0);
     // Phase-continuous morph: passing (phase, amp, 1.0) guarantees ZERO jumps even when mic level changes!
     let wob = (m != Mood::Off).then_some((phase, amp, 1.0));
-    let spin = 0.0f32; // Never rotate the cloud — prevents any jerky spin while listening/talking.
+    // Turns only while thinking, slowly; the turn eases in and out (bar's T_ANIM), so it never jerks.
     let c = orb_colors(m);
     let glow_opt_in = matches!(
         std::env::var("ECHO_SCREEN_GLOW").ok().as_deref().map(str::trim),
@@ -579,6 +583,7 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
             b.orb_phase,
             b.hover == Some(Hit::Header),
             b.voice_smooth,
+            b.spin,
         );
     }
     let mut y = oy + d + 7.0 * k;
@@ -1040,14 +1045,6 @@ fn show(b: &mut Bar, on: bool) {
     }
 }
 
-fn open_pair(b: &mut Bar) {
-    b.pair_wanted = true;
-    send(b, json!({"type": "pair.info"}));
-    if b.link_state != LinkState::Up {
-        note(b, "Pairing opens once Echo has started");
-    }
-}
-
 fn menu(b: &mut Bar) {
     let state = menu_state(b);
     // SAFETY: our own module's instance handle.
@@ -1070,7 +1067,6 @@ fn menu_state(b: &Bar) -> menu::State {
 fn menu_choice(b: &mut Bar, act: menu::Act) {
     use menu::Act;
     match act {
-        Act::Pair => open_pair(b),
         Act::Update => send(b, json!({"type": "app.update"})),
         Act::Stop => send(b, json!({"type": "task.stop"})),
         Act::Live => {
@@ -1182,9 +1178,6 @@ fn on_message(b: &mut Bar, v: &Value) {
                     b.auto_live_sent = true;
                     send(b, json!({"type": "live.start", "speak": false, "auto": true}));
                 }
-                if b.pair_wanted {
-                    send(b, json!({"type": "pair.info"}));
-                }
             }
         }
         "status" => {
@@ -1243,6 +1236,7 @@ fn on_message(b: &mut Bar, v: &Value) {
             }
         }
         "task.done" => {
+            b.thinking_until = None;
             let ok = v["ok"].as_bool().unwrap_or(false);
             let summary = s("summary");
             b.busy = false;
@@ -1285,25 +1279,21 @@ fn on_message(b: &mut Bar, v: &Value) {
         }
         "live.transcript" => {
             let agent = v["role"] == "agent";
+            if !agent && !s("text").trim().is_empty() && !b.busy {
+                b.thinking_until = Some(Instant::now() + Duration::from_secs(12));
+            } else if agent {
+                b.thinking_until = None;
+            }
             b.transcript.push((agent, s("text")));
             if b.transcript.len() > 8 {
                 b.transcript.remove(0);
             }
         }
         "error" => note(b, &s("message")),
-        "pair.info" => {
-            if b.pair_wanted {
-                pair::show(b.hwnd, &s("host"), v["port"].as_u64().unwrap_or(8790), &s("token"));
-            }
-        }
         "bar.show" => {
             show(b, true);
             // Open already listening; text box appears only when the user clicks to type.
             b.expanded = false;
-        }
-        "bar.pair" => {
-            show(b, true);
-            open_pair(b);
         }
         _ => {}
     }
@@ -1494,18 +1484,7 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
         WM_SHOW => {
             show(b, true);
             b.expanded = true;
-            if wparam.0 == 1 {
-                open_pair(b);
-            }
             redraw(b);
-            Some(done)
-        }
-        WM_PAIR => {
-            if wparam.0 == 1 {
-                send(b, json!({"type": "token.rotate"}));
-            } else {
-                b.pair_wanted = false;
-            }
             Some(done)
         }
         STEP_ASIDE => {
@@ -1547,6 +1526,10 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                         Mood::Off => 0.0,
                     };
                     b.orb_phase = (b.orb_phase + morph_speed * dt) % (TAU * 100.0);
+                    // Thinking: a slow turn (~9 s a round), eased in and out over ~0.5 s.
+                    let target = if mood(b) == Mood::Thinking { TAU / 9.0 } else { 0.0 };
+                    b.spin_vel += (target - b.spin_vel) * (1.0 - (-dt / 0.5).exp());
+                    b.spin = (b.spin + b.spin_vel * dt) % TAU;
                 }
                 T_ASIDE => {
                     // SAFETY: our own window's style and timer.
@@ -1761,15 +1744,20 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
             None
         }
         WM_DESTROY => {
-            // SAFETY: ends the message loop.
-            unsafe { PostQuitMessage(0) };
+            // Echo hides the Windows cursor while it acts; whatever happened, closing
+            // Echo always gives the user their own cursor back.
+            // SAFETY: reloads the user's cursor scheme; ends the message loop.
+            unsafe {
+                let _ = SystemParametersInfoW(SPI_SETCURSORS, 0, None, Default::default());
+                PostQuitMessage(0)
+            };
             Some(done)
         }
         _ => None,
     }
 }
 
-pub fn run(pair_now: bool, at_login: bool) -> Result<(), String> {
+pub fn run(at_login: bool) -> Result<(), String> {
     // SAFETY: one window of our own class on this thread, its message loop,
     // and the hotkey bound to it.
     unsafe {
@@ -1786,7 +1774,6 @@ pub fn run(pair_now: bool, at_login: bool) -> Result<(), String> {
         if RegisterClassW(&class) == 0 {
             return Err("could not register the bar's window class".into());
         }
-        pair::register(instance.into())?;
         menu::register(instance.into())?;
         let hwnd = CreateWindowExW(
             // APPWINDOW: a taskbar button (pinnable) while Echo runs.
@@ -1816,13 +1803,10 @@ pub fn run(pair_now: bool, at_login: bool) -> Result<(), String> {
             b.hwnd = hwnd;
             b.link = Some(link);
             b.place = Some(place);
-            b.visible = !at_login || place.visible || pair_now;
+            b.visible = !at_login || place.visible;
             b.hotkey = hotkey;
             b.started = Some(Instant::now());
             b.model = "haiku".into();
-            if pair_now {
-                open_pair(b);
-            }
             if b.visible {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 redraw(b);
@@ -1843,7 +1827,6 @@ pub fn run(pair_now: bool, at_login: bool) -> Result<(), String> {
         // after Windows had begun unloading, and Echo crashed on quit
         // (0xc000000d in ntdll).
         menu::close();
-        pair::close();
         with(|b| {
             for t in [T_ANIM, T_ASIDE, T_CARET, T_FLASH, T_CAPTION, T_PAINT] {
                 let _ = KillTimer(Some(hwnd), t);
@@ -1908,7 +1891,7 @@ mod tests {
             let mut s = Surface::new_software(240, 220).unwrap();
             s.draw(|pen| {
                 pen.round_rect(0.0, 0.0, 240.0, 220.0, 0.0, pen.solid(Rgba::hex(0x16171E, 1.0)));
-                orb(pen, 120.0, 110.0, 54.0, *m, *t, *t * 2.5, false, *vl);
+                orb(pen, 120.0, 110.0, 54.0, *m, *t, *t * 2.5, false, *vl, 0.0);
                 Ok(())
             })
             .unwrap();

@@ -227,8 +227,14 @@ class FreefallService:
         # The local next-step planner stays opt-in (ECHO_PLAN_CLOUD=auto): Claude plans by default.
         env.setdefault("ECHO_STEP_CHECK", os.environ.get("ECHO_STEP_CHECK", "off"))
         env.setdefault("ECHO_PLAN_CLOUD", os.environ.get("ECHO_PLAN_CLOUD", "always"))
-        if os.environ.get("ECHO_LOG_RUNS") == "1":
+        # The planner sees 1280 px screenshots, not 960, and thinks a little on every step.
+        env.setdefault("ECHO_PLAN_CLOUD_WIDTH", "1280")
+        env.setdefault("ECHO_PLAN_THINKING", "low")
+        if os.environ.get("ECHO_LOG_RUNS") == "1" or os.environ.get("ECHO_RECORD") == "1":
             env.update(FREEFALL_LOG_SESSIONS="1", FREEFALL_RUNS_DIR=str(ROOT / "logs" / "runs"))
+        if os.environ.get("ECHO_RECORD") == "1":
+            # Every planner step's screenshot, prompt and reply (live/recorder.py).
+            env["ECHO_RECORD_DIR"] = str(ROOT / "logs" / "tasks")
         self.brain = await asyncio.create_subprocess_exec(
             str(BRAIN_PY), "-I", "-B", "-c", BOOT, str(BRAIN_SRC), str(SPEECH), "serve", "--port", str(PORT),
             env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
@@ -294,6 +300,12 @@ class FreefallService:
                 self.live = False
             await self.on_event(ev)
         await self.client.wait()
+        try:  # the helper hides the cursor while acting; if it died mid-act, bring it back
+            import ctypes
+
+            ctypes.windll.user32.SystemParametersInfoW(0x0057, 0, None, 0)
+        except Exception:  # noqa: BLE001
+            pass
         self.ready.clear()
         if self.task_running or self.live:
             self.task_running = self.live = False

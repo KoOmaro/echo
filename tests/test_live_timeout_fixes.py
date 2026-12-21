@@ -255,11 +255,13 @@ def test_read_goal_holds_done_after_open_while_non_read_finishes_in_one_step(mon
     agent2, _, ring2 = _make_agent(live_act_nav, caps=("settled",))
     cloud2 = _ScriptedCloud([
         'open "https://www.amazon.com/s?k=USB-C+hub"\ndone "Opened Amazon search"',
+        'done "Opened Amazon search"',
     ])
     agent2._plan_cloud_provider = lambda: cloud2
     out2 = asyncio.run(agent2.tool_operate("Search Amazon in Edge for a USB-C hub, don't buy anything"))
     assert out2["ok"] is True, out2
-    assert len(cloud2.prompts) == 1
+    # 2026-12-21: every open is looked at once before done (an app can open on an error popup).
+    assert len(cloud2.prompts) == 2
 
 
 def test_local_done_retry_carries_previous_summary_and_visibility_hint():

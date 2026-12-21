@@ -774,7 +774,17 @@ fn run_serve<T: Transport>(
                     .chunks_exact(2)
                     .map(|b| (i16::from_le_bytes([b[0], b[1]]) as f64).powi(2))
                     .sum();
-                if (sum / n.max(1) as f64).sqrt() > SPEECH_RMS {
+                let rms = (sum / n.max(1) as f64).sqrt();
+                if last_level_at.elapsed() >= Duration::from_millis(65) {
+                    // The cloud grows with your voice while it records, as in Live.
+                    let lvl = ((rms / 3500.0).clamp(0.0, 1.0) * 100.0).round() / 100.0;
+                    if lvl >= 0.03 || last_level_nonzero {
+                        emit(json!({"ev": "voice.level", "level": lvl}));
+                        last_level_nonzero = lvl >= 0.03;
+                        last_level_at = Instant::now();
+                    }
+                }
+                if rms > SPEECH_RMS {
                     *heard = true;
                     *quiet = None;
                 } else if *heard && quiet.is_none() {

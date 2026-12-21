@@ -25,7 +25,7 @@ HERE = Path(__file__).resolve().parent
 ICON = HERE / "echo.ico"
 WM_TRAY = win32con.WM_APP + 1
 WM_REFRESH = win32con.WM_APP + 2
-ID_STATUS, ID_TASK, ID_LIVE, ID_STOP, ID_STARTUP, ID_QUIT, ID_VOICE, ID_BAR, ID_PAIR = range(1001, 1010)
+ID_STATUS, ID_TASK, ID_LIVE, ID_STOP, ID_STARTUP, ID_QUIT, ID_VOICE, ID_BAR = range(1001, 1009)
 APP_EXE = HERE.parent / "app" / "Echo.exe"
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -158,7 +158,6 @@ class Tray:
             "Voice commands (press Ctrl+Alt+Space, then talk)")
         add(win32con.MF_STRING | (0 if busy else win32con.MF_GRAYED), ID_STOP, "Stop the task")
         add(win32con.MF_SEPARATOR, 0, "")
-        add(win32con.MF_STRING, ID_PAIR, "Pair phone…")
         add(win32con.MF_STRING | (win32con.MF_CHECKED if autostart() else 0), ID_STARTUP, "Start with Windows")
         add(win32con.MF_STRING, ID_QUIT, "Quit Echo")
         x, y = win32gui.GetCursorPos()
@@ -168,8 +167,8 @@ class Tray:
 
     def _on_command(self, hwnd, msg, wp, lp):
         cmd = win32api.LOWORD(wp)
-        if cmd in (ID_BAR, ID_PAIR):
-            kind, args = ("bar.show", ()) if cmd == ID_BAR else ("bar.pair", ("--pair",))
+        if cmd == ID_BAR:
+            kind, args = "bar.show", ()
 
             async def show() -> None:
                 if not await self.hub.broadcast_local({"type": kind}):

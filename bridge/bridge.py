@@ -1,6 +1,6 @@
-"""Echo PC bridge: the iPhone (Echo app) talks to this PC over Tailscale.
+"""Echo PC bridge: the Echo bar talks to Echo's brain on this PC.
 
-WebSocket at ws://<tailscale-ip>:8791/v1 (and 127.0.0.1), bearer-token auth,
+WebSocket on 127.0.0.1 only (8791, and 8792 for the bar), bearer-token auth,
 GET /health without auth. See README.md for the message contract.
 """
 
@@ -61,6 +61,40 @@ TAILSCALE = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Tailsca
 
 log = logging.getLogger("echo")
 
+# Echo: with ECHO_RECORD=1 (the user's own PC), every request and everything
+# Echo did or said is kept, one JSON line each, in logs/history/<date>.jsonl,
+# so real use can improve Echo. API keys never pass through here (key.set is
+# never recorded), the mic level and voice audio are skipped.
+RECORD = os.environ.get("ECHO_RECORD") == "1"
+_HISTORY_SKIP = {"voice.level", "voice_out", "action.point"}
+
+
+def restore_cursor() -> None:
+    """Bring back the user's own Windows cursor (Echo hides it while it acts).
+    Called whenever Echo is not acting: start, takeover/pause, task end, the
+    helper process ending, quit. Harmless when it was never hidden."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+
+        ctypes.windll.user32.SystemParametersInfoW(0x0057, 0, None, 0)  # SPI_SETCURSORS
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def history(kind: str, **fields) -> None:
+    if not RECORD or kind in _HISTORY_SKIP:
+        return
+    try:
+        d = Path(__file__).resolve().parent / "logs" / "history"
+        d.mkdir(parents=True, exist_ok=True)
+        row = {"t": time.strftime("%H:%M:%S"), "ms": int(time.time() * 1000) % 1000, "kind": kind, **fields}
+        with open(d / f"{time.strftime('%Y-%m-%d')}.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False, default=str) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
 
 def load_token() -> str:
     if TOKEN_FILE.exists():
@@ -73,7 +107,7 @@ def load_token() -> str:
     return tok
 
 
-LOCAL_KINDS = {"pair.info", "token.rotate", "app.quit", "app.update", "key.set", "voice.talk", "settings.get", "settings.set"}
+LOCAL_KINDS = {"app.quit", "app.update", "key.set", "voice.talk", "settings.get", "settings.set"}
 
 
 _QUESTION_GOAL = re.compile(
@@ -266,6 +300,10 @@ class Hub:
     # --- Freefall events -> phone messages --------------------------------
     async def on_ff_event(self, ev: dict) -> None:
         kind, tid = ev.get("ev"), self.task_id
+        history(str(kind), task=tid, **{k: v for k, v in ev.items() if k != "ev"})
+        if (kind == "label" and ev.get("label") == "Paused") or kind == "stopped" or (
+                kind == "task" and ev.get("state") in ("done", "stopped", "failed")):
+            restore_cursor()  # you took over, or Echo stopped: never leave your cursor hidden
         if kind == "action.point":
             keys = ("x", "y", "w", "h", "screen_w", "screen_h")
             if (all(type(ev.get(k)) is int for k in keys)
@@ -502,6 +540,7 @@ class Hub:
     async def start_task(self, c: Client, msg: dict) -> None:
         text = str(msg.get("text", "")).strip()
         tid = str(msg.get("id") or uuid.uuid4())[:64]
+        history("typed", task=tid, text=text, model=current_model())
         if not text:
             await c.send({"type": "error", "message": "task.start needs text"})
             return
@@ -752,16 +791,7 @@ class Hub:
 
     # --- the Echo bar (loopback port only) ---------------------------------
     async def local_request(self, c: "Client", kind: str, msg: dict) -> None:
-        if kind == "pair.info":
-            await c.send(await self.pair_info())
-        elif kind == "token.rotate":
-            self.token = new_token()
-            log.info("New phone token made in the Echo bar: paired phones must pair again")
-            for other in list(self.clients):
-                if not other.local:
-                    await other.ws.close(4001, "token changed")
-            await c.send(await self.pair_info())
-        elif kind == "key.set":
+        if kind == "key.set":
             # From the bar's key field. The key is never logged or echoed back.
             fr = getattr(self, "first_run", None)
             name = str(msg.get("name", ""))
@@ -775,6 +805,7 @@ class Hub:
             asyncio.create_task(self.update(c))
         elif kind == "app.quit":
             log.info("Quit from the Echo bar")
+            restore_cursor()
             self.quit()
         elif kind == "voice.talk" and self.ff is not None:
             await self.ff.send({"op": "talk"})
@@ -840,10 +871,6 @@ class Hub:
         await asyncio.sleep(1.0)
         updater.run_installer(exe)
 
-    async def pair_info(self) -> dict:
-        host = await asyncio.to_thread(tailscale_dns) or await asyncio.to_thread(tailscale_ip, 2) or ""
-        return {"type": "pair.info", "host": host, "port": PORT, "token": self.token}
-
     async def broadcast_local(self, msg: dict) -> bool:
         local = [c for c in self.clients if c.local]
         for c in local:
@@ -871,6 +898,7 @@ async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
                         handlers=[logging.StreamHandler(sys.stdout),
                                   logging.FileHandler(HERE / "logs" / "bridge.log", encoding="utf-8")])
+    restore_cursor()  # a crash or kill last time may have left it hidden
     hub = Hub(load_token())
     hub.loop = asyncio.get_running_loop()
     quit_event = asyncio.Event()
@@ -939,15 +967,8 @@ async def main() -> None:
         try:
             probe.bind(("127.0.0.1", PORT))
         except OSError:
-            # Another program has this port on 127.0.0.1; the phone comes in
-            # over Tailscale anyway.
             hosts = []
-            log.warning("127.0.0.1:%d is taken by another program: listening on Tailscale only.", PORT)
-    ip = await asyncio.to_thread(tailscale_ip)
-    if ip:
-        hosts.append(ip)
-    else:
-        log.warning("No Tailscale IPv4 found: listening on 127.0.0.1 only.")
+            log.warning("127.0.0.1:%d is taken by another program: only the Echo bar port is open.", PORT)
 
     # Freefall's client has its own Esc-twice kill switch; the legacy agent
     # gets this one.
@@ -981,6 +1002,7 @@ async def main() -> None:
             esc.stop()
             if hub.ff is not None:
                 await hub.ff.close()
+            restore_cursor()
             if hub.wmcp is not None:
                 await hub.wmcp.close()
             hub.grabber.close()
