@@ -1,5 +1,5 @@
 //! The Echo bar: a pill at the top of the screen, expanded on a click or
-//! Ctrl+Alt+E into a panel with a text box, a mic button, Live, Stop, the
+//! Ctrl+Alt+Space into a panel with a text box, a mic button, Live, Stop, the
 //! steps of the running task and its result.
 //!
 //! A layered window with per-pixel alpha, so clicks fall through everywhere
@@ -47,7 +47,7 @@ use windows::Win32::Graphics::Direct2D::{
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 
 use crate::link::Link;
-use crate::{menu, store};
+use crate::{menu, store, tour};
 
 /// Must match `freefall_windows::win::input::ECHO_BAR_CLASS`.
 pub const CLASS: PCWSTR = w!("EchoBarWindow");
@@ -153,6 +153,8 @@ struct Bar {
     anim: Option<u32>,
     started: Option<Instant>,
     hotkey: bool,
+    /// The newer version on GitHub, empty while up to date.
+    update: String,
     win: (i32, i32, i32, i32), // x, y, w, h of the window
     paint_pending: bool,
     surface: Option<(i32, i32, Surface)>,
@@ -206,7 +208,7 @@ fn on_a_monitor(p: store::Place) -> bool {
 // --- what the bar says ------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mood {
+pub(crate) enum Mood {
     Idle,
     Listening,
     Thinking,
@@ -250,6 +252,10 @@ fn status(b: &Bar) -> Option<String> {
     }
     if let Some(f) = &b.flash {
         return Some(f.clone());
+    }
+    if b.busy {
+        // A small Stop pill while Echo works (typed or spoken task), like Skydive's.
+        return Some("Stop".into());
     }
     // Replies & status belong ONLY in the cursor bubble — never show a 'Live' or
     // duplicate 'Working' label under the orb.
@@ -356,7 +362,7 @@ fn orb_colors(m: Mood) -> [Rgba; 4] {
 
 /// Echo's cloud: soft and glassy. It breathes while it listens, and its
 /// puffs drift and its light turns while it works.
-fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: bool, voice_level: f32, spin: f32) {
+pub(crate) fn orb(pen: &Pen, cx: f32, cy: f32, r: f32, m: Mood, t: f32, phase: f32, hover: bool, voice_level: f32, spin: f32) {
     // Each mood moves its own way (no outer ring/circle, NO rotation/jerks while listening):
     //   idle      very slow, calm breathing morph (~5.0 s cycle);
     //   listening smooth growth (~8-20%, scaled by attack/release smoothed mic level)
@@ -537,6 +543,7 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
         .transpose()?;
     let resume = b.paused && !b.busy;
     let stop = b.busy || b.paused;
+    let stop_only = b.busy && !b.paused && b.waiting_ok.is_none() && b.flash.is_none();
     let extra_w = match (resume, stop) {
         (true, true) => 68.0 * k,
         (false, true) => 46.0 * k,
@@ -608,7 +615,9 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
             hits.insert(0, (Hit::Resume, resume_r));
         }
         if stop {
-            hits.insert(0, (Hit::Stop, stop_r));
+            // While working, the whole "Stop" pill is the button.
+            let whole = R { x, y, w: lw, h };
+            hits.insert(0, (Hit::Stop, if stop_only { whole } else { stop_r }));
         }
         if let Some(pen) = pen {
             plate(pen, x, y, lw, h, h / 2.0, k);
@@ -952,11 +961,15 @@ fn unfocus(b: &mut Bar, give_back: bool) {
 
 /// Echo's words (or a note) under the orb, for a while.
 fn note(b: &mut Bar, text: &str) {
+    let secs = (3.0 + text.trim().chars().count() as f32 * 0.06).min(12.0);
+    note_for(b, text, secs);
+}
+
+fn note_for(b: &mut Bar, text: &str, secs: f32) {
     let text: String = text.trim().chars().take(240).collect();
     if text.is_empty() {
         return;
     }
-    let secs = (3.0 + text.chars().count() as f32 * 0.06).min(12.0);
     b.caption = Some(text);
     // SAFETY: our own timer.
     unsafe {
@@ -982,6 +995,21 @@ fn ask_key(b: &mut Bar, act: menu::Act) {
 
 fn key_name(env: &str) -> &'static str {
     menu::KEYS.iter().find(|k| k.2 == env).map(|k| k.1).unwrap_or("API")
+}
+
+fn open_tour(b: &mut Bar) {
+    // SAFETY: the module handle of this exe.
+    let instance = unsafe { GetModuleHandleW(None) }.unwrap_or_default();
+    tour::open(b.hwnd, instance.into());
+    // Seen once: it does not open by itself again.
+    let _ = std::fs::write(store::home().join("tour-seen"), b"1");
+}
+
+/// A request picked in the tour: sent as if typed.
+fn try_example(b: &mut Bar, text: &str) {
+    b.input = text.encode_utf16().collect();
+    b.caret = b.input.len();
+    submit(b);
 }
 
 fn submit(b: &mut Bar) {
@@ -1061,6 +1089,7 @@ fn menu_state(b: &Bar) -> menu::State {
         keys: b.keys,
         autostart: store::autostart(),
         hotkey: b.hotkey,
+        update: !b.update.is_empty(),
     }
 }
 
@@ -1102,6 +1131,7 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
         Act::OpenPlanner | Act::OpenKeys => {}
         Act::Autostart => store::set_autostart(!store::autostart()),
         Act::Hide => show(b, false),
+        Act::Tour => open_tour(b),
         Act::Quit => {
             send(b, json!({"type": "app.quit"}));
             // SAFETY: ends this thread's message loop.
@@ -1191,6 +1221,9 @@ fn on_message(b: &mut Bar, v: &Value) {
         }
         "settings" => {
             b.model = s("model");
+            if let Some(u) = v["update"].as_str() {
+                b.update = u.to_string();
+            }
             if let Some(list) = v["keys"].as_array() {
                 b.keys = menu::KEYS
                     .iter()
@@ -1206,6 +1239,14 @@ fn on_message(b: &mut Bar, v: &Value) {
             }
         }
         "note" => note(b, &s("text")),
+        "update.available" => {
+            let ver = s("version");
+            if !ver.is_empty() && ver != b.update {
+                // Long enough to notice when Echo starts with the PC.
+                note_for(b, &format!("A new Echo ({ver}) is out! Tell me to update myself, or right-click me and install the update :)"), 20.0);
+                b.update = ver;
+            }
+        }
         "task.paused" => {
             b.paused = v["paused"].as_bool().unwrap_or(false);
             b.paused_detail = v["detail"].as_str().map(str::to_string);
@@ -1469,6 +1510,13 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
     }
     let done = LRESULT(0);
     match msg {
+        tour::WM_TOUR => {
+            if let Some(text) = tour::EXAMPLES.get(wparam.0) {
+                try_example(b, text);
+                redraw(b);
+            }
+            Some(done)
+        }
         menu::WM_MENU => {
             if let Some(act) = menu::Act::from(wparam.0) {
                 menu_choice(b, act);
@@ -1569,7 +1617,11 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
             Some(done)
         }
         WM_HOTKEY => {
-            if !b.visible {
+            // Ctrl+Alt+Space, Echo's one shortcut: with push to talk on (and Live off)
+            // it records a command; otherwise it opens the box to type in.
+            if b.voice && !b.live {
+                send(b, json!({"type": "voice.talk"}));
+            } else if !b.visible {
                 show(b, true);
                 focus_input(b);
             } else if b.focused {
@@ -1775,6 +1827,7 @@ pub fn run(at_login: bool) -> Result<(), String> {
             return Err("could not register the bar's window class".into());
         }
         menu::register(instance.into())?;
+        tour::register(instance.into())?;
         let hwnd = CreateWindowExW(
             // APPWINDOW: a taskbar button (pinnable) while Echo runs.
             WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
@@ -1796,7 +1849,7 @@ pub fn run(at_login: bool) -> Result<(), String> {
         if std::env::var("ECHO_BAR_IN_CAPTURE").as_deref() != Ok("1") {
             let _ = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
         }
-        let hotkey = RegisterHotKey(Some(hwnd), HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x45).is_ok();
+        let hotkey = RegisterHotKey(Some(hwnd), HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, 0x20).is_ok();
         let place = store::load().filter(|p| on_a_monitor(*p)).unwrap_or_else(default_place);
         let link = Link::start(hwnd, WM_LINK);
         with(|b| {
@@ -1807,6 +1860,10 @@ pub fn run(at_login: bool) -> Result<(), String> {
             b.hotkey = hotkey;
             b.started = Some(Instant::now());
             b.model = "haiku".into();
+            // The first start: the welcome tour, once.
+            if b.visible && !store::home().join("tour-seen").exists() && std::env::var_os("ECHO_NO_TOUR").is_none() {
+                open_tour(b);
+            }
             if b.visible {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
                 redraw(b);

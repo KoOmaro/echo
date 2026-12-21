@@ -18,7 +18,8 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
    - **8 to 11 GB VRAM**: `Echo Vision 1 Q4_K_M` (`4.7 GB`, `80.6%`) + `mmproj-F16`
    - **Voice (CPU)**: Parakeet v3 speech recognition + Kokoro-82M voice
 3. Right-click the cloud, open **API keys** and paste the key for your planner. If you ask for something before adding one, Echo opens that field for you. Keys are encrypted with Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and never logged.
-4. Click the cloud or press **Ctrl+Alt+Space** and say what you need. **Check for updates** in the same menu installs new releases.
+4. Click the cloud or press **Ctrl+Alt+Space** and say what you need. A short tour shows the basics the first time (it's under **How to use Echo** in the menu too). While Echo works, **Stop** ends the task.
+5. Updates: Echo checks for new versions by itself and tells you. Say "update yourself" or right-click and pick **Install the update**. On 1.0.2 or older, pick **Check for updates** once to get there.
 
 ### Planners
 
