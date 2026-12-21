@@ -137,6 +137,10 @@ struct Bar {
     keys: u8,
     flash: Option<String>,
     caption: Option<String>,
+    /// When the caption opened, and when it started to close (it stretches open
+    /// sideways, then shrinks and fades away).
+    caption_at: Option<Instant>,
+    caption_out: Option<Instant>,
     // The text box.
     input: Vec<u16>,
     caret: usize,
@@ -266,6 +270,9 @@ fn status(b: &Bar) -> Option<String> {
 /// floats, slowly and at a low frame rate; with Windows' animation effects
 /// off it moves only while something happens.
 fn frame_ms(b: &Bar) -> Option<u32> {
+    if caption_anim(b).is_some_and(|(open, close)| open < 1.0 || close < 1.0) {
+        return Some(16);
+    }
     match mood(b) {
         Mood::Off => None,
         Mood::Idle if b.expanded && b.focused => Some(80),
@@ -286,6 +293,31 @@ fn animations_on() -> bool {
         );
     }
     on.as_bool()
+}
+
+/// The caption's animation: (how far open 0..1, how much is left while closing 1..0).
+const CAPTION_OPEN_S: f32 = 0.34;
+const CAPTION_CLOSE_S: f32 = 0.26;
+
+fn caption_anim(b: &Bar) -> Option<(f32, f32)> {
+    b.caption.as_ref()?;
+    if !animations_on() {
+        return Some((1.0, if b.caption_out.is_some() { 0.0 } else { 1.0 }));
+    }
+    let open = b
+        .caption_at
+        .map(|t| (t.elapsed().as_secs_f32() / CAPTION_OPEN_S).min(1.0))
+        .unwrap_or(1.0);
+    let close = b
+        .caption_out
+        .map(|t| (1.0 - t.elapsed().as_secs_f32() / CAPTION_CLOSE_S).max(0.0))
+        .unwrap_or(1.0);
+    Some((open, close))
+}
+
+fn smooth(a: f32, b: f32, x: f32) -> f32 {
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 // --- layout and drawing -------------------------------------------------------
@@ -791,16 +823,35 @@ fn compose(b: &Bar, k: f32, pen: Option<&Pen>) -> Result<(f32, f32, Vec<(Hit, R)
         y += h + 8.0 * k;
     }
 
-    // Echo's words.
+    // Echo's words: stretch open sideways from the middle, then shrink and fade.
+    // The window keeps the full size meanwhile, so only the bubble moves.
     if let Some(c) = &caption {
-        let w = c.width + 28.0 * k;
-        let h = c.height + 18.0 * k;
+        let full_w = c.width + 28.0 * k;
+        let full_h = c.height + 18.0 * k;
+        let (open, close) = caption_anim(b).unwrap_or((1.0, 1.0));
+        // Ease out with a touch of overshoot, so it lands softly.
+        let o = 1.0 - (1.0 - open).powi(3);
+        let stretch = (o + 0.06 * (open * std::f32::consts::PI).sin()).min(1.04);
+        let shrink = 0.55 + 0.45 * smooth(0.0, 1.0, close);
+        let w = (full_h + (full_w - full_h) * stretch).max(full_h) * shrink;
+        let h = full_h * (0.82 + 0.18 * smooth(0.0, 0.5, open)) * (0.8 + 0.2 * close);
         let x = cx - w / 2.0;
+        let yy = y + (full_h - h) / 2.0;
+        let fade = smooth(0.0, 0.6, close) * smooth(0.0, 0.35, open);
+        let text_a = smooth(0.65, 1.0, open) * smooth(0.35, 1.0, close);
         if let Some(pen) = pen {
-            plate(pen, x, y, w, h, 14.0 * k, k);
-            pen.text(c, x + 14.0 * k, y + 9.0 * k, pen.solid(white.alpha(0.95)));
+            let rad = (14.0 * k).min(h / 2.0);
+            if fade > 0.97 {
+                plate(pen, x, yy, w, h, rad, k);
+            } else if fade > 0.0 {
+                pen.round_rect(x, yy, w, h, rad, pen.solid(Rgba::hex(0x17181E, fade)));
+                pen.round_rect_line(x, yy, w, h, rad, Rgba::hex(0xFFFFFF, 0.10 * fade), k);
+            }
+            if text_a > 0.0 {
+                pen.text(c, cx - c.width / 2.0, y + 9.0 * k, pen.solid(white.alpha(0.95 * text_a)));
+            }
         }
-        y += h + 8.0 * k;
+        y += full_h + 8.0 * k;
     }
     let _ = m;
     Ok((width, y - 8.0 * k + m, hits))
@@ -970,7 +1021,14 @@ fn note_for(b: &mut Bar, text: &str, secs: f32) {
     if text.is_empty() {
         return;
     }
+    // A new caption over an open one swaps its words; otherwise it opens.
+    let showing = b.caption.is_some() && b.caption_out.is_none();
+    if !showing {
+        b.caption_at = Some(Instant::now());
+    }
+    b.caption_out = None;
     b.caption = Some(text);
+    redraw(b);
     // SAFETY: our own timer.
     unsafe {
         SetTimer(Some(b.hwnd), T_CAPTION, (secs * 1000.0) as u32, None);
@@ -1578,6 +1636,10 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     let target = if mood(b) == Mood::Thinking { TAU / 9.0 } else { 0.0 };
                     b.spin_vel += (target - b.spin_vel) * (1.0 - (-dt / 0.5).exp());
                     b.spin = (b.spin + b.spin_vel * dt) % TAU;
+                    if b.caption_out.is_some() && caption_anim(b).is_none_or(|(_, close)| close <= 0.0) {
+                        b.caption = None;
+                        b.caption_out = None;
+                    }
                 }
                 T_ASIDE => {
                     // SAFETY: our own window's style and timer.
@@ -1602,7 +1664,9 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                     unsafe {
                         let _ = KillTimer(Some(hwnd), T_CAPTION);
                     }
-                    b.caption = None;
+                    // Closes with its animation (T_ANIM drops it once it's gone).
+                    b.caption_out = Some(Instant::now());
+                    redraw(b);
                 }
                 T_FLASH => {
                     // SAFETY: our own timer.
