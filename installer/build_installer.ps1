@@ -1,7 +1,7 @@
-# Stage scrubbed Echo runtime files and compile C:\Users\Noice\Desktop\echo-pc\release\EchoSetup.exe
+# Stage scrubbed Echo runtime files and compile EchoSetup.exe
 $ErrorActionPreference = "Stop"
 
-$root = "C:\Users\Noice\Desktop\echo-pc"
+$root = if ($env:ECHO_ROOT) { $env:ECHO_ROOT } else { (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path }
 $inst = Join-Path $root "release\installer"
 $stage = Join-Path $inst "stage"
 
@@ -15,9 +15,12 @@ New-Item -ItemType Directory -Force -Path `
   (Join-Path $stage "installer") | Out-Null
 
 Write-Host "1/6 Staging binaries (Echo.exe, freefall-windows.exe)..."
-Copy-Item (Join-Path $root "app\Echo.exe") (Join-Path $stage "app\Echo.exe") -Force
+# Only from this public source, built into freefall-src\clients\target-pub.
+$pubRoot = Join-Path $root "release\echo-public"
+$pubBin = Join-Path $root "freefall-src\clients\target-pub\release"
+Copy-Item (Join-Path $pubBin "echo.exe") (Join-Path $stage "app\Echo.exe") -Force
 Copy-Item (Join-Path $root "app\echo-512.png") (Join-Path $stage "app\echo-512.png") -Force
-Copy-Item "C:\ft\release\freefall-windows.exe" (Join-Path $stage "bin\freefall-windows.exe") -Force
+Copy-Item (Join-Path $pubBin "freefall-windows.exe") (Join-Path $stage "bin\freefall-windows.exe") -Force
 
 Write-Host "2/6 Staging embedded Python runtime (excluding caches/user data)..."
 $srcPy = "C:\Program Files\Freefall\brain\python"
@@ -26,12 +29,12 @@ robocopy $srcPy $dstPy /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /N
 if ($LASTEXITCODE -ge 8) { throw "robocopy brain\python failed ($LASTEXITCODE)" }
 
 Write-Host "3/6 Staging Freefall/Echo brain source..."
-robocopy (Join-Path $root "freefall-src\src") (Join-Path $stage "freefall-src\src") /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS | Out-Null
+robocopy (Join-Path $pubRoot "src") (Join-Path $stage "freefall-src\src") /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy freefall-src failed ($LASTEXITCODE)" }
 
 Write-Host "4/6 Staging scrubbed bridge + relocatable paths..."
 foreach ($f in @("bridge.py", "first_run.py", "updater.py", "VERSION", "freefall_service.py", "killswitch.py", "local_model.py", "screen.py", "tray.py", "echo.ico", "PROTOCOL-NOTES.md")) {
-  Copy-Item (Join-Path $root "bridge\$f") (Join-Path $stage "bridge\$f") -Force
+  Copy-Item (Join-Path $pubRoot "bridge\$f") (Join-Path $stage "bridge\$f") -Force
 }
 # Make staged freefall_service.py and local_model.py 100% relocatable (no hardcoded C:\ft or C:\Program Files paths)
 $ffSvcPath = Join-Path $stage "bridge\freefall_service.py"
@@ -79,7 +82,7 @@ Copy-Item (Join-Path $root "release\CREDITS.md") (Join-Path $stage "CREDITS.md")
 $badHits = @()
 Get-ChildItem $stage -Recurse -Include *.py,*.json,*.md,*.toml -File | Where-Object { $_.FullName -notmatch '\\brain\\python\\' } | ForEach-Object {
   $txt = Get-Content $_.FullName -Raw -ErrorAction SilentlyContinue
-  if ($txt -match 'sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|AIzaSy[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{16,}|C:\\Users\\Noice|noicediego@gmail\.com') {
+  if ($txt -match 'sk-ant-[A-Za-z0-9_-]{12,}|sk-proj-[A-Za-z0-9_-]{12,}|AIzaSy[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{16,}|C:\\Users\\[^\\]+\\Desktop\\private-secrets|Pair phone|pair\.info|ID_PAIR') {
     $badHits += $_.FullName
   }
 }
