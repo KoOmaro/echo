@@ -262,8 +262,14 @@ class Found:
         return {"x": self.x, "y": self.y, "label": self.label, "via": self.via, "ms": round(self.ms, 1)}
 
 
+# What the Windows client lists as the value of a switch, checkbox, tab or radio button.
+STATES = frozenset({"on", "off", "partly on", "selected", "not selected"})
+
+
 def candidate_text(c: dict) -> str:
-    return " ".join(str(c.get(k) or "") for k in ("title", "label", "placeholder", "id", "value"))
+    # A state is no name: "Office" matched every switch that was "off", "Notes" every tab "not selected".
+    keys = ("title", "label", "placeholder", "id", *(() if c.get("value") in STATES else ("value",)))
+    return " ".join(str(c.get(k) or "") for k in keys)
 
 
 def describe(c: dict) -> str:

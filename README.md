@@ -48,6 +48,11 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 - **UIA-First + Local Vision Grounding**: Resolves **88–96%** of real desktop clicks directly through Windows UI Automation (`~172 ms` average, 0 GPU) and falls back to single-file **Echo Vision 1** running locally on Vulkan (`220–345 ms` single-pass, `80.6–83.3%` with zoom).
 - **Streaming Whole-Task Execution**: Executes safe action batches as tokens arrive from the planner, cutting cloud planner calls by **52%** (`1.69` calls/task average) and reaching **0 planner calls** for instant commands and Experience Replay workflows.
 - **Live screen stream, one local model**: Echo Vision 1 also watches the screen as a stream of about one frame a second, to check that each step worked. The same loaded copy does the clicks and the stream (`~10.1 GB` VRAM for Best, `~6.9 GB` for Light).
+- **Creative apps by script**: Blender, Photoshop and After Effects are worked with a script instead of clicking through their menus. The script is checked first: it can only change the scene or document, only use your own folders, and never overwrites your files. After Effects is new and only lightly tested.
+- **Ready-made timeline for Premiere Pro and DaVinci Resolve**: Echo puts your clips in order, already cut, in a timeline file that both programs import. New and only lightly tested.
+- **Knows popular apps**: shortcuts and tips for more than 30 apps (Office, Google Docs and Sheets, browsers, chat, Spotify, Figma, CapCut and more). Only the ones that fit your request are used.
+- **Click by name, and warnings**: say "click Export" or "File, then Save As" and Echo clicks straight away when that name is on screen, in any app. When a warning pops up, it reads it, fixes the cause and carries on.
+- **Menus, scrolling, switches**: goes through a whole menu path (File > Export > ...) in one step, scrolls pages and lists, and reads what a field holds and whether a switch is on. If a button ignores a click, Echo presses it another way once.
 - **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
 - **Companion Cursor & Top Orb**:
   - Minimal floating top orb with smooth mic-reactive breathing and zero screen-clutter text underneath.
@@ -63,7 +68,7 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 
 All Echo measurements below were recorded end-to-end on real **Windows 11** desktop apps (AMD RX 7800 XT 16 GB Vulkan) with independent file/OS/window verification checks.
 
-![Echo 1.0.4 against 1.0.3, and Echo Vision 1 against other models](charts/echo-1.0.4.png)
+![TODO-CHART](charts/echo-1.0.4.png)
 
 **1.0.4 against 1.0.3**: the same 11 tasks, two runs each, both starting with nothing learned. The 9 tasks both versions always finished take 39 s instead of 78 s together (49% less time). 1.0.4 finished 21 of 22 runs (Photoshop failed once), 1.0.3 finished 20 of 22 (Paint failed twice). Two web lookups got a little slower.
 

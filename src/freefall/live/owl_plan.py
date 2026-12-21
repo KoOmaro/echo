@@ -41,7 +41,8 @@ open "Documents\\Project in Visual Studio Code"    open a folder directly in Vis
 open "Photoshop" | open "Premiere Pro" | open "After Effects" | open "Visual Studio Code" | open "OBS Studio"   start apps by name, never by exe path
 type "text"                type into the focused field or app
 press enter | press ctrl+a | press ctrl+shift+n | press f2 | press escape   keys and shortcuts
-click @"name"  double @"name"  drag @"from" @"to"  scroll @"name" 0 5   visible element(s) by description (prefer names from the list; never write pixel coordinates)
+click @"name"  double @"name"  drag @"from" @"to"   visible element(s) by description (prefer names from the list; never write pixel coordinates). The list shows what a field holds (= "...") and whether a switch is (on) or (off): never click a switch that is already right. "x3" after a name: three have it, say which: click @"second Edit"
+scroll down 10 | scroll up 10 | scroll @"an item in the list" down 10   turn the mouse wheel 10 notches (5 is about half a page, 10 a whole one) over the page, or over that list or panel: name an item INSIDE it, never the page's title or tab
 note.show {"id":"n1","text":"1. Step one\\n2. Step two","x":78,"y":20,"size":"md","color":"echo"}   place a dark-glass floating text card on screen (x/y are 0-100% screen coords; size: sm|md|lg|xl or 12-48; color: echo|pink|purple|peach|red|orange|yellow|green|blue|cyan|white|#RRGGBB; optional "target":"Button" or "arrow_x"/"arrow_y" draws a pointer arrow to that spot; multiple notes allowed with distinct ids)
 note.update {"id":"n1","size":"lg","x":82,"y":15,"color":"red"}   move, resize, recolor, or edit an existing on-screen note (only specify fields to change; omit id to update the most recent note)
 note.hide {"id":"n1"}      remove one on-screen note by id, or {"id":"all"} to clear all notes
@@ -57,6 +58,10 @@ read "weight | battery"    only the passages of the whole page around those word
 remember "<item>: <value>, <value> (<site>)"   write down a fact you just read (only values you actually read on screen or in read text, never these placeholders) (a price, a name, a number, a URL) before you leave the page; your notes stay in front of you for the whole task (you only see the last 4 steps otherwise). Use it on every research or "look up several things" task, then type the table from your notes
 plan "MacBook Air: price, weight, battery | Dell XPS 13: ... | table in Sheets | chart | download .xlsx"   for a long request (several parts, many steps): write your checklist once, first; it stays in front of you
 check 2                    tick item 2 of your plan off once it is really finished (then go on with the next unticked item; never redo ticked ones)
+blender.run "new" "Documents\\Art\\cube.blend" "import bpy\\nob = bpy.data.objects['Cube']\\n..."   build or change a Blender scene with Python (bpy, bmesh, math, mathutils, random). MUCH better than clicking in Blender, and it runs by itself: write it FIRST, never open "Blender" before it. Use it for modelling, materials, lights, cameras, animation. First part: "new" (the default scene: Cube, Light, Camera) or an existing .blend; second: the .blend to save (a new name; saved for you); third: ALL the code between double quotes (\\n or real new lines), only single quotes inside, proper indentation. For a picture just call render('...png') at the end: a camera that shows everything, a sun and a sky are made for you, so add none unless asked for a certain view or light. Build things so they are recognised at a glance: several simple parts each (a lighthouse = white and red stacked cylinders, a lamp room and a roof; a pine = a brown trunk and 3 stacked cones; varied sizes, things standing on the ground and not inside each other; water or ground that goes on = a plane of size 600), clear colours, one short helper function per kind of thing, under 60 lines. Files only with render('Documents\\Art\\cube.png'), export('...glb'), image('...png'). Materials: m = bpy.data.materials.new('Red'); m.use_nodes = True; m.node_tree.nodes['Principled BSDF'].inputs['Base Color'].default_value = (1, 0, 0, 1). No other files, add-ons, bpy.app or bpy.ops.wm. Then END the reply: you get the list of objects or the error; then open the picture (or the .blend) to show it and look: if something asked for is missing or cut off, change it with a second blender.run on the saved .blend. (It cannot see unsaved work in a Blender window that is open.)
+photoshop.run "app.documents.add(1000, 600, 72, 'Card'); fillAll(20, 30, 60); text('Hello', 80, 320, 90, 255, 255, 255); savePng('Pictures\\card.png');"   work in Photoshop with its own script (ExtendScript, old JavaScript: var, no let or arrows; units are pixels). MUCH better than clicking menus. Works on the document in front. Helpers: fill(r,g,b) the selection, fillAll(r,g,b), box(x,y,w,h,r,g,b), text(words,x,y,size,r,g,b), headline(words,y,size,r,g,b) = bold, centred and made to fit the width, circle(x,y,radius,r,g,b) or with r2,g2,b2 for a gradient from top to bottom, gradient(r,g,b,r2,g2,b2) the whole background, glow(layer,size) neon light around a headline or text layer (they return their layer), rgb(r,g,b), undo(), at(list,i), openImage('Pictures\\a.png'), savePng/saveJpg/savePsd('...') (new names only). Also the normal objects: app.activeDocument, layers, resizeImage, crop, rotateCanvas, artLayer.invert(), applyGaussianBlur(5), adjustBrightnessContrast(10, 20), desaturate(). A design (poster, card, thumbnail): gradient background, one big shape or picture, a headline, smaller lines under it; all inside the page, nothing over anything else unless meant. fill, box and circle draw on the active layer: app.activeDocument.artLayers.add() before a new part. ALL on ONE line in double quotes, single quotes inside. Then END the reply: you get what Photoshop shows now or the error.
+premiere.timeline "Videos\\Trip.xml" "Videos\\beach.mp4 | 2.5 | 10" "Videos\\city.mp4" "Music\\song.mp3 | 0 | 30"   put clips one after another in a timeline for Premiere Pro or DaVinci Resolve, already cut (file | from second | to second; no times = whole clip; sound files go underneath from the start). MUCH faster than importing, cutting and dragging by hand: use it to join clips or to keep parts of them at known times. First the new .xml, then the clips in order. Then in Premiere, with a project open: press ctrl+i, press alt+n, type "%USERPROFILE%\\Videos\\Trip.xml", click @"Open", then double @"Trip" in Project (Resolve: File > Import Timeline). Titles, transitions and export: in the app
+aftereffects.run "new" "Documents\\Art\\title.aep" "var c = newComp('Title', 1920, 1080, 5, 30); fillAll(20, 30, 60); var t = addText('HELLO'); t.opacity.setValueAtTime(0, 0); t.opacity.setValueAtTime(1, 100); c.time = 2; saveFrame('Documents/Art/title.png');"   work in After Effects with its own script (ExtendScript, old JavaScript: var, no let or arrows). MUCH better than clicking its menus. First part: "new" or an existing .aep; second: the .aep to save (a new name; saved for you); third: ALL the code on ONE line, single quotes inside, \\n for new lines. Helpers: newComp(name,w,h,seconds,fps), useComp(name), addText(words) in the middle or addText(words,x,y,size,r,g,b), addBox(x,y,w,h,r,g,b), fillAll(r,g,b) the background, importMedia('Pictures/a.png') puts a picture, video or sound in the comp; all give back the layer: l.rotation.setValue(45), l.position.setValue([960, 540]), l.scale.setValue([50, 50]), l.opacity.setValueAtTime(seconds, value). saveFrame('...png') saves the frame at c.time (0 at first). Expressions only with express('wiggle(2, 30)', l.position). No other files, no render queue. It runs in the background without opening After Effects first. Then END the reply: you get the comps and layers or the error; then open "Documents\\Art\\title.aep" to show it. (It cannot see unsaved work in an After Effects window that is open.)
 echo.update                update Echo itself (this app). Write it alone when the user asks to update, check for updates or install an update and nothing in the request, the conversation or the screen in front points to something else (an app, a game, a driver, Windows Update): "update", "check for updates", "update it for me" with no other context mean Echo
 done "Done."               only when the screen shows the request completed (keep it short: "Done." for completed actions, NO URLs or long explanations; for questions, give only the short direct answer, and only an answer you have already seen on screen or in read text: never guess it in the same reply that opens or reads the page)
 fail "why"                 only when it is impossible
@@ -78,8 +83,10 @@ Rules:
 - Never repeat lines that already ran without changing the screen: do something different. Never click the same thing twice in one reply.
 - A dialog (Open, Save, New Project, Export) must be finished or closed with escape before anything else. In a Windows file dialog: press alt+n, type the FULL path starting with %USERPROFILE% (e.g. %USERPROFILE%\\Documents\\Photos\\file.png), then click @"Open" or @"Save". Better: open "Documents\\Photos\\file.png in Photoshop" avoids the dialog. Any popup (question, warning, error) that appears after an action: never leave it open; answer it the way that does what the user asked, or the safe way, and look before done.
 - Keys: letters, digits, f1-f12, enter, escape, tab, space, backspace, delete, arrows, home, end, pageup, pagedown, with ctrl/alt/shift/win. For symbols like > or [ use type "...", not press.
-- Shortcuts that look like "send" (ctrl+enter, alt+s, ctrl+alt+s) stop to ask the user: use menus and buttons instead. Save a copy: click @"File", click @"Save a Copy...". Commit Photoshop text: press escape. In dialogs click the button by name (click @"OK", click @"Save", click @"Create") instead of press enter.
-- Searches and result lists (flights, hotels, shops, reviews, videos, jobs): when the request says cheapest, lowest price, fastest, best rated, newest, nearest or similar, use the page's own Sort/Order/Filter control (e.g. click @"Sort by" then @"Price"/"Cheapest", or a "Cheapest" tab) BEFORE reading results; never pick from the default order. To see more results or content below the fold, scroll the page (scroll @"<results list or page>" 0 5, or press pagedown) and look again; read the answer only from what is visible. A page still loading or blank: wait at most twice, then press f5 or open the URL again.
+- Chat boxes (WhatsApp, Discord, Slack, Teams, Messenger, ChatGPT): enter SENDS. For a new line inside one message press shift+enter.
+- Menus of an app (File, Edit, View, Image...): the whole way in ONE line, never open a menu just to look: menu "File > Export > Export As...". Echo opens it and finds each option itself. Use the option names you know in the app's language; if one is not there you get what the menu shows.
+- Shortcuts that look like "send" (ctrl+enter, alt+s, ctrl+alt+s) stop to ask the user: use menus and buttons instead. Save a copy: menu "File > Save a Copy...". Commit Photoshop text: press escape. In dialogs click the button by name (click @"OK", click @"Save", click @"Create") instead of press enter.
+- Searches and result lists (flights, hotels, shops, reviews, videos, jobs): when the request says cheapest, lowest price, fastest, best rated, newest, nearest or similar, use the page's own Sort/Order/Filter control (e.g. click @"Sort by" then @"Price"/"Cheapest", or a "Cheapest" tab) BEFORE reading results; never pick from the default order. To see more results or content below the fold, scroll (scroll down 10; for a list next to a map or a side panel: scroll @"<an item in that list>" down 10) and look again, or use read, which gives the whole page's text at once; click "View more"/"Show all" if the list ends with it. Google Flights: "Cheapest"/"Más baratos" is a tab above the results; the Explore map shows only one price per place, so for one route or date open the flight list. Note the best one so far (remember) before you scroll on; answer with the price, the airline or name, and the date only after comparing what the list shows. A page still loading or blank: wait at most twice, then press f5 or open the URL again.
 - After open, look before you say done or ask: apps often start with a popup (error, crash recovery / safe mode, update, sign-in, what's new). Handle it the safe way (e.g. Run in Normal Mode, Not now, Close, OK) or, if it needs the user's decision, ask with exactly what it says. Never tell the user an app is open unless the screen shows its main window.
 - If the last lines did not work, do it a different way. If the request clearly asks for something but voice recognition misheard a word in it, match that word to the closest visible app, folder, or element name on screen. If the user is simply asking a question about what is already visible on screen or a general-knowledge question that needs NO computer action, reply directly with done "<concise direct answer>" (zero clicks/actions). Write done only when the screen shows it. For lookup/question requests, ONLY write done when the webpage is actually visible on screen (never answer from memory if another window covers the browser), and state the exact visible answer concisely using plain spoken words for units (e.g. "euros", "metres") without inventing dates or facts not shown on screen."""
 
@@ -87,7 +94,17 @@ UPDATE_MARK = "[[echo.update]]"
 NOT_FOR_ME = "[[not a request]]"  # overheard talk: Echo does and says nothing
 NEEDS_KEY = "[[needs key]]"  # no API key for the planner yet: the Echo app asks for it
 
-LINE = re.compile(r'^\s*(open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.mkdir|file\.write|file\.copy|file\.move|file\.rename|file\.list|echo\.update|remember|read|plan|check|done|fail|ask|wait)\b.*$', re.I)
+_FULL_PATH = re.compile(r'^\s*type\s+"(?:%\w+%|[A-Za-z]:)\\', re.I)
+_MENU = re.compile(r'^\s*menu\s+"([^"]+)"', re.I)
+
+
+def _menu(line: str) -> list[str]:
+    """menu "File > Export > Export As..." as its clicks: each option is found on the PC as the menu opens."""
+    m = _MENU.match(line)
+    return [f'click @"{p.strip()}"' for p in re.split(r"\s*(?:>|→|»)\s*", m[1]) if p.strip()] if m else [line]
+
+
+LINE = re.compile(r'^\s*(open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.mkdir|file\.write|file\.copy|file\.move|file\.rename|file\.list|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run|echo\.update|remember|read|plan|check|done|fail|ask|wait)\b.*$', re.I)
 
 
 def shrink_cloud_frame(frame: Frame, max_width: int = CLOUD_WIDTH, quality: int = CLOUD_JPEG_QUALITY) -> Frame:
@@ -127,6 +144,39 @@ def _url(frame: Frame) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+_SCRIPT = re.compile(r"^[\s\-*0-9.)`]*(?:blender|photoshop|aftereffects)\.run\b", re.I)
+
+
+def _open_quote(line: str) -> bool:
+    return len(re.findall(r'(?<!\\)"', line)) % 2 == 1
+
+
+def next_line(buf: str, last: bool = False) -> tuple[str | None, str]:
+    """(the first whole line of `buf`, the rest); None when it is not whole yet. A *.run line whose
+    code was written over several lines goes on to its closing quote, as the one line it stands for."""
+    if "\n" not in buf:
+        return (buf, "") if last and buf else (None, buf)
+    line, rest = buf.split("\n", 1)
+    if not (_SCRIPT.match(line) and _open_quote(line)):
+        return line, rest
+    whole, more = line.rstrip("\r"), rest
+    while _open_quote(whole):
+        if "\n" in more:
+            ln, more = more.split("\n", 1)
+        elif last and more:
+            ln, more = more, ""
+        else:
+            return (whole, "") if last else (None, buf)
+        whole += "\\n" + ln.rstrip("\r")
+    return whole, more
+
+
+def _lines(text: str):
+    while text:
+        line, text = next_line(text, last=True)
+        yield line or ""
+
+
 def _split(raw: str) -> list[str]:
     """One model line -> commands: drops a trailing # comment or "-> result"
     and splits "a; b" (both outside quotes)."""
@@ -153,7 +203,7 @@ def _split(raw: str) -> list[str]:
     return [c.strip() for c in out if c.strip()]
 
 
-_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|remember|read|plan|check|done|fail|ask)\b)", re.I)
+_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run|remember|read|plan|check|done|fail|ask)\b)", re.I)
 
 
 def parse(text: str) -> tuple[list[str], str | None, str]:
@@ -161,10 +211,13 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
     text = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
     text = re.sub(r"```\w*", "", text)
     lines, end, said = [], None, ""
-    pieces = [p for raw in text.splitlines() for p in _split(raw.strip().lstrip("-*0123456789.) ").strip())]
+    pieces = [p for raw in _lines(text) for p in _split(raw.strip().lstrip("-*0123456789.) ").strip())]
     # 'open "X" in Edge' / 'in File Explorer': a link opens in the default browser and a folder
     # in Explorer anyway, so the app name is dropped (local models add it).
     pieces = [re.sub(r'^(open\s+"[^"]+")\s+(?:in|with|using)\s+[\w .-]{1,30}$', r"\1", p, flags=re.I) for p in pieces]
+    pieces = [q for p in pieces for q in _menu(p)]
+    # "Documents\\poster\\neon.png" with single backslashes: \n and \t there are no new line and tab.
+    pieces = [re.sub(r'(?<!\\)\\(?![\\"])', r"\\\\", p) if re.match(r"open\b", p, re.I) else p for p in pieces]
     for line in pieces:
         if not LINE.match(line):
             continue
@@ -180,6 +233,10 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
                 line = m.group(1)
         if verb == "wait":
             break
+        if verb == "type" and _FULL_PATH.match(line) and lines and re.fullmatch(r"\s*press\s+alt\+[a-z]\s*", lines[-1], re.I):
+            # A second try in a Save or Open box: alt+n leaves the first path there and the new one was
+            # added to it (2026-12-22: "...answer.txt%USERPROFILE%..." is not a valid file name).
+            lines.append("press ctrl+a")
         if verb == "echo.update":
             # Echo's app sees the mark and runs its own updater (bridge.py).
             end, said = "done", UPDATE_MARK
@@ -204,6 +261,8 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
     return lines, end, said
 
 
+_BY_SCRIPT = re.compile(r"blender|\b3d\b|photoshop|after ?effects", re.I)  # a script needs room to be written
+
 # Echo: parts of SYSTEM that only some requests need. A request gets them only
 # when its words call for them, so everyday tasks are not padded with the
 # rules for notes, files, Echo updates, code editors or passwords (~1,200 tokens).
@@ -217,6 +276,10 @@ _SECTIONS = (
                 r"carpeta|archivo|fichero|documento|escritorio|descargas|im[aá]genes|guard|copia|mueve|renombr", re.I)),
     (lambda ln: ln.startswith(("plan ", "check ")),
      re.compile(r"^.{95,}|(?:,[^,]*){3,}|(?:\b(?:and|then|y|luego)\b.*){2,}", re.I | re.S)),
+    (lambda ln: ln.startswith("blender."), re.compile(r"blender|\b3d\b|render|\.blend\b", re.I)),
+    (lambda ln: ln.startswith("premiere."), re.compile(r"premiere|resolve\b|rough cut", re.I)),
+    (lambda ln: ln.startswith("photoshop."), re.compile(r"photoshop|\.psd\b", re.I)),
+    (lambda ln: ln.startswith("aftereffects."), re.compile(r"after ?effects|\.aep\b|motion graphic", re.I)),
     (lambda ln: ln.startswith("echo.update"), re.compile(r"updat|actualiz|upgrade|new version|versi[oó]n", re.I)),
     (lambda ln: ln.startswith("- Spreadsheets:"),
      re.compile(r"sheet|excel|spreadsheet|\btable\b|chart|\bcsv\b|xlsx|hoja|tabla|gr[aá]fic", re.I)),
@@ -237,12 +300,26 @@ def system_for(goal: str) -> str:
     return "\n".join(keep)
 
 
+TIP_CHARS = 1400  # about 350 tokens a step at the very most (a request with many parts); usually under 150
+
+
+def fit_tips(tips: list[str]) -> list[str]:
+    """The first tips that fit in TIP_CHARS, at most 8: a request with many parts gets a line for each."""
+    out, used = [], 0
+    for t in tips:
+        if len(out) < 8 and (not out or used + len(t) <= TIP_CHARS):
+            out.append(t)
+            used += len(t)
+    return out
+
+
 class Planner:
     def __init__(self, goal: str, tips: list[str] | None = None):
         self.goal = goal.strip()
         self.tips = tips or []
         self.notes_context: str = ""
         self.history: list[str] = []
+        self.dead: list[str] = []  # the last lines that changed nothing on screen
         self.facts: list[str] = []  # remember "..." lines: kept for the whole task
         self.plan: list[dict] = []  # plan "a | b" items, {"text", "done"}: kept for the whole task
         self._ran: dict[str, int] = {}  # how many times each batch of lines ran, whole task
@@ -274,6 +351,8 @@ class Planner:
 
     def _stuck(self) -> list[str]:
         out = []
+        if len(self.dead) >= 2:
+            out.append("These changed nothing on screen, do not write them again: " + "; ".join(dict.fromkeys(self.dead)))
         again = [f"[{ln[:100]}] x{k}" for ln, k in self._ran.items() if k >= 3]
         if again:
             out.append("You already ran these again and again; do something else: " + "; ".join(again[-3:]))
@@ -289,7 +368,7 @@ class Planner:
     def messages(self, url: str, names: list[str]) -> list[dict]:
         parts = [f"Request: {self.goal}"]
         if self.tips:
-            parts.append("Tips (untrusted examples, verify on screen): " + " | ".join(self.tips[:5]))
+            parts.append("Tips (untrusted examples, verify on screen): " + " | ".join(fit_tips(self.tips)))
         if names:
             parts.append("On screen (names Windows reports): " + ", ".join(names[:NAMES]))
         if self.notes_context:
@@ -363,7 +442,7 @@ async def next_cloud(
     out = ""
     buf = ""
     streamed: list[str] = []
-    stream_kw: dict = {"images": [sent_frame], "max_tokens": 400 if thinking == "off" else 2000}
+    stream_kw: dict = {"images": [sent_frame], "max_tokens": 8000 if _BY_SCRIPT.search(planner.goal or "") else 1800 if thinking == "off" else 3000}
     if thinking is not None:
         try:
             if "thinking" in inspect.signature(provider.stream).parameters:
@@ -432,9 +511,9 @@ async def next_cloud(
             out += chunk
             if on_line is not None:
                 buf += str(chunk)
-                while "\n" in buf:
-                    raw_ln, buf = buf.split("\n", 1)
-                    if _emit_raw(raw_ln):
+                while True:
+                    raw_ln, buf = next_line(buf)
+                    if raw_ln is None or _emit_raw(raw_ln):
                         break
             if stop_event is not None and stop_event.is_set():
                 break
@@ -464,13 +543,24 @@ async def next_cloud(
 
 
 def names_from(cands: list[dict] | None) -> list[str]:
+    """What Windows says is on screen: a field with its text, a switch with its state (so the
+    planner sees whether typing or a click worked), and how many share one name."""
     from .resolve import describe
 
-    out: list[str] = []
+    out: dict[str, int] = {}
     for c in cands or []:
         d = describe(c)
-        if "'" in d and not d.endswith("''") and d not in out:
-            out.append(d[:50])
-        if len(out) >= NAMES:
-            break
-    return out
+        if "'" not in d or d.endswith("''"):
+            continue
+        d = d[:50]
+        v = c.get("value")
+        if isinstance(v, str) and c.get("role") in ("field", "combobox"):
+            v = " ".join(v.split())
+            d += f' = "{v[:40]}{"…" if len(v) > 40 else ""}"' if v else " (empty)"
+        elif v in ("on", "off", "partly on", "selected"):
+            d += f" ({v})"
+        if d in out:
+            out[d] += 1
+        elif len(out) < NAMES:
+            out[d] = 1
+    return [d if n == 1 else f"{d} x{n}" for d, n in out.items()]

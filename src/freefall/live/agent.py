@@ -30,15 +30,18 @@ from PIL import Image, ImageChops
 from .. import draw
 from ..audio.utterance import is_stop
 from ..capture.ring import shows_after
-from ..commands import POINTER, VERB_ALIASES, Command, Rejected, parse_line, quote
+from ..commands import (POINTER, VERB_ALIASES, Command, Rejected, _unquote, element_dialog, element_name, element_names,
+                        parse_line, quote)
 from ..decide.base import Question
+from ..decide.local import BACKS_OUT, normalize, risky, strip_marks
 from ..early_start import SpeculativeState, classify_command, final_confirms_partial, is_complete_clause
+from ..elements import _clean_text
 from ..types import Frame, ToolSpec
 from . import minicpm, omnistream, screen_stream
 from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
 from .lookahead import PlannerLookahead
-from .resolve import Found, Resolver
-from .pending import InstantPlan, InstantScroll, PendingLine, foreground
+from .resolve import STATES, Found, Resolver
+from .pending import InstantPlan, InstantScroll, PendingLine, PressLine, foreground
 from .settle import LAUNCH_TIMEOUT, wait_still
 from .app_maps import AppMapStore
 from .profile import UserProfile
@@ -627,6 +630,10 @@ def _human_step_label(line: str) -> str:
     if not s:
         return "Thinking…"
     low = s.lower()
+    if low.startswith(("blender.run", "photoshop.run", "aftereffects.run")):
+        return "Working in " + {"b": "Blender", "p": "Photoshop", "a": "After Effects"}[low[0]]
+    if low.startswith("premiere."):
+        return "Making the timeline"
     if low.startswith("file."):
         m = re.match(r'^file\.(\w+)\s+"([^"]*)"', s, re.I)
         what = (m.group(2).replace("\\\\", "\\").rsplit("\\", 1)[-1] if m else "")[:40]
@@ -831,6 +838,65 @@ def visible_change(before, after):
         return diff_box(a, b)[1] is not None
 
 
+SCROLL_LINE = re.compile(
+    r'^\s*scroll(?:\s+@(?:"([^"]+)"|(t\d+)))?\s+(?:(up|down|left|right)(?:\s+(\d{1,4}))?|(-?\d+)\s+(-?\d+))\s*$', re.I)
+SCROLL_NOTCHES_MAX = 30
+
+
+def scroll_point(cands, frame, hit=None) -> tuple[int, int]:
+    """Where to turn the wheel: the named spot, unless it lies outside the page (a tab, the
+    address bar); without one, the middle of the largest page or of the window in front."""
+    docs = [c for c in cands or [] if "document" in (c.get("role"), c.get("win_role"))
+            and c.get("w", 0) >= frame.width * 0.2 and c.get("h", 0) >= frame.height * 0.2]
+    if docs:
+        d = max(docs, key=lambda c: c["w"] * c["h"])
+        if hit and any(c["x"] <= hit[0] <= c["x"] + c["w"] and c["y"] <= hit[1] <= c["y"] + c["h"] for c in docs):
+            return hit
+        x, y = d["x"] + d["w"] / 2, d["y"] + d["h"] / 2
+    elif hit:
+        return hit
+    else:
+        boxes = [c for c in cands or [] if c.get("w", 0) > 0 and c.get("h", 0) > 0]
+        if boxes:
+            x = (min(c["x"] for c in boxes) + max(c["x"] + c["w"] for c in boxes)) / 2
+            y = (min(c["y"] for c in boxes) + max(c["y"] + c["h"] for c in boxes)) / 2
+        else:
+            x, y = frame.width / 2, frame.height / 2
+    return min(max(int(x), 1), frame.width - 2), min(max(int(y), 1), frame.height - 2)
+
+
+def landing_note(lines, before, after, cands, focus=None) -> str:
+    """What the last typed text did, told to the planner: nothing at all on screen, or the
+    field it went to holds something else. Unknown says nothing."""
+    typed = [(i, m.group(1)) for i, ln in enumerate(lines) if (m := re.match(r'^\s*type\s+"(.*)"\s*$', ln, re.I | re.S))]
+    if not typed:
+        return ""
+    i, text = typed[-1]
+    text = _unquote(f'"{text}"')  # what was typed: \n is a new line, not the letter n
+    if "{{" in text or len(text.strip()) < 2:
+        return ""
+    if (before is not None and after is not None and after.seq > before.seq  # the same frame proves nothing
+            and (before.width, before.height) == (after.width, after.height)):
+        try:
+            if not visible_change(before, after):
+                return (" But NOTHING changed on screen: the typed text did not arrive. Something else has the keyboard, "
+                        "or this field takes no typing: click inside the field first, or use another way (never type it the same way again).")
+        except (OSError, ValueError, Image.DecompressionBombError):
+            pass
+    if any(line_verb(ln) not in {"type"} for ln in lines[i + 1:]):
+        return ""  # sent, moved on or closed: the field no longer has to hold it
+    want = re.sub(r"\W+", "", text).lower()[:40]
+    # Only the field that has the keyboard: a page's editor often shares no text, and the address bar is always there.
+    focus = focus if isinstance(focus, dict) else {}
+    mine = [c for c in cands or [] if c.get("win_role", c.get("role")) in ("field", "combobox")
+            and focus.get("title") and c.get("title") == focus["title"]]
+    if not want or len(mine) != 1 or not isinstance(mine[0].get("value"), str) or len(mine[0]["value"]) >= 200:
+        return ""
+    if want in re.sub(r"\W+", "", mine[0]["value"]).lower():
+        return ""
+    return f' But the field "{focus["title"][:40]}" now holds "{mine[0]["value"][:80]}": check it before going on.'
+
+
 NO_EFFECT = (
     "No visible change. Tell the user briefly, look again and verify the outcome. "
     "If still needed and safe, try a different target or way. Never blindly repeat or bypass a refusal."
@@ -853,7 +919,53 @@ def dead_click_note(dead) -> str:
     """Which lines changed nothing on screen, for the planner's next look."""
     if not dead:
         return ""
+    if all(line_verb(d) == "scroll" for d in dead):
+        return (" But the scroll moved nothing: this list or page is at its end, or that spot does not scroll. "
+                'Name an item INSIDE the list you want to move (scroll @"an item in it" down 5), or press pagedown.')
     return f" But this changed nothing on screen: {' / '.join(dead)[:140]}. If it is still needed, use another target or way."
+
+
+# Once is enough for these, whatever the gate says: what they do leaves the app or makes a
+# second one, and nothing on screen may only mean that the first one is still on its way.
+ONCE_ONLY = re.compile(
+    r"\b(?:post|publish|repl(?:y|ies)|comment|share|invite|follow|like|vote|rate|call|dial|join|book|reserve|order|"
+    r"add|create|new|duplicate|insert|paste|upload|download|print|record|sign|register|subscribe|request|report|"
+    r"apply|accept|approve|agree|confirm|donate|bid|enrol+|check ?out|cart|save|export|import|install|update|"
+    r"run|start|restart|shut ?down|reset|ring|text|message|mail|e-?mail|"
+    r"responder|comentar|compartir|invitar|seguir|me gusta|votar|llamar|unirse|reservar|pedir|pedido|carrito|anadir|"
+    r"agregar|crear|nuev[oa]|duplicar|insertar|pegar|subir|descargar|imprimir|grabar|firmar|registrar(?:se)?|"
+    r"suscribir(?:se)?|solicitar|aplicar|aceptar|aprobar|confirmar|donar|guardar|exportar|importar|instalar|"
+    r"actualizar|ejecutar|iniciar|reiniciar|apagar|mensaje|correo|"
+    r"repondre|partager|appeler|rejoindre|reserver|ajouter|creer|nouveau|telecharger|imprimer|confirmer|accepter|"
+    r"antworten|teilen|anrufen|beitreten|buchen|hinzufugen|erstellen|neu|herunterladen|drucken|bestatigen|"
+    r"akzeptieren|compartilhar|ligar|adicionar|criar|baixar|aceitar)\b"
+)
+PRESS_ROLES = {"button", "link", "menuitem", "tab"}  # as Windows names them (uia.rs role())
+
+
+def _win_role(el: dict) -> str:
+    return str(el.get("win_role") or el.get("role") or "")
+
+
+def same_element(el: dict, table) -> tuple[int, dict] | None:
+    """(id, element) of `el` in a newer element table: same role, same name, about the same
+    place. None when it has no name, is gone, or could be more than one."""
+    name = _clean_text(element_name(el))
+    if not name:
+        return None
+    hits = [(n, e) for n, e in table.elements.items()
+            if _win_role(e) == _win_role(el) and _clean_text(element_name(e)) == name
+            and all(abs(e[k] - el.get(k, -99)) <= 6 for k in ("x", "y", "w", "h"))]
+    return hits[0] if len(hits) == 1 else None
+
+
+def once_only(el: dict) -> bool:
+    """A second activation could send, pay, delete, make or answer something twice."""
+    texts = element_names(el)
+    if (dialog := element_dialog(el)) and not BACKS_OUT.match(element_name(el)):
+        texts.append(dialog)
+    texts = [re.sub(r"([a-z])([A-Z])", r"\1 \2", t) for t in texts]  # an id: deleteButton
+    return any(risky(t) or ONCE_ONLY.search(strip_marks(normalize(t)).replace("_", " ")) for t in texts)
 
 
 def caret_only(before, after):
@@ -874,7 +986,7 @@ def caret_only(before, after):
             and all(sum(pixels[i:i+w]) * 2 >= w for i in range(0, len(pixels), w)))
 
 
-def pointer_effect(before: Frame, after: Frame, x: int, y: int) -> dict | None:
+def pointer_effect(before: Frame, after: Frame, x: int, y: int, scroll: bool = False) -> dict | None:
     """Decode JPEG luminance at quarter resolution. Ignore small compression differences."""
     if (before.width, before.height) != (after.width, after.height):
         return None
@@ -894,6 +1006,8 @@ def pointer_effect(before: Frame, after: Frame, x: int, y: int) -> dict | None:
     local = diff.crop((px - 24, py - 24, px + 25, py + 25))
     near = sum(local.histogram()[20:]) >= 4
     count = sum(diff.histogram()[20:])
+    if scroll:  # a hover highlight is no scroll: a real one moves a good part of the page
+        return {"changed": count >= diff.width * diff.height * 0.004, "near_point": near}
     if (near or count >= 16) and count <= 26:
         box = diff.point(lambda v: int(v >= 20)).getbbox()
         if box and box[2] - box[0] <= 2 and box[3] - box[1] <= 13 and caret_only(before, after):
@@ -976,7 +1090,7 @@ def act_denied(status: str) -> bool:
     return (_trailing_group(text) or "").startswith("denied")
 
 
-_NOTED = re.compile(r"(?:file\.\w+|remember|plan:|ticked|check \d+:|read ->)", re.I)
+_NOTED = re.compile(r"(?:file\.\w+|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run|remember|plan:|ticked|check \d+:|read ->)", re.I)
 
 
 def line_ran(status: str) -> bool:
@@ -2045,8 +2159,53 @@ class LiveAgent:
             return {"ok": False, "error": "Live request changed"}
         return {"ok": True, "found": True, "ref": self._ref(f, target), "label": f.label, "via": f.via}
 
+    async def _scroll_cands(self, looked_up: bool) -> list[dict]:
+        """What is on screen now. `last_cands` is only as new as the last lookup, which may
+        have been in another window: without a lookup just made, use the planner's own read
+        of this screen, else read again."""
+        r = self.resolver
+        if not looked_up and getattr(r, "ax_query", None) is not None:
+            if (ready := r._take_prefetched()) is not None:
+                return ready[0]
+            try:
+                async with asyncio.timeout(0.6):
+                    return await r.ax_query() or []
+            except Exception:
+                return []
+        return getattr(r, "last_cands", None) or []
+
+    async def _scroll_line(self, line: str) -> str:
+        """A planner's scroll as `scroll @tN DX DY` in pixels, over something that scrolls.
+
+        2026-12-21: `scroll @"page title" 0 5` found the browser tab of that name and moved
+        5 pixels, a third of one wheel notch: scrolling had never worked. Small amounts are
+        wheel notches, and a point on the browser's own bars becomes the middle of the page."""
+        m = SCROLL_LINE.match(line)
+        if not m:
+            return line
+        target, ref, way, much, dx, dy = m.groups()
+        if way:
+            n = int(much or 5)
+            if SCROLL_NOTCHES_MAX < n < 100:  # still notches: 40 were sent as 40 pixels, a third of one
+                n = SCROLL_NOTCHES_MAX
+            dx, dy = {"up": (0, -n), "down": (0, n), "left": (-n, 0), "right": (n, 0)}[way.lower()]
+        else:
+            dx, dy = int(dx), int(dy)
+        if max(abs(dx), abs(dy)) <= SCROLL_NOTCHES_MAX:
+            dx, dy = dx * 120, dy * 120
+        frame = self.s.ring.newest()
+        if frame is None:
+            return line
+        hit = self.refs.get(ref) if ref else await self._find(target, wait_s=0.6) if target else None
+        cands = await self._scroll_cands(bool(target))
+        x, y = scroll_point(cands, frame, (hit.x, hit.y) if hit else None)
+        if hit is None or (x, y) != (hit.x, hit.y):
+            hit = Found(x, y, "page", "scroll", 0, source=frame, job_id=self.job_id, foreground=foreground(self.s))
+        return f"scroll @{self._ref(hit)} {dx} {dy}"
+
     async def _resolve_line(self, line: str, grounded: tuple = ()) -> tuple[str | None, str | None]:
         """Replace @"target" / @tN with coordinates. Returns (line, error)."""
+        line = await self._scroll_line(line)
         m_verb = _VERB.match(line)
         verb = VERB_ALIASES.get(m_verb.group(1).lower(), m_verb.group(1).lower()) if m_verb else ""
         resolved = line
@@ -2117,10 +2276,27 @@ class LiveAgent:
     def _app(self) -> str:
         return program((getattr(self.s, "state", None) or {}).get("front_program"))
 
+    def _front_title(self) -> str:
+        return str((getattr(self.s, "state", None) or {}).get("front_title") or "")
+
+    def _planner_tips(self, goal: str) -> list[str]:
+        """What the planner should know for this request: the user's own habit, the Windows
+        Settings page it is about, and the know-how of the app (or web app) in front."""
+        from . import settings_links
+
+        app = self._app()
+        tips = self.skills.tips(app, goal, self._front_title())
+        if getattr(self, "app_maps", None) is not None:
+            tips = self.app_maps.hints(app, goal) + tips
+        tips = settings_links.links(goal) + tips
+        if getattr(self, "profile", None) is not None and (hint := self.profile.hint_for(goal)):
+            tips = [hint, *tips]
+        return tips
+
     def _with_tips(self, result: dict) -> dict:
         app = self._app()
         if self.recipe and app and app not in self.recipe.sent:
-            tips = self.skills.tips(app, getattr(self, "request_text", "") or "")
+            tips = self.skills.tips(app, getattr(self, "request_text", "") or "", self._front_title())
             self.recipe.sent.add(app)
             if tips:
                 result["tips"] = tips
@@ -2349,14 +2525,8 @@ class LiveAgent:
         async with self._action_turn() as error:
             if error:
                 return result(error)
-            init_tips = self.skills.tips(self._app(), goal)
-            if getattr(self, "app_maps", None) is not None:
-                init_tips = (self.app_maps.hints(self._app(), goal) + init_tips)[:8]
-            if getattr(self, "profile", None) is not None:
-                prof_hint = self.profile.hint_for(goal)
-                if prof_hint:
-                    init_tips = [prof_hint, *init_tips][:9]
-            planner = owl_plan.Planner(goal, init_tips)
+            planner = owl_plan.Planner(goal, self._planner_tips(goal))
+            typed_before = None  # (lines, the frame they were planned on): did the typing land?
             # The plan and notes belong to the user's request, not this try: a retry
             # (or a resumed task) keeps what was already found and ticked off.
             planner.facts = self._task_notes = getattr(self, "_task_notes", None) or []
@@ -2657,14 +2827,13 @@ class LiveAgent:
                                 # Only a table read while the screen held still may be reused.
                                 self.resolver.prefetch(cands if ring.changes == changes_before else None, source=frame)
                             names = owl_plan.names_from(cands)
-                        cur_tips = self.skills.tips(self._app(), goal)  # the app in front now
-                        if getattr(self, "app_maps", None) is not None:
-                            cur_tips = (self.app_maps.hints(self._app(), goal) + cur_tips)[:8]
-                        if getattr(self, "profile", None) is not None:
-                            prof_hint = self.profile.hint_for(planner.goal)
-                            if prof_hint:
-                                cur_tips = [prof_hint, *cur_tips][:9]
-                        planner.tips = cur_tips
+                        if typed_before is not None:
+                            t_lines, t_frame = typed_before
+                            typed_before = None
+                            if planner.history and (why := landing_note(t_lines, t_frame, frame, cands, (getattr(self.s, "state", None) or {}).get("ax_focus"))):
+                                planner.history[-1] += why
+                                entry["landing"] = why[:60]
+                        planner.tips = self._planner_tips(goal)  # for the app in front now
                         planner.notes_context = self._format_active_notes()
                         from .winstate import ADMIN_NOTE, front_admin_app
                         admin_app = await asyncio.to_thread(front_admin_app)
@@ -3106,6 +3275,12 @@ class LiveAgent:
                                 outcome += dead_click_note(out.get("dead"))
                                 sent = [local.action["description"]] if trained else lines
                                 planner.note(sent, outcome)
+                                if out.get("dead"):
+                                    planner.dead = [*planner.dead, *out["dead"]][-3:]
+                                elif any(line_verb(ln) in {"open", "click", "double", "drag", "scroll"} for ln in lines):
+                                    planner.dead = []  # the screen moved on: what was dead there may work here
+                                if not trained and any(line_verb(ln) == "type" for ln in lines):
+                                    typed_before = (lines, frame)
                                 if held_send is not None:
                                     planner.history.append(
                                         f"held [{held_send}] until formatting/attachment is visually verified on this new screenshot; "
@@ -3696,12 +3871,13 @@ class LiveAgent:
     async def _exec_file_line(self, line: str) -> tuple[bool, str]:
         """A planner `file.*` line: folders and files in the user's own folders, never
         deleting or overwriting (live/files.py)."""
-        from . import files
+        from . import files, premiere, scripts
 
         if hasattr(self.s, "label"):
             await self.s.label("Working", _human_step_label(line))
         try:
-            msg = await asyncio.to_thread(files.run, line)
+            script = scripts.VERB.match(line)
+            msg = await asyncio.to_thread((scripts if script else premiere if premiere.VERB.match(line) else files).run, line)
         except files.FileToolError as e:
             msg, ok = str(e), False
         except (OSError, ValueError, RecursionError) as e:
@@ -3712,7 +3888,7 @@ class LiveAgent:
             self.trace.append({"t": "file", "line": line[:200], "ok": ok, "msg": msg[:300]})
         sink = getattr(self, "_file_sink", None)
         if isinstance(sink, list):
-            sink.append(f"file tool: {line[:160]} -> {'' if ok else 'FAILED: '}{msg[:1500]}")
+            sink.append(f"{'script' if script else 'file tool'}: {line[:1800 if script else 160]} -> {'' if ok else 'FAILED: '}{msg[:1500]}")
         return ok, msg
 
     async def _run_plan_lines(self, lines: list[str], *, prepare_next=None, local=None, source=None) -> dict:
@@ -3721,7 +3897,7 @@ class LiveAgent:
         window that was in front before."""
         # Execute any agent-controlled on-screen note lines and file.* lines (Echo's
         # safe file tool, live/files.py) directly, without OS input.
-        _direct = re.compile(r"^\s*(?:note\.(?:show|update|hide)|file\.(?:mkdir|write|copy|move|rename|list)|remember|read|plan|check)\b", re.I)
+        _direct = re.compile(r"^\s*(?:note\.(?:show|update|hide)|premiere\.timeline|file\.(?:mkdir|write|copy|move|rename|list)|(?:blender|photoshop|aftereffects)\.run|remember|read|plan|check)\b", re.I)
         if any(_direct.match(ln) for ln in lines):
             done_all: list[str] = []
             pending: list[str] = []
@@ -3805,8 +3981,9 @@ class LiveAgent:
                         else:
                             done_all.append(f"check {i + 1}: no such item")
                         continue
-                    if re.match(r"^\s*file\.", ln, re.I):
+                    if re.match(r"^\s*(?:file|premiere|blender|photoshop|aftereffects)\.", ln, re.I):
                         listing = re.match(r"^\s*file\.list\b", ln, re.I)
+                        script = re.match(r"^\s*(?:blender|photoshop|aftereffects)\.run\b", ln, re.I)
                         spec = getattr(self, "speculative", None)
                         if not listing and spec is not None and not spec.is_final:
                             # Still speaking: a folder made from half a sentence stays made.
@@ -3819,7 +3996,12 @@ class LiveAgent:
                         if not ok:
                             # The planner reads why and picks another name or way.
                             return {"ok": True, "done": done_all, "replan": True,
-                                    "replan_note": f"{ln} failed: {msg}"}
+                                    "replan_note": (f"the script failed: {msg[:240]}. Correct it and run it again" if script
+                                                    else f"{ln} failed: {msg}")}
+                        if script:  # what it made is known now: look at it, show it, then done
+                            done_all.append(f"{script.group(0).strip()} -> {msg[:600]}")
+                            return {"ok": True, "done": done_all, "replan": True,
+                                    "replan_note": "the script ran; show the result (open the file) if it is not on screen, then done"}
                         done_all.append(f"{ln}  -> {msg}")
                         if listing:  # what comes next depends on what is in there
                             return {"ok": True, "done": done_all, "replan": True, "replan_note": "folder listed"}
@@ -4223,6 +4405,11 @@ class LiveAgent:
                     desc = check_description((operator or {}).get("description") or
                                              REF.sub(self._named_ref, line).replace('@"', '"'))
                 effect = await self._effect(before, resolved, FRESH_FRAME_WAIT_S if desc else remaining, desc)
+                if (verb == "click" and effect is not None and not effect["changed"] and len(self._line_targets) == 1
+                        and undo_app is None):
+                    effect = await self._second_look(before, resolved, self._line_targets[0][0], trace_line, effect, desc)
+                    if effect is None or effect.get("pressed"):
+                        acted = time.monotonic()
                 remaining = max(0, remaining - (time.monotonic() - started))
                 effects.append({"step": len(done), "effect": effect})
                 if job != self.job_id:
@@ -4267,6 +4454,70 @@ class LiveAgent:
         role = f.get("role") if isinstance(f, dict) else None
         return f"the focus is on a {role}, not a text field" if role in _NO_TEXT_ROLES else ""
 
+    async def _second_look(self, before, resolved: str, hit: Found, gate: dict, effect: dict, desc=None) -> dict | None:
+        """A click that changed no pixel, against Windows' own list read after it. A switch that
+        flipped did work. A plain button, link, menu item or tab is pressed ONCE through UI
+        Automation (some windows ignore a posted mouse click) and the screen compared again.
+        Whatever is unsure stays what it was: a click that did nothing."""
+        el, store = hit.element, getattr(self.resolver, "elements", None)
+        frame = self.s.ring.newest()
+        if store is None or frame is None or not hit.via.startswith("ax") or not isinstance(el, dict):
+            return effect
+        table = await store.wait_for(frame.seq, frame.width, frame.height)
+        if table is None or table.frame_seq < frame.seq or (found := same_element(el, table)) is None:
+            return effect  # not read since the click, or the element went away
+        n, now = found
+        was, is_ = el.get("value"), now.get("value")
+        if was in STATES and is_ in STATES and was != is_:
+            self.resolver.prefetch(None)  # the pixels say unchanged, but that table is old
+            return {**effect, "changed": True, "state": is_}
+        if not self._may_press(resolved, el, now, gate):
+            return effect
+        frame = self.s.ring.newest()  # the click may only have been slow
+        late = await asyncio.to_thread(pointer_effect, before, frame, hit.x, hit.y)
+        if late is None or late["changed"] or hit.window != frame.meta.get("window"):
+            return late if late and late["changed"] else effect
+        x, y = now["x"] + now["w"] // 2, now["y"] + now["h"] // 2
+        target = Found(x, y, hit.label, hit.via, 0, role=hit.role, source=frame, job_id=hit.job_id,
+                       foreground=hit.foreground, element=now)
+        pending = PressLine(f"press #{n}", self, hit.job_id, hit.foreground, frame, [(target, x, y)], table)
+        state_t = getattr(self.s, "state_t", 0.0)
+        try:
+            out = await self.s.live_act(pending)
+        except ValueError:  # the table changed under it: nothing was sent
+            return effect
+        except TimeoutError:
+            return None  # sent, and nobody knows: never told as dead, never repeated
+        status = out[-1] if out else "no result"
+        self.trace.append({"t": round(self.s.clock.now(), 3), "line": f"press #{n} {hit.label}"[:80],
+                           "after": "dead click", "status": status[-80:], **self._gate_numbers()})
+        if act_failed(status) and not re.search(r"uia: act|no acknowledgement", status):
+            return effect  # refused before it reached the element
+        self.last_act_t, self.armed_t = self.s.clock.now(), state_t  # keys after it wait for the focus it leaves
+        again = await self._effect(frame, resolved, FRESH_FRAME_WAIT_S, desc)
+        return again and {**again, "pressed": True}
+
+    def _may_press(self, resolved: str, el: dict, now: dict, gate: dict) -> bool:
+        """May a dead click on `el` (`now` in the new table) be pressed once more? Only a plain
+        left click the gate let through without a word: a confirmation, given or switched off,
+        leaves its reason in the verdict."""
+        cmd = parse_line(resolved)
+        state = getattr(self.s, "state", None) or {}
+        spec = getattr(self, "speculative", None)
+        focus = state.get("ax_focus")
+        # Keyboard focus on it: the click did arrive, and what it started may still be running.
+        arrived = (isinstance(focus, dict) and focus.get("role") == _win_role(now)
+                   and _clean_text(focus.get("title")) == _clean_text(element_name(now)))
+        return (
+            isinstance(cmd, Command) and cmd.verb == "click" and cmd.args["button"] == "left" and cmd.args["count"] == 1
+            and gate.get("verdict") == "allow" and not gate.get("reason")
+            and _win_role(now) in PRESS_ROLES and now.get("enabled") is not False
+            and all(e.get("value") in (None, "", "not selected") for e in (el, now))
+            and not arrived and not once_only(el) and not once_only(now)
+            and not getattr(self.s, "held", None) and not state.get("held")
+            and not self._goal_extensions and (spec is None or (spec.is_final and not spec.abandoned))
+        )
+
     async def _effect(self, before, line, timeout, description=None):
         brain = getattr(self.s, "last_live_brain", None)
         posted = getattr(brain, "_last_dispatch_client_t", None)
@@ -4301,7 +4552,7 @@ class LiveAgent:
         effect = None
         if cmd.verb in POINTER:
             x, y = (a["x2"], a["y2"]) if cmd.verb == "drag" else (a["x"], a["y"])
-            effect = await asyncio.to_thread(pointer_effect, before, after, x, y)
+            effect = await asyncio.to_thread(pointer_effect, before, after, x, y, cmd.verb == "scroll")
         if not description or (effect and not effect["changed"]):
             return effect
         try:
@@ -4619,13 +4870,14 @@ class LiveAgent:
         self.metrics.decisions += 1
         return answers[0].probability if answers else None
 
-    async def _dialog_left_open(self) -> bool:
+    async def _dialog_left_open(self, again: bool = False) -> bool:
         """Echo: the live screen stream's look (~0.2 s) for a dialog left open
         at done, e.g. "already exists, replace it?" after a save (real test
-        2026-12-21). Asked once per job; never when the user asked for a
+        2026-12-21). Asked once per job, and again when the check of the
+        result fails (again=True); never when the user asked for a
         dialog or window to stay open, or without the stream."""
         stream = getattr(self, "stream", None)
-        if stream is None or getattr(self, "_dialog_checked_job", None) == getattr(self, "job_t", None):
+        if stream is None or (not again and getattr(self, "_dialog_checked_job", None) == getattr(self, "job_t", None)):
             return False
         self._dialog_checked_job = getattr(self, "job_t", None)
         if re.search(r"\b(dialog|window|settings|properties|options|preferences)\b", getattr(self, "request_text", ""), re.I):
@@ -4658,6 +4910,7 @@ class LiveAgent:
         if acted and p is None and await self._dialog_left_open():
             return {
                 "ok": False,
+                "popup": True,
                 "error": "Not done: a dialog or message box is still open on screen (for example \"already exists, "
                 "replace it?\", an error, or a Save dialog). Look at it, answer it the way the user asked, then call done.",
             }
@@ -4681,15 +4934,26 @@ class LiveAgent:
             if p is None and self.decider is not None:
                 # Echo: the check itself failed; finish, but never report it as done.
                 unverified = True
-            elif p is not None and p < DONE_DOUBT and getattr(self, "done_refusals", 0) >= MAX_DONE_REFUSALS:
-                unverified = True
             elif p is not None and p < DONE_DOUBT:
-                self.done_refusals = getattr(self, "done_refusals", 0) + 1
-                return {
-                    "ok": False,
-                    "error": "Not done: the screen does not show the result yet. Look at the video, find what is "
-                    "missing, and finish it with a different way than before; then call done.",
-                }
+                refused = getattr(self, "done_refusals", 0)
+                if refused < MAX_DONE_REFUSALS + 2 and await self._dialog_left_open(again=True):
+                    self.done_refusals = refused + 1
+                    return {
+                        "ok": False,
+                        "popup": True,
+                        "error": "Not done: a message or dialog came up and is still open. Read what it says: it is the "
+                        "reason the last way did not work. Close it, fix that cause (for example empty a field "
+                        "before typing in it again), and finish; then call done.",
+                    }
+                if refused >= MAX_DONE_REFUSALS:
+                    unverified = True
+                else:
+                    self.done_refusals = refused + 1
+                    return {
+                        "ok": False,
+                        "error": "Not done: the screen does not show the result yet. Look at the video, find what is "
+                        "missing, and finish it with a different way than before; then call done.",
+                    }
         self._expire_refs()
         self.job_open = False
         self.recipe = None

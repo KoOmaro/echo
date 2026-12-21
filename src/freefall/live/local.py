@@ -29,6 +29,7 @@ from .base import LiveEvent
 from .pending import InstantPlan, InstantScroll
 
 RETRIES = 1
+POPUP_RETRIES = 3  # a warning still on screen says what went wrong: worth more tries
 
 
 QUESTION_S = 120.0  # how long a question Echo asked waits for its answer
@@ -697,13 +698,37 @@ class LocalLiveBackend:
             await self._handle_self_control(self_action)
             return
         self._goal, self._tries, self._busy = goal, 0, True
-        lines = self._instant_lines(goal)
+        lines = self._instant_lines(goal) or await self._named_clicks(goal)
         if lines:
             # Echo (BRIEF-13): "scroll down", "press escape", "open Spotify" run
             # at once through act (same gates), without the cloud planner.
             await self._call("act", {"lines": lines})
             return
         await self._call("operate", {"goal": goal})
+
+    async def _named_clicks(self, goal: str) -> list[str] | None:
+        """ "click Export" with Export in front of the user: Windows lists it by name, so nobody has
+        to think about it. Only an exact name that is there once; anything else is the planner's."""
+        from .. import instant
+
+        names = instant.click_names(goal)
+        query = getattr(getattr(self.host, "resolver", None), "ax_query", None)
+        if not names or query is None or _SHOW_ME.search(goal):
+            return None
+        try:
+            async with asyncio.timeout(0.7):
+                cands = await query() or []
+        except Exception:
+            return None
+        hits = {}
+        for c in cands:
+            title = str(c.get("title") or c.get("label") or "")
+            if c.get("enabled") is not False and c.get("role") not in ("text", "field", "window", "group") and instant.same_name(title, names[0]):
+                hits[(c.get("x"), c.get("y"))] = title
+        if len(hits) != 1:
+            return None
+        title = next(iter(hits.values()))
+        return InstantPlan([f'click @"{n}"' for n in ([title] if '"' not in title else [names[0]]) + names[1:]])
 
     def _instant_lines(self, goal: str) -> list[str] | None:
         if _SHOW_ME.search(goal):
@@ -876,7 +901,7 @@ class LocalLiveBackend:
                 await self._say(_short_done_reply(getattr(self, "_summary", ""), self._goal))
             elif result.get("ok"):
                 await self._say("I couldn't confirm whether it worked.")
-            elif self._tries < RETRIES:
+            elif self._tries < (POPUP_RETRIES if result.get("popup") else RETRIES):
                 self._tries += 1
                 prev = f" You previously reported: {self._summary[:160]}." if getattr(self, "_summary", "") else ""
                 # What the check saw (a dialog still open, a missing file): the retry must know.

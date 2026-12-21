@@ -30,11 +30,11 @@ Echo is released under the **MIT License** (see [`LICENSE`](LICENSE)). Licence t
 
 ## Adapted Patterns & Architectural References
 
-Specific real-time desktop-agent design patterns in `src/freefall/` were adapted from or inspired by the following open-source projects (clean-room Python/Rust implementations; no non-redistributable code copied):
+Specific real-time desktop-agent design patterns in `src/freefall/` were adapted from or inspired by the following open-source projects (written for Python/Rust; no non-redistributable code copied):
 
 - **`MiG-NJU/MiniSkydive`** (MIT) — partial-ASR instant prep, early-safe verbs, duplicate suppression, deferred irreversible execution (`early_start.py`, `instant.py`).
 - **`Steelman-Labs/open-skydive`** — sentence/clause boundary early dispatch and lookahead frame preparation (`early_start.py`, `lookahead.py`).
-- **`saadkamal/opensky`** — generation-gated speculative execution, focus/frame-fence sync, and preview prewarming (`early_start.py`, `lookahead.py`, `agent.py`).
+- **`saadkamal/opensky`** (MIT, notice in `licenses/opensky-MIT.txt`) — generation-gated speculative execution, focus/frame-fence sync, and preview prewarming (`early_start.py`, `lookahead.py`, `agent.py`).
 - **`sgl-project/sglang-omni`** (Apache-2.0) — fast-path routing and cancel-on-revision (`early_start.py`).
 - **`lymvista/DeskDive`** (MIT) — content-hashed visual grounding LRU cache and privacy/secret scrubbing for replay memory (`resolve.py`, `workflows.py`).
 - **`browser-use/workflow-use`** (MIT) — deterministic zero-LLM replay workflow conversion (`workflows.py`).

@@ -39,6 +39,10 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy brain\python failed ($LASTEXITCODE)" 
 if ($LASTEXITCODE -ne 0) { throw "pip install of the speech packages failed ($LASTEXITCODE)" }
 & (Join-Path $dstPy "python.exe") -c "import numpy, onnxruntime, onnx_asr; print('speech packages OK')"
 if ($LASTEXITCODE -ne 0) { throw "speech packages do not import" }
+# pip's compiled files and its launchers in Scripts hold the path of this folder (the builder's user name); Echo needs neither.
+Get-ChildItem $dstPy -Recurse -Directory -Filter __pycache__ | Remove-Item -Recurse -Force
+Get-ChildItem (Join-Path $dstPy "Scripts") -Filter *.exe -ErrorAction SilentlyContinue |
+  Where-Object { -not (Test-Path (Join-Path $srcPy "Scripts\$($_.Name)")) } | Remove-Item -Force
 
 Write-Host "3/6 Staging Freefall/Echo brain source..."
 robocopy (Join-Path $pubRoot "src") (Join-Path $stage "freefall-src\src") /E /XD __pycache__ /XF *.pyc *.pyo /NFL /NDL /NJH /NJS /NC /NS | Out-Null

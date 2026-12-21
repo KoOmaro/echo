@@ -214,6 +214,16 @@ const NON_WEBSITE_NAMES: [&str; 26] = [
     "music", "videos", "recycle",
 ];
 
+/// Echo: programs people install. Not found means not installed, and their
+/// name with .com is often someone else's site (2026-12-21: 19 tabs of a
+/// kitchen-blender site), so the user is told instead.
+const DESKTOP_APPS: [&str; 34] = [
+    "blender", "gimp", "krita", "inkscape", "audacity", "handbrake", "obs", "vlc", "photoshop", "illustrator",
+    "indesign", "lightroom", "premiere", "aftereffects", "capcut", "davinci", "resolve", "filmora", "unity", "unreal",
+    "godot", "autocad", "solidworks", "sketchup", "freecad", "word", "excel", "powerpoint", "onenote", "vscode",
+    "cursor", "steam", "qbittorrent", "7zip",
+];
+
 /// Fallback URL when `name` is not an installed app or folder:
 /// 1) bare domain ("youtube.com"),
 /// 2) curated known website ("Gmail" -> "https://mail.google.com"),
@@ -248,7 +258,7 @@ pub fn website_fallback(name: &str) -> Option<String> {
         return None;
     }
     let low = clean.to_ascii_lowercase();
-    if NON_WEBSITE_NAMES.contains(&low.as_str()) {
+    if NON_WEBSITE_NAMES.contains(&low.as_str()) || DESKTOP_APPS.contains(&low.as_str()) {
         return None;
     }
     link_url(&format!("https://{low}.com")).ok().flatten()
@@ -617,6 +627,7 @@ mod tests {
         assert_eq!(website_fallback("Pinterest").as_deref(), Some("https://pinterest.com"));
         assert_eq!(website_fallback("youtube.com").as_deref(), Some("https://youtube.com"));
         assert_eq!(website_fallback("settings"), None);
+        assert_eq!(website_fallback("Blender"), None);
         assert_eq!(website_fallback("notepad"), None);
         assert_eq!(website_fallback("nonexistent multi word app"), None);
     }

@@ -286,6 +286,55 @@ fn settle_for(before: HWND, app: Option<&str>, limit: Duration) {
     }
 }
 
+/// Every window there is now, to tell a new one by.
+fn window_ids() -> Vec<isize> {
+    probe::raw_windows().iter().map(|w| probe::hwnd(w.hwnd).0 as isize).collect()
+}
+
+fn squash(s: &str) -> String {
+    s.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect()
+}
+
+fn title_of(h: HWND) -> String {
+    let mut buf = [0u16; 512];
+    // SAFETY: reads the window's title into our buffer.
+    let n = unsafe { GetWindowTextW(h, &mut buf) }.max(0) as usize;
+    String::from_utf16_lossy(&buf[..n])
+}
+
+/// Echo: a file or folder opened in its own app: bring the window that shows it forward, known by
+/// its title ("island.png - Photos") or by being new. Waiting for any change left it behind the
+/// browser (2026-12-22: a picture opened behind Edge, and three steps went on finding it).
+fn settle_file(old: &[isize], path: &str) {
+    let p = std::path::Path::new(path);
+    let want = squash(&p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+    let big = p.extension().is_some_and(|x| {
+        ["blend", "psd", "aep", "prproj", "ai"].iter().any(|b| x.eq_ignore_ascii_case(b))
+    });
+    let limit = Duration::from_secs(if big { 25 } else { 8 });
+    let shows = |h: HWND| !want.is_empty() && squash(&title_of(h)).contains(&want);
+    let start = Instant::now();
+    let mut last_push: Option<Instant> = None;
+    while start.elapsed() < limit {
+        // SAFETY: a plain read.
+        let front = unsafe { GetForegroundWindow() };
+        // An app may not put the name in its title: a new window in front will do after a moment.
+        let new_front = !front.0.is_null() && !old.contains(&(front.0 as isize));
+        if !front.0.is_null() && (shows(front) || (!big && new_front && start.elapsed() > Duration::from_millis(1500))) {
+            std::thread::sleep(Duration::from_millis(150));
+            return;
+        }
+        if last_push.is_none_or(|t| t.elapsed() > Duration::from_millis(250))
+            && let Some(h) = pick_best_window(shows).or_else(|| pick_best_window(|h| !old.contains(&(h.0 as isize))))
+        {
+            force_front(h);
+            last_push = Some(Instant::now());
+        }
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    eprintln!("note: the opened file did not come to the front");
+}
+
 /// Choose the best main window among visible matching windows: ignore tiny
 /// Chromium/Electron helper windows (< 100x100 px when not minimized) and
 /// prefer the largest non-minimized window over a minimized fallback.
@@ -593,8 +642,12 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if !std::fs::metadata(&path).is_ok_and(|m| m.is_file()) {
             return Err(open::NOT_FOUND.into());
         }
+        let old = window_ids();
         shell_open(&path, None, req.activate)?;
-        return done("app", None);
+        if req.activate {
+            settle_file(&old, &path);
+        }
+        return Ok(OpenResult { kind: "app", opened_app: None });
     }
     let folder = open::folder_path(&req.name, &home)
         .or_else(|| open::known_folder(&req.name).and_then(known_folder_path))
@@ -608,8 +661,12 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
             return Err(open::NOT_FOUND.into());
         }
         // Explorer with the folder as its argument: never the folder's own handler.
+        let old = window_ids();
         shell_open("explorer.exe", Some(&format!("\"{path}\"")), req.activate)?;
-        return done("folder", None);
+        if req.activate {
+            settle_file(&old, path.trim_end_matches('\\'));
+        }
+        return Ok(OpenResult { kind: "folder", opened_app: None });
     }
     // Never launch a second empty browser window if the requested browser is already running:
     // focus its existing visible window instead (prevents "open a new tab in my Edge window"

@@ -123,6 +123,16 @@ def _reported_name(name: str) -> str:
 
 
 # A spreadsheet window: Google Sheets in a browser (English or Spanish) or Excel.
+# Fields where Enter only takes the value or searches: dates, places, find and replace, page or zoom boxes.
+# Whole names only (2026-12-22: "press enter" in a flight's return date asked the user).
+HARMLESS_FIELD = re.compile(
+    r'the focused element is (?:field|combobox|text field) "(?:'
+    r"(?:departure|return|start|end|check[- ]?in|check[- ]?out|arrival)(?: date)?|dates?|from date|to date|where (?:from|to)|"
+    r"(?:from|to) where|origin|destination|find|find in page|find what|replace|replace with|filter|go to page|page number|"
+    r"zoom|width|height|salida|vuelta|ida|regreso|llegada|entrada|"
+    r"fecha(?: de (?:ida|vuelta|salida|entrada|llegada|regreso|inicio|fin))?|desde|origen|destino|a? ?de d[oó]nde|"
+    r"buscar|reemplazar|sustituir|filtrar|anchura|ancho|altura|alto"
+    r')\??", where Return may send', re.I)
 SPREADSHEET_TITLE = re.compile(r" - (?:Google Sheets|Hojas de c[aá]lculo de Google|Excel)(?:\s|$)")
 
 class WireGate(SafetyGate):
@@ -151,6 +161,7 @@ class WireGate(SafetyGate):
         self.echo_windows = getattr(session, "platform", None) == "windows"
         self.held = session.held
         self.line = session.typed_line
+        self.never_ask = False  # live/pending.PressLine: a line that would ask does not run
 
     def text_rules(self, text):
         # Echo (Windows sessions only): it is the user's own PC, so typing a
@@ -238,6 +249,9 @@ class WireGate(SafetyGate):
         if (reason in ("the focused element is field, where Return may send", "the focused element is unknown")
                 and cmd.verb == "press" and SPREADSHEET_TITLE.search(self._front_title())):
             return Verdict("allow", "Enter in a spreadsheet cell", v.risk, v.decision_ms, v.backend)
+        if cmd.verb == "press" and HARMLESS_FIELD.fullmatch(reason) and (
+                set(cmd.args.get("keys") or []) <= {"return", "shift"} or self._front_editor()):
+            return Verdict("allow", "Enter in a date, place or find field", v.risk, v.decision_ms, v.backend)
         return v
 
     def in_spreadsheet(self) -> bool:
@@ -318,7 +332,10 @@ class WireGate(SafetyGate):
         return approved is True
 
     async def finalize(self, cmd, v):
+        asks = v.action == "confirm"  # also when confirmations are off
         v = self.ordered_verdict(cmd, v)
+        if self.never_ask and (asks or v.action == "confirm"):
+            v = Verdict("deny", f"{v.reason} (a repeat never asks)", v.risk, v.decision_ms, v.backend)
         s = self.s
         await s.emit(
             "computer.safety.finished",
@@ -913,6 +930,7 @@ class SessionBrain(Brain):
         if any(not isinstance(c, Command) or "\n" in line or "\r" in line for c, line in zip(commands, lines)):
             raise ValueError("invalid command batch")
         self.executor.pending_line = lines if hasattr(lines, "check") else None
+        self.gate.never_ask = getattr(lines, "never_ask", False)
         self.task = "Direct commands"
         # Keys an earlier act holds down turn these lines into chords, as in a turn.
         self._planned_held = set(self.gate.held)
