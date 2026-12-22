@@ -44,6 +44,11 @@ elif (_MERGED_DIR / "echo-vision-1-Q4_K_M.gguf").is_file() and (_MERGED_DIR / "e
     MODEL = _MERGED_DIR / "echo-vision-1-Q4_K_M.gguf"
     MMPROJ = _MERGED_DIR / "echo-vision-1-mmproj-F16.gguf"
     LORA = None
+elif (_MERGED_DIR / "echo-vision-1-IQ4_XS.gguf").is_file() and (_MERGED_DIR / "echo-vision-1-mmproj-Q8_0.gguf").is_file():
+    MODEL_DIR = _MERGED_DIR
+    MODEL = _MERGED_DIR / "echo-vision-1-IQ4_XS.gguf"
+    MMPROJ = _MERGED_DIR / "echo-vision-1-mmproj-Q8_0.gguf"
+    LORA = None
 else:
     MODEL_DIR = ROOT / "models" / "MiniCPM-o-4.5-GGUF"
     MODEL = MODEL_DIR / "MiniCPM-o-4_5-Q4_K_M.gguf"
@@ -51,9 +56,14 @@ else:
     LORA = ROOT / "models" / "echo-lora" / "echo-minicpm-lora-2026-12-20-f16.gguf"
 # The user picked Light (Q4) in the first-run window and both are here: use that one.
 _quality = ROOT / "quality.txt"
-if _quality.is_file() and _quality.read_text(encoding="utf-8").strip() == "light" and "echo-vision-1" in MODEL.name:
+_want = os.environ.get("ECHO_CLICK_QUALITY", "") or (_quality.read_text(encoding="utf-8").strip() if _quality.is_file() else "")
+if _want == "light" and "echo-vision-1" in MODEL.name:
     _q4 = MODEL_DIR / "echo-vision-1-Q4_K_M.gguf"
     MODEL = _q4 if _q4.is_file() else MODEL
+    # 2026-12-22: the newer, smaller Light: 59 of 72 clicks (the older one 58), 5.4 GB instead of 6.9.
+    _small, _eyes = MODEL_DIR / "echo-vision-1-IQ4_XS.gguf", MODEL_DIR / "echo-vision-1-mmproj-Q8_0.gguf"
+    if _small.is_file() and _eyes.is_file():
+        MODEL, MMPROJ = _small, _eyes
 # Echo: ECHO_LOCAL_MODEL = a folder name under local-ai\models (one model .gguf
 # and one *mmproj*.gguf in it) picks another local model for A/B tests.
 _pick = os.environ.get("ECHO_LOCAL_MODEL", "").strip()
@@ -85,7 +95,8 @@ STREAM_URL = f"http://127.0.0.1:{PORT}" if STREAM else ""
 IDLE_STOP_S = 600
 ARGS = [
     "-m", str(MODEL), "-mm", str(MMPROJ),
-    "-dev", "Vulkan0", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-c", "16384" if STREAM else "8192", "-np", "3" if STREAM else "2",
+    "-dev", "Vulkan0", "-ngl", "99", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "-c", "8192", "-np", "3" if STREAM else "2",
+    "-kvu", "--no-cache-idle-slots",  # one shared memory for all three: 0.6 GB less, clicks and stream together use about 4,100 of it
     "-b", "2048", "-ub", "512", "-t", "6", "-tb", "6", "--cache-ram", "4096",
     "--jinja", "--host", "127.0.0.1", "--port", str(PORT),
 ]

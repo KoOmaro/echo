@@ -19,8 +19,9 @@ use freefall_client_core::protocol::AxElement;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
-    IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationSelectionItemPattern,
-    IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Subtree, UIA_AutomationIdPropertyId,
+    IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationRangeValuePattern,
+    IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
+    TreeScope_Subtree, UIA_RangeValuePatternId, UIA_AutomationIdPropertyId,
     UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId, UIA_ControlTypePropertyId, UIA_ExpandCollapsePatternId,
     UIA_HelpTextPropertyId, UIA_InvokePatternId, UIA_IsDialogPropertyId, UIA_IsEnabledPropertyId,
     UIA_IsOffscreenPropertyId, UIA_IsPasswordPropertyId, UIA_IsSelectionItemPatternAvailablePropertyId,
@@ -28,6 +29,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_ProcessIdPropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
     UIA_ToggleToggleStatePropertyId, UIA_ValuePatternId, UIA_WindowIsModalPropertyId,
 };
+use windows::Win32::System::Variant::VARIANT;
 use windows::core::BSTR;
 
 use super::probe;
@@ -228,6 +230,86 @@ fn map_rects(e: &mut UiaElement, region: [f64; 4], frame: [u32; 2]) {
 }
 
 impl WinAx {
+    /// Echo: a date or time field is several number boxes that only take keys. None when `live` is no such
+    /// field; "same" when it holds the date; else Err("parts: box=07 | box=1994") for the keyboard.
+    fn date_field(&self, live: &IUIAutomationElement, text: &str) -> Option<Result<&'static str, String>> {
+        // SAFETY: pattern and tree calls on a live element of the bound target.
+        unsafe {
+            let is_box = self.uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(uia::control::SPINNER)).ok()?;
+            let found = live.FindAll(TreeScope_Descendants, &is_box).ok()?;
+            let boxes: Vec<(String, f64, f64)> = (0..found.Length().ok()?)
+                .filter_map(|i| {
+                    let e = found.GetElement(i).ok()?;
+                    let p = e.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId).ok()?;
+                    Some((e.CurrentName().ok()?.to_string(), p.CurrentMaximum().ok()?, p.CurrentValue().ok()?))
+                })
+                .collect();
+            if boxes.len() < 2 || boxes.len() > 8 {
+                return None;
+            }
+            let maxima: Vec<f64> = boxes.iter().map(|b| b.1).collect();
+            let Some(parts) = uia::date_parts(text, &maxima) else {
+                return Some(Err("options: write the date as 1994-03-07, a time as 14:30".into()));
+            };
+            if boxes.iter().zip(&parts).all(|(b, p)| p.parse::<f64>().map_or(true, |n| n == b.2)) {
+                return Some(Ok("same"));
+            }
+            let said: Vec<String> = boxes.iter().zip(&parts).map(|(b, p)| format!("{}={p}", b.0.replace(['|', '='], " "))).collect();
+            Some(Err(format!("parts: {}", said.join(" | "))))
+        }
+    }
+
+    /// Echo: pick an entry of a drop-down list by its words. None when the list does not tell its entries;
+    /// Err("options: a | b") when none of them is meant, with the list closed again.
+    fn choose(&self, live: &IUIAutomationElement, text: &str) -> Option<Result<&'static str, String>> {
+        let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        let want = norm(text);
+        // SAFETY: pattern and tree calls on a live element of the bound target.
+        unsafe {
+            let list = live.GetCurrentPatternAs::<IUIAutomationExpandCollapsePattern>(UIA_ExpandCollapsePatternId).ok()?;
+            let is_item = self
+                .uia
+                .CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(uia::control::LIST_ITEM))
+                .ok()?;
+            list.Expand().ok()?;
+            let mut items: Vec<(String, IUIAutomationElement)> = Vec::new();
+            for _ in 0..12 {
+                std::thread::sleep(std::time::Duration::from_millis(25));
+                let Ok(found) = live.FindAll(TreeScope_Descendants, &is_item) else { continue };
+                for i in 0..found.Length().unwrap_or(0) {
+                    if let Ok(e) = found.GetElement(i) {
+                        items.push((e.CurrentName().map(|n| n.to_string()).unwrap_or_default(), e));
+                    }
+                }
+                if !items.is_empty() {
+                    break;
+                }
+            }
+            if items.is_empty() {
+                let _ = list.Collapse();
+                return None;
+            }
+            let hit = items.iter().find(|(n, _)| norm(n) == want).or_else(|| {
+                let mut near = items.iter().filter(|(n, _)| !want.is_empty() && norm(n).starts_with(&want));
+                near.next().filter(|_| near.next().is_none())
+            });
+            let picked = hit.is_some_and(|(_, e)| {
+                e.GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
+                    .is_ok_and(|p| p.Select().is_ok())
+            });
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            let _ = list.Collapse();
+            if picked {
+                return Some(Ok("value"));
+            }
+            if hit.is_some() {
+                return None; // it cannot be picked this way: the keyboard does it
+            }
+            let names: Vec<String> = items.iter().take(60).map(|(n, _)| n.chars().take(60).collect()).collect();
+            Some(Err(format!("options: {}", names.join(" | "))))
+        }
+    }
+
     /// The target's focused UIA element: the system focus when it is the
     /// target's (the target is in front), else the element of the target
     /// thread's own focus window (Background mode: the app keeps a focus of
@@ -292,6 +374,86 @@ impl Accessibility for WinAx {
             }
             ok
         }
+    }
+
+    fn can_fill(&self) -> bool {
+        true
+    }
+
+    /// Echo: set a field's value the way a screen reader would. The page or app
+    /// gets its usual change events; what does not take it gets the keyboard.
+    fn fill(&mut self, target: TargetBinding, element: &AxElement, text: &str) -> Result<&'static str, String> {
+        let start = probe::memo_start_time();
+        let found = uia::locate(&self.last, element, &start, target).ok_or("stale_target")?.clone();
+        if found.is_password {
+            return Err("secure text fields are never filled by name".into());
+        }
+        let live = self.store.get(found.handle).ok_or("stale_target")?.clone();
+        // SAFETY: pattern calls on a live, non-password element of the bound target.
+        unsafe {
+            if element.role == "radio" {
+                let p = live
+                    .GetCurrentPatternAs::<IUIAutomationSelectionItemPattern>(UIA_SelectionItemPatternId)
+                    .map_err(err("fill"))?;
+                if p.CurrentIsSelected().map(|b| b.as_bool()).unwrap_or(false) {
+                    return Ok("same");
+                }
+                p.Select().map_err(err("fill"))?;
+                return Ok("value");
+            }
+            if matches!(element.role.as_str(), "checkbox" | "button") {
+                let p = live.GetCurrentPatternAs::<IUIAutomationTogglePattern>(UIA_TogglePatternId).map_err(err("fill"))?;
+                let want = !matches!(text.trim().to_lowercase().as_str(), "" | "no" | "off" | "false" | "0" | "unchecked");
+                if (p.CurrentToggleState().map(|s| s.0).unwrap_or(0) == 1) == want {
+                    return Ok("same");
+                }
+                p.Toggle().map_err(err("fill"))?;
+                return Ok("value");
+            }
+            if element.role == "field" {
+                if let Some(done) = self.date_field(&live, text) {
+                    return done;
+                }
+            }
+            let same = |v: String| v.replace("\r\n", "\n").trim_end() == text.replace("\r\n", "\n").trim_end();
+            if let Ok(p) = live.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) {
+                if p.CurrentValue().is_ok_and(|v| same(v.to_string())) {
+                    return Ok("same");
+                }
+                if !p.CurrentIsReadOnly().map(|b| b.as_bool()).unwrap_or(true) && p.SetValue(&BSTR::from(text)).is_ok() {
+                    for _ in 0..8 {
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                        if p.CurrentValue().is_ok_and(|v| same(v.to_string())) {
+                            return Ok("value");
+                        }
+                    }
+                }
+            }
+            if let (Ok(n), Ok(p)) = (
+                text.trim().replace(',', ".").parse::<f64>(),
+                live.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId),
+            ) {
+                let holds = || p.CurrentValue().is_ok_and(|v| (v - n).abs() < 1e-6);
+                if holds() {
+                    return Ok("same");
+                }
+                if p.SetValue(n).is_ok() {
+                    for _ in 0..8 {
+                        std::thread::sleep(std::time::Duration::from_millis(15));
+                        if holds() {
+                            return Ok("value");
+                        }
+                    }
+                }
+            }
+            if element.role == "combobox" {
+                if let Some(done) = self.choose(&live, text) {
+                    return done;
+                }
+            }
+            live.SetFocus().map_err(err("fill"))?;
+        }
+        Ok("focus")
     }
 
     /// Echo: role and name of the target's focused element; never a value,

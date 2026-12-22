@@ -15,7 +15,7 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
 1. Download and run **`EchoSetup.exe`** from the [Releases](../../releases) page. One click: it installs per-user into `%LOCALAPPDATA%\Echo` (no administrator rights) and opens Echo.
 2. A short animated tour shows the basics while Echo downloads its models in the background. In it you pick the vision model; the one that fits your GPU is already selected:
    - **Best** (12 GB+ VRAM): `Echo Vision 1 Q8_0` (`8.1 GB`, `83.3%` click accuracy) + `mmproj-F16`
-   - **Light** (8 to 11 GB VRAM): `Echo Vision 1 Q4_K_M` (`4.7 GB`, `80.6%`) + `mmproj-F16`
+   - **Light** (8 to 11 GB VRAM): `Echo Vision 1 IQ4_XS` (`4.2 GB`, `81.9%`) + `mmproj-Q8_0`
    - **NVIDIA**: llama.cpp's CUDA build is downloaded too (new and not tested on our own hardware yet; Echo goes back to Vulkan if it doesn't start)
    - **Voice (CPU)**: Parakeet v3 speech recognition + Kokoro-82M voice
 3. Add the API key for your planner in the tour, or later: right-click the cloud and open **API keys**. If you ask for something before adding one, Echo tells you and opens that field. Keys are encrypted with Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and never logged.
@@ -30,6 +30,17 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
 | GPT-6 Luna | `gpt-6-luna` | OpenAI |
 | DeepSeek V4.1 Flash | `deepseek-flash` | DeepSeek |
 
+One key is enough. With an Anthropic and an OpenAI key, GPT-6 Luna answers Echo's small "is this step done?" questions; with only an Anthropic key, Claude Haiku 5.5 does.
+
+#### Without an API key (experimental)
+
+On a card with about 16 GB or more, setup also offers **Inkling 2 Mini** as the planner, next to Echo Vision 1 Light on the same card. Setup only shows it when both fit, and tells you how much goes into normal RAM and how long a step takes.
+
+- On our RX 7800 XT (16 GB): about 7 GB on the card and 3 GB in RAM for the planner, about 5 s a step (Claude Haiku 5.5: about 2.5 s). The download is about 16 GB.
+- It did 13 of our 15 test tasks. Two of those only worked after we fixed Echo for it, so this was not one clean run. It failed the two longest website jobs, a four-page form and a shop order, which Claude Haiku 5.5 did.
+- Good for short jobs. For long ones, use an API key for now. NVIDIA cards are not tested yet.
+- Inkling 2 Mini is by Thinking Machines (Apache-2.0, with their [Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/)), made smaller by ISTA-DASLab. Echo downloads it from Hugging Face only if you pick it.
+
 Thinking is kept at its lowest: off on routine steps, `low` only to recover from a mistake (DeepSeek: always off).
 
 ### Hardware & Requirements
@@ -37,17 +48,19 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 | Component | Recommended | Minimum |
 |---|---|---|
 | **OS** | Windows 11 (64-bit) | Windows 10/11 (64-bit) |
-| **GPU (Local Vision)** | 12+ GB Vulkan GPU (`Echo Vision 1 Q8_0`) | 8 GB Vulkan GPU (`Q4_K_M`) or CPU-only UIA mode |
+| **GPU (Local Vision)** | 12+ GB Vulkan GPU (`Echo Vision 1 Q8_0`) | 8 GB Vulkan GPU (`IQ4_XS`) or CPU-only UIA mode |
 | **RAM** | 16 GB+ | 16 GB |
-| **Planner API Key** | Anthropic (Claude Haiku 5.5) | Anthropic, OpenAI or DeepSeek key |
+| **Planner** | Anthropic key (Claude Haiku 5.5) | Anthropic, OpenAI or DeepSeek key, or none with a local planner (experimental, 16 GB card) |
 
 ---
 
 ## Highlights
 
-- **UIA-First + Local Vision Grounding**: Resolves **88–96%** of real desktop clicks directly through Windows UI Automation (`~172 ms` average, 0 GPU) and falls back to single-file **Echo Vision 1** running locally on Vulkan (`220–345 ms` single-pass, `80.6–83.3%` with zoom).
+- **UIA-First + Local Vision Grounding**: Resolves **88–96%** of real desktop clicks directly through Windows UI Automation (`~172 ms` average, 0 GPU) and falls back to single-file **Echo Vision 1** running locally on Vulkan (`345 ms` single-pass with Best, `81.9–83.3%` with zoom).
 - **Streaming Whole-Task Execution**: Executes safe action batches as tokens arrive from the planner, cutting cloud planner calls by **52%** (`1.69` calls/task average) and reaching **0 planner calls** for instant commands and Experience Replay workflows.
-- **Live screen stream, one local model**: Echo Vision 1 also watches the screen as a stream of about one frame a second, to check that each step worked. The same loaded copy does the clicks and the stream (`~10.1 GB` VRAM for Best, `~6.9 GB` for Light).
+- **Live screen stream, one local model**: Echo Vision 1 also watches the screen as a stream of about one frame a second, to check that an app or page opened cleanly before Echo types into it. The same loaded copy does the clicks and the stream (`~9.5 GB` VRAM for Best, `~5.6 GB` for Light).
+- **Files and Office, without clicking**: sorts, renames, zips and searches files, and reads and makes Excel, Word, PowerPoint and PDF files directly, also with charts. The scripts for this run in a closed box: only your own folders, no internet. They can't delete your files, and until you close Echo you can ask it to undo its last file changes.
+- **Whole forms and long tasks**: fills in a form by its field names in one go, opens and reads several items of a web list in one step, and looks for missing parts before it says it's done.
 - **Creative apps by script**: Blender, Photoshop and After Effects are worked with a script instead of clicking through their menus. The script is checked first: it can only change the scene or document, only use your own folders, and never overwrites your files. After Effects is new and only lightly tested.
 - **Ready-made timeline for Premiere Pro and DaVinci Resolve**: Echo puts your clips in order, already cut, in a timeline file that both programs import. New and only lightly tested.
 - **Knows popular apps**: shortcuts and tips for more than 30 apps (Office, Google Docs and Sheets, browsers, chat, Spotify, Figma, CapCut and more). Only the ones that fit your request are used.
@@ -85,6 +98,39 @@ All Echo measurements below were recorded end-to-end on real **Windows 11** desk
 | Blender: red cube | failed 2 of 2 | 7 s |
 
 On these 9 tasks 1.0.4 finished 27 of 27 runs, 1.0.3 finished 20 of 26. These are tasks we worked on while building 1.0.4, so expect less on something completely new. Fixing a failing test in VS Code was not run again on the final build: 1.0.3 and an earlier 1.0.4 build both failed it 2 times out of 3.
+
+### 1.0.5 against the first release and Freefall
+
+![15 tasks: Echo 1.0.0 finished 8, Freefall's Windows preview 1, Echo 1.0.5 finished 14](charts/echo-1.0.5.png)
+
+The same 15 tasks on the same PC, all with Claude Haiku 5.5 only, one run each. Six are longer jobs, like a web shop order up to the last step or a report made from a folder of files.
+
+| | Finished | AI cost of all 15 |
+| :--- | ---: | ---: |
+| Echo 1.0.5 | 14 | 2.6 cents |
+| Echo 1.0.0, the first release | 8 | 5.0 cents |
+| Freefall 0.3.0, Windows preview | 1 | 20.3 cents |
+
+The task 1.0.5 missed is the shop order: it put a cable in the cart twice, and asked before removing it, which our test does not answer. It did finish it in earlier runs the same day.
+
+What to keep in mind: we picked the tasks and improved Echo on many of them, so expect less on something completely new. On the 8 short tasks both finished, 1.0.0 was a little faster (33 s against 41 s in all). Freefall's Windows version is a preview: it blocks shortcuts like Ctrl+L, it ran without its recommended helper model, and its Mac app was not tested.
+
+### What it costs
+
+Echo itself is free. You pay your own AI provider, and only when a task needs planning. Measured on 15 real desktop and web tasks with Claude Haiku 5.5:
+
+| | |
+|---|---|
+| All 15 tasks | about 2.6 cents |
+| One task, average | about 0.18 cents |
+| Cheapest | 0 (instant commands, like opening a folder) |
+| Most expensive (a whole web shop order, up to the last step) | about 1 cent |
+
+Listening, speaking and watching the screen run on your PC, so leaving Echo on costs nothing at the provider. Your electricity isn't counted. Counted from the tokens each request used and the provider's prices on 22 December 2026, one run per task.
+
+### It remembers what worked
+
+Echo keeps what it learns on your PC: tasks that worked, and the names of buttons and menus in the apps you use. When you ask for the same thing again, it can reuse that instead of working it out from scratch. It stays on your PC and is never uploaded.
 
 ### Earlier measurements
 
@@ -166,6 +212,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps
 ---
 
 ## Credits & License
+
+**Using Echo in your own project?** You're welcome to, also commercially. The MIT License asks one thing: keep the copyright lines and the license text from [`LICENSE`](LICENSE) in your copy, including Echo's. A visible "Based on [Echo](https://github.com/deegolol/echo) by deegolol" in your README is very welcome too.
 
 Echo is licensed under the **MIT License** (see [`LICENSE`](LICENSE)). It builds on **[Freefall](https://github.com/walidboulanouar/freefall)** (`MIT License`) and integrates open-source runtimes and models including **llama.cpp** (MIT), **MiniCPM-o 4.5** (Apache-2.0; **Echo Vision 1**, our fine-tune of it, is Apache-2.0 too — see [`MODEL-CARD.md`](MODEL-CARD.md)), **Parakeet v3** (CC-BY-4.0), **Kokoro-82M** (Apache-2.0), and **Misaki** (Apache-2.0).
 

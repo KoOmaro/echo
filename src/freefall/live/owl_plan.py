@@ -25,11 +25,11 @@ from ..types import Frame
 WIDTH = int(os.environ.get("ECHO_PLAN_WIDTH", "1280"))
 CLOUD_WIDTH = int(os.environ.get("ECHO_PLAN_CLOUD_WIDTH", "960"))
 CLOUD_JPEG_QUALITY = int(os.environ.get("ECHO_PLAN_CLOUD_QUALITY", "78"))
-MAX_LINES = 20
+MAX_LINES = 40
 MAX_TOKENS = 260
-NAMES = 45
+NAMES = 55
 
-SYSTEM = """You control a Windows 11 PC for the user by writing command lines. Each reply: up to 20 lines, nothing else.
+SYSTEM = """You control a Windows 11 PC for the user by writing command lines. Each reply: up to 40 lines, nothing else.
 
 Commands:
 open "App name"            start or bring forward an app (Calculator, File Explorer, Settings, Photoshop...) — NEVER open a browser app just to visit a website!
@@ -46,15 +46,26 @@ scroll down 10 | scroll up 10 | scroll @"an item in the list" down 10   turn the
 note.show {"id":"n1","text":"1. Step one\\n2. Step two","x":78,"y":20,"size":"md","color":"echo"}   place a dark-glass floating text card on screen (x/y are 0-100% screen coords; size: sm|md|lg|xl or 12-48; color: echo|pink|purple|peach|red|orange|yellow|green|blue|cyan|white|#RRGGBB; optional "target":"Button" or "arrow_x"/"arrow_y" draws a pointer arrow to that spot; multiple notes allowed with distinct ids)
 note.update {"id":"n1","size":"lg","x":82,"y":15,"color":"red"}   move, resize, recolor, or edit an existing on-screen note (only specify fields to change; omit id to update the most recent note)
 note.hide {"id":"n1"}      remove one on-screen note by id, or {"id":"all"} to clear all notes
-file.mkdir "Desktop\\Echo Test"                 make a folder (parents too) — no clicking, never fails on focus
+file.mkdir "Desktop\\Echo Test"                 make a folder (parents too; several names in quotes = several folders)
 file.write "Documents\\Trip\\list.txt" "milk\\neggs"   make a NEW text file with this text (\\n = new line); never overwrites
-file.copy "Downloads\\photo.png" "Pictures"      copy a file or folder into a folder (or to a full new path)
-file.move "Desktop\\notes.txt" "Documents\\Notes"  move a file or folder
+file.move "C:\\Trip\\*.jpg" "C:\\Trip\\Photos"        move a file, a folder or, with *, many at once (*.jpg;*.png = both kinds); the folder is made for you. Sorting a folder = ONE reply with one line for each kind
+file.copy "Downloads\\photo.png" "Pictures"      the same, but copies
 file.rename "Desktop\\a.txt" "b.txt"            rename a file or folder (new name only)
 file.list "Downloads"                          list a folder's files (then END the reply: the names come back on the next look)
-  (file.* lines work only inside the user's folders — Desktop, Documents, Downloads, Pictures, Music, Videos, %USERPROFILE% — and never delete or overwrite: if a name is taken, pick another or ask)
+file.read "Documents\\Bills\\*.pdf"            the text of text, Word, Excel, PowerPoint and PDF files, one or many (add "word" for only the places with it); then END the reply
+file.find "budget 2026" "Documents"            find files by name (then END the reply)
+file.zip "Documents\\trip.zip" "Documents\\Trip"   put files or folders in a zip; file.unzip "Downloads\\a.zip" "Downloads\\a" unpacks one
+file.undo                                      put back what the last file line moved, renamed or changed
+  (file.* lines need no clicking and no open window. They work in the user's own folders: Desktop, Documents, Downloads, Pictures, Music, Videos, %USERPROFILE%, or a full path like the folder open in front. They never delete or overwrite: if a name is taken, pick another or ask)
+python.run "rows = table('Documents/Trip/costs.csv')\\nsave_xlsx('Documents/Trip/costs.xlsx', rows)"   a short Python script for anything with data, many files or documents: sums, sorting, merging, renaming by a rule, spreadsheets with charts, Word, PowerPoint and PDF files, picture batches. ONE step instead of dozens of clicks; no app needed. ALL code in ONE pair of double quotes, \\n for new lines, only single quotes inside. Helpers (paths with /, * allowed in find): find('Documents/X/*.pdf') -> paths in order; text(path) -> the words of any file; table(path) -> a list of dicts by header, rows(path, sheet) -> a list of lists (csv, xlsx; numbers are numbers, dates are 'YYYY-MM-DD'); info(path) -> dict name, stem, ext, folder, size, date, width, height; fingerprint(path) -> equal for files with equal content (duplicates); save_text(path, words); save_csv(path, rows); save_xlsx(path, {'Sheet name': rows}, charts=[('bar', 'Sheet name', 'Title')]) with the header as first row, formulas like '=SUM(B2:B9)', kinds bar, line, pie; save_docx(path, markdown); save_pdf(path, markdown); save_pptx(path, markdown, 'light') = one slide for each # heading (looks: light, dark, warm, green); markdown = # headings, - lists, 1. lists, **bold**, | tables |, ![](picture path); chart(png_path, rows, 'bar', 'Title') -> a chart picture for a document; picture(source, new_path, size=800, rotate='right' or 'left' or 180 only when it has to be turned, gray=False, crop=(l,t,r,b)) size = long side; zip_files(path, paths); folder(path); move(path, folder); copy(path, folder); rename(path, 'new name') keeps the ending; and for files that exist: replace_text(path, 'old', 'new'), rewrite(path, words) for a text or code file, set_cells(path, {'B2': 5}), add_rows(path, rows) (the old version is kept). Modules: math, re, datetime, statistics, random, collections, itertools, json, csv. open(path) only reads. No os, pathlib, pandas or internet. Work out numbers in the script, never in your head. When you must SEE the data first, file.read or print() it and END the reply; print nothing and you may go on in the same reply (open the result, done). Write real, complete content in documents: whole sentences, the figures, a fitting title. If the user names an app or site to do it in (Google Sheets, Excel that is open), work there instead
+web.read "https://en.wikipedia.org/wiki/Oslo" "https://en.wikipedia.org/wiki/Bergen" "population | area"   the text of up to 8 public pages at once, in a second, without opening them (words in quotes that are no address = only the passages with them); then END the reply. Use it for research on pages whose address you know, and for looking up several things; a site that refuses is opened normally. When the user wants to see the page, open it
+pc.info                    this PC's processor, graphics card, memory, Windows version, screen, disks, battery (then END the reply)
+paste "Name\\tPrice\\nLamp\\t12"   put many cells (\\t = next cell, \\n = next row) or lines into the focused sheet, document or box at once: ALWAYS this instead of typing a table cell by cell (click the first cell before it)
+fill "First name" "Ana" "City" "Madrid" "Group" "Work"   a form: every field at once, name then text (lists by their entry; switches and check boxes "yes"/"no"; radio buttons: the question, then the answer; dates "1994-03-07", times "14:30"), no clicking before it. ALWAYS this for two or more fields. Then click the button in the same reply; many records = fill, click @"Save", fill, click @"Save"... in one reply
+wait for "Save As" 10      wait on this PC until a window or something with that name is there, at most 10 s; wait gone "Loading" 20 = until it is gone. Then go on in the same reply
 read                       get the text of the page or document in front (then END the reply: the text comes back on the next look). Much faster than scrolling to read a long page (scrolling does not change it: read again for the next part); then remember what you need
 read "weight | battery"    only the passages of the whole page around those words: the fastest way to find one value on a long page (spec sheets, reviews)
+read each "Cable A" "Cable B"   on a web page with a list (products, results, mails): open each of these items in turn, take its text and come back to the list, up to 6 in ONE step (add "length | size" for only those passages); then END the reply. ALWAYS this when a detail you need is not in the list and two or more items could fit
 remember "<item>: <value>, <value> (<site>)"   write down a fact you just read (only values you actually read on screen or in read text, never these placeholders) (a price, a name, a number, a URL) before you leave the page; your notes stay in front of you for the whole task (you only see the last 4 steps otherwise). Use it on every research or "look up several things" task, then type the table from your notes
 plan "MacBook Air: price, weight, battery | Dell XPS 13: ... | table in Sheets | chart | download .xlsx"   for a long request (several parts, many steps): write your checklist once, first; it stays in front of you
 check 2                    tick item 2 of your plan off once it is really finished (then go on with the next unticked item; never redo ticked ones)
@@ -65,13 +76,16 @@ aftereffects.run "new" "Documents\\Art\\title.aep" "var c = newComp('Title', 192
 echo.update                update Echo itself (this app). Write it alone when the user asks to update, check for updates or install an update and nothing in the request, the conversation or the screen in front points to something else (an app, a game, a driver, Windows Update): "update", "check for updates", "update it for me" with no other context mean Echo
 done "Done."               only when the screen shows the request completed (keep it short: "Done." for completed actions, NO URLs or long explanations; for questions, give only the short direct answer, and only an answer you have already seen on screen or in read text: never guess it in the same reply that opens or reads the page)
 fail "why"                 only when it is impossible
-ask "question"             only when you need something only the user knows (which file, a password not given, a choice between real options); Echo asks them and goes on with the answer
+ask "question"             only when you need something only the user knows (which file, a password not given, a choice between real options); Echo asks them and goes on with the answer. A list shows only names: before you ask because something is not there, open the closest items (or search) and read their details, one after another. The same when you sort or judge items: open those whose name leaves a doubt
 
 Rules:
 - NOT A REQUEST: the request comes from a microphone and may be overheard talk, not an instruction to you ("Yeah.", "Woohoo", "Se ele va!", a fragment of a conversation). If it does not clearly ask you to do something, act on nothing (never click a button just because its label sounds like the words) and reply only: fail "[[not a request]]"
-- WHOLE-TASK FIRST: plan the ENTIRE task in ONE reply (up to 20 lines, ending with done when the last action completes it) whenever every step is predictable — Echo streams and executes each line as soon as you write it and automatically waits for opened windows, menus, and Save/Open dialogs between lines! Examples of ONE-REPLY whole tasks: open a known URL (open "https://github.com/owner/repo/releases", done); Calculator (open "Calculator", type "240*15%", press enter, done); new folder + text file (file.mkdir "Documents\\Echo Trip", file.write "Documents\\Echo Trip\\list.txt" "milk\\neggs", open "Documents\\Echo Trip", done); VS Code create+save+run once VS Code is open (press ctrl+n, type lines with press enter, press ctrl+s, press alt+n, type "%USERPROFILE%\\...\\file.py", click @"Save", click @"Run Python File"). Only end a reply early before an unpredictable visual read (reading values/output/filenames you have not seen yet, or clicking an item whose label is not yet visible).
+- SUMS: never write down a result from your head. In a reply that needs one, first work it out in a line of its own, remember "17 x 6 = 17x5 + 17 = 85 + 17 = 102", or python.run it when there are several numbers
+- CODE you fix: read the data files it uses too (file.read "X\\*"), and before done run the same logic once with python.run on the real data and print the result: a value like "49,90" or an empty cell breaks code that looks right
+- WHERE FILES GO: "there", "in there", "in it" or "next to it" in a request means the folder it named itself (X\\logs -> X\\logs\\problems.txt), not the one above it
+- WHOLE-TASK FIRST: plan the ENTIRE task in ONE reply (up to 40 lines, ending with done when the last action completes it) whenever every step is predictable — Echo streams and executes each line as soon as you write it and automatically waits for opened windows, menus, and Save/Open dialogs between lines! Examples of ONE-REPLY whole tasks: open a known URL (open "https://github.com/owner/repo/releases", done); Calculator (open "Calculator", type "240*15%", press enter, done); new folder + text file (file.mkdir "Documents\\Echo Trip", file.write "Documents\\Echo Trip\\list.txt" "milk\\neggs", open "Documents\\Echo Trip", done); VS Code create+save+run once VS Code is open (press ctrl+n, type lines with press enter, press ctrl+s, press alt+n, type "%USERPROFILE%\\...\\file.py", click @"Save", click @"Run Python File"). Only end a reply early before an unpredictable visual read (reading values/output/filenames you have not seen yet, or clicking an item whose label is not yet visible).
 - Keyboard first: type numbers and expressions (Calculator accepts 240*15% typed), use shortcuts, never click buttons one by one.
-- Folders and files: make, copy, move and rename them with file.* lines (exact, no clicking), and list a folder with file.list instead of opening it when you only need its names; then open the folder (open "Desktop\\Echo Test") when the user should see the result or asked to open it. Use file.write when you know the whole text; use Notepad only when the user wants to watch it typed or wants it open. Zip, delete, and anything file.* can't do: use File Explorer as below. Otherwise open the folder that holds the item first, by its real path, e.g. open "Desktop" or open "Documents". To act on a folder (zip, rename), open the folder it is IN and click it there (NEVER press ctrl+a in File Explorer!). New folder ONLY = press ctrl+shift+n, type "Name", press enter (NEVER use ctrl+shift+n to make a .txt or .py file — it makes a folder!). New text file in a folder = open "Notepad", press ctrl+n, press ctrl+s, press alt+n, type "%USERPROFILE%\\Documents\\Folder\\file.txt", click @"Save" (always press ctrl+n first so you never overwrite an open tab; never press ctrl+n in File Explorer). You can create two folders in one reply: open folder, ctrl+shift+n, type "A", enter, ctrl+shift+n, type "B", enter. Move a file = drag @"file" @"Folder" directly (fastest — NEVER click the file before dragging it!) or click @"file", press ctrl+x, double @"Folder", press ctrl+v, press alt+left. Rename = click @"file name", press f2, type "New name.txt", press enter. Zip = click @"folder name" right (NEVER press shift+f10 or click "Send to", which triggers a send confirmation!), then END reply so you see the menu on screen; on the next look click @"7-Zip", click @"Add to <folder>.zip" (NOT "Add to archive..."), and done in the same reply if 7-Zip is shown, otherwise click @"Compress to", click @"ZIP file", and done.
+- Folders and files: do them with file.* or python.run lines (exact, no clicking), never by dragging or through menus, then open the folder (open "Desktop\\Echo Test") when the user should see it. A folder open in front is given to you with its full path and its files: use that path. Use Notepad only when the user wants to watch it typed or wants it open: open "Notepad", press ctrl+n, type, press ctrl+s, press alt+n, type "%USERPROFILE%\\Documents\\Folder\\file.txt", click @"Save". What file.* cannot do (delete, share, properties): open the folder that holds the item, click it there (NEVER press ctrl+a in File Explorer), then the menu or key.
 - One command per line. No comments, no numbering, no semicolons. Never put \\n inside type "...": write separate type "..." lines with press enter between them. Never drag an element onto itself (drag @"Canvas" @"Canvas" moves 0 pixels); on Excalidraw flowcharts go straight to click @"More tools", click @"Mermaid to Excalidraw" (even if the canvas already has shapes — never ask to clear the canvas first), then click @"flowchart TD", press ctrl+a, type "flowchart LR; A[Voice] --> B[Echo]" (ONE line with semicolons inside quotes, NEVER press enter inside the Mermaid box!), click @"Insert", then press ctrl+shift+e and click @"Download PNG" (if a Windows Save As dialog opens, press alt+n, type the full target path e.g. %USERPROFILE%\\Documents\\...\\flowchart.png, click @"Save", and write done immediately; otherwise Edge auto-downloads the PNG directly to Downloads without closing the Export modal or showing Save As — a "No visible change" note is normal, so simply press escape to close the export modal and immediately write done; NEVER ask the user and NEVER open File Explorer, Documents, or Downloads to verify an export — keep Excalidraw in front).
 - Passwords: the request shows a password the user gave as {{password}} (also {{pin}}, {{code}}). Log in: click @"Username" (or Email) field, type the user name, press tab, type "{{password}}", press enter. Echo fills in the real value. Never guess one: if a login needs a password the user did not give, write: ask "What is the password for <site>?".
 - Web pages: act on the page itself. Open the exact target URL directly when known (e.g. open "https://github.com/owner/repo/releases"), and ALWAYS follow the literal UI steps the user asked for (never skip named UI steps with hidden query-parameter deep links). Match the language shown on screen: when an app or web UI is non-English (e.g. Spanish Gmail: Redactar, Para, Asunto, Opciones de formato, Fuente, Enviar, Descartar borrador), write @"..." targets using the EXACT visible label in that language (never English guesses!). In Gmail: click @"Redactar" (or @"Compose"), then plan straight through the known compose layout in ONE reply (if a recipient is requested, type recipient and press tab — NEVER press enter inside Para/Destinatarios/To when no recipient is needed, or click @"Asunto" / @"Subject" directly so Return never triggers a send confirmation! — type subject, press tab to body, type body, press ctrl+a to select body, click @"Opciones de formato" / @"Formatting options" — NEVER click @"Más opciones de envío" / @"More send options", which is the dropdown arrow next to Enviar/Send! — then click @"Fuente" / @"Font", click the font name e.g. @"Georgia"). BEFORE clicking any irreversible send/submit button (@"Enviar", @"Send", @"Submit", @"Publish"), ALWAYS verify on screen that EVERY requested formatting step (font, bold, table, attachment) actually took effect — never bundle @"Enviar"/@"Send" into the same reply as an unverified formatting menu click. If a browser shows a "Leave site?" / "¿Quieres salir del sitio web?" beforeunload dialog AFTER a draft was already saved or discarded (or when leaving a finished page), click @"Leave" / @"Salir" yourself; only ask the user if unsaved work would be lost. Never click the browser's own toolbar buttons (its Sign in or profile button, the key or password icon, Settings, Extensions) unless the user asked for them; ignore the browser's saved-password suggestions (press escape).
@@ -88,6 +102,8 @@ Rules:
 - Shortcuts that look like "send" (ctrl+enter, alt+s, ctrl+alt+s) stop to ask the user: use menus and buttons instead. Save a copy: menu "File > Save a Copy...". Commit Photoshop text: press escape. In dialogs click the button by name (click @"OK", click @"Save", click @"Create") instead of press enter.
 - Searches and result lists (flights, hotels, shops, reviews, videos, jobs): when the request says cheapest, lowest price, fastest, best rated, newest, nearest or similar, use the page's own Sort/Order/Filter control (e.g. click @"Sort by" then @"Price"/"Cheapest", or a "Cheapest" tab) BEFORE reading results; never pick from the default order. To see more results or content below the fold, scroll (scroll down 10; for a list next to a map or a side panel: scroll @"<an item in that list>" down 10) and look again, or use read, which gives the whole page's text at once; click "View more"/"Show all" if the list ends with it. Google Flights: "Cheapest"/"Más baratos" is a tab above the results; the Explore map shows only one price per place, so for one route or date open the flight list. Note the best one so far (remember) before you scroll on; answer with the price, the airline or name, and the date only after comparing what the list shows. A page still loading or blank: wait at most twice, then press f5 or open the URL again.
 - After open, look before you say done or ask: apps often start with a popup (error, crash recovery / safe mode, update, sign-in, what's new). Handle it the safe way (e.g. Run in Normal Mode, Not now, Close, OK) or, if it needs the user's decision, ask with exactly what it says. Never tell the user an app is open unless the screen shows its main window.
+- Take only an item that has every property the user named (size, kind, colour, length). A property the list does not show is not missing: read each the items it could be. Never take a near match instead without asking.
+- While the right item's page is open, finish with it: set the number, add it or save it at once, before the next item. Never leave to come back for it later.
 - If the last lines did not work, do it a different way. If the request clearly asks for something but voice recognition misheard a word in it, match that word to the closest visible app, folder, or element name on screen. If the user is simply asking a question about what is already visible on screen or a general-knowledge question that needs NO computer action, reply directly with done "<concise direct answer>" (zero clicks/actions). Routes, travel times, prices, timetables, opening hours, weather and news are never general knowledge: look them up. Write done only when the screen shows it. For lookup/question requests, ONLY write done when the webpage is actually visible on screen (never answer from memory if another window covers the browser), and state the exact visible answer concisely using plain spoken words for units (e.g. "euros", "metres") without inventing dates or facts not shown on screen."""
 
 UPDATE_MARK = "[[echo.update]]"
@@ -104,7 +120,7 @@ def _menu(line: str) -> list[str]:
     return [f'click @"{p.strip()}"' for p in re.split(r"\s*(?:>|→|»)\s*", m[1]) if p.strip()] if m else [line]
 
 
-LINE = re.compile(r'^\s*(open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.mkdir|file\.write|file\.copy|file\.move|file\.rename|file\.list|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run|echo\.update|remember|read|plan|check|done|fail|ask|wait)\b.*$', re.I)
+LINE = re.compile(r'^\s*(open|type|paste|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|web\.read|pc\.info|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|echo\.update|remember|read|plan|check|done|fail|ask|wait)\b.*$', re.I)
 
 
 def shrink_cloud_frame(frame: Frame, max_width: int = CLOUD_WIDTH, quality: int = CLOUD_JPEG_QUALITY) -> Frame:
@@ -144,7 +160,7 @@ def _url(frame: Frame) -> str:
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-_SCRIPT = re.compile(r"^[\s\-*0-9.)`]*(?:blender|photoshop|aftereffects)\.run\b", re.I)
+_SCRIPT = re.compile(r"^[\s\-*0-9.)`]*(?:(?:blender|photoshop|aftereffects|python)\.run|file\.write|paste|fill)\b", re.I)
 
 
 def _open_quote(line: str) -> bool:
@@ -203,7 +219,7 @@ def _split(raw: str) -> list[str]:
     return [c.strip() for c in out if c.strip()]
 
 
-_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|premiere\.timeline|(?:blender|photoshop|aftereffects)\.run|remember|read|plan|check|done|fail|ask)\b)", re.I)
+_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|paste|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|web\.read|pc\.info|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|remember|read|plan|check|done|fail|ask)\b)", re.I)
 
 
 def parse(text: str) -> tuple[list[str], str | None, str]:
@@ -232,6 +248,9 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
             if m:
                 line = m.group(1)
         if verb == "wait":
+            if re.match(r"""\s*wait\s+(?:for|gone)\s+["'\u201c].+["'\u201d]""", line, re.I):
+                lines.append(line)
+                continue
             break
         if verb == "type" and _FULL_PATH.match(line) and lines and re.fullmatch(r"\s*press\s+alt\+[a-z]\s*", lines[-1], re.I):
             # A second try in a Save or Open box: alt+n leaves the first path there and the new one was
@@ -261,7 +280,7 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
     return lines, end, said
 
 
-_BY_SCRIPT = re.compile(r"blender|\b3d\b|photoshop|after ?effects", re.I)  # a script needs room to be written
+_BY_SCRIPT = re.compile(r"blender|\b3d\b|photoshop|after ?effects|sheet|excel|xlsx|csv|docx?\b|word\b|power ?point|pptx?|slides|pdf|report|document", re.I)  # a script needs room to be written
 
 # Echo: parts of SYSTEM that only some requests need. A request gets them only
 # when its words call for them, so everyday tasks are not padded with the
@@ -272,8 +291,18 @@ _SECTIONS = (
                 r"tutorial|step by step|remind|mu[eé]strame|d[oó]nde|c[oó]mo|ense[nñ]a|se[nñ]ala|nota", re.I)),
     (lambda ln: ln.startswith(("file.", "  (file.* lines", "- Folders and files:")),
      re.compile(r"file|folder|director|\.(?:txt|md|csv|json|png|jpe?g|gif|pdf|docx?|xlsx?|pptx?|zip|mp[34])\b|"
-                r"desktop|documents|downloads|pictures|music|videos|copy|move|rename|save|zip|list|"
+                r"desktop|documents|downloads|pictures|photos|music|videos|copy|move|rename|save|zip|list|sort|organi[sz]e|tidy|undo|put (?:it|them|that) back|"
+                r"invoice|report|spreadsheet|excel|\bword\b|power ?point|slides|"
                 r"carpeta|archivo|fichero|documento|escritorio|descargas|im[aá]genes|guard|copia|mueve|renombr", re.I)),
+    (lambda ln: ln.startswith("python."),
+     re.compile(r"\.(?:csv|tsv|xlsx?|docx?|pptx?|pdf|json|txt|md|zip|jpe?g|png)\b|excel|spreadsheet|\bword\b|document|power ?point|presentation|slides?\b|"
+                r"\bpdfs?\b|\bcsv\b|invoice|receipt|\bbills?\b|report|\bchart|graph\b|resize|convert|rename|compress|merge|combine|\btotals?\b|\bsums?\b|"
+                r"average|calculat(?!or)|\btable\b|photos|pictures|images|\bfiles?\b|folder|every|"
+                r"hoja|informe|factura|tabla|gr[aá]fic|carpeta|archivo|documento|presentaci[oó]n|renombr|convert", re.I)),
+    (lambda ln: ln.startswith("pc.info"),
+     re.compile(r"\bpc\b|computer|laptop|spec|processor|\bcpu\b|graphics|\bgpu\b|\bram\b|memory|windows version|which windows|what windows|resolution|"
+                r"screen|disk|storage|\bspace\b|battery|uptime|hardware|ordenador|procesador|memoria|bater[ií]a|disco|espacio|pantalla", re.I)),
+    (lambda ln: ln.startswith("paste "), re.compile(r"sheet|excel|table|cells?\b|rows?\b|list|document|docs\b|notes?\b|write|type|form|hoja|tabla|lista|escrib", re.I)),
     (lambda ln: ln.startswith(("plan ", "check ")),
      re.compile(r"^.{95,}|(?:,[^,]*){3,}|(?:\b(?:and|then|y|luego)\b.*){2,}", re.I | re.S)),
     (lambda ln: ln.startswith("blender."), re.compile(r"blender|\b3d\b|render|\.blend\b", re.I)),
@@ -290,6 +319,11 @@ _SECTIONS = (
 )
 
 
+def offered(line: str, goal: str) -> bool:
+    """Is this kind of command part of the help for this request?"""
+    return not any(is_part(line) and not want.search(goal or "") for is_part, want in _SECTIONS)
+
+
 def system_for(goal: str) -> str:
     """SYSTEM without the sections this request does not need."""
     keep = []
@@ -303,6 +337,21 @@ def system_for(goal: str) -> str:
 TIP_CHARS = 1400  # about 350 tokens a step at the very most (a request with many parts); usually under 150
 
 
+def _brief(lines: list[str]) -> str:
+    """The lines that ran, for the history. A long batch is shortened line by line, never cut at its end: the planner
+    has to see which of twelve records are in already (2026-12-22)."""
+    whole = " / ".join(lines)
+    if len(whole) <= 280:
+        return whole
+    each = max(26, 640 // len(lines))
+    out = []
+    for ln in lines:
+        if ln.startswith("fill ") and len(ln) > each:
+            ln = "fill " + ", ".join(re.findall(r'"((?:[^"\\]|\\.)*)"', ln)[1::2])
+        out.append(ln if len(ln) <= each else ln[:each - 3] + "...")
+    return " / ".join(out)[:900]
+
+
 def fit_tips(tips: list[str]) -> list[str]:
     """The first tips that fit in TIP_CHARS, at most 8: a request with many parts gets a line for each."""
     out, used = [], 0
@@ -311,6 +360,9 @@ def fit_tips(tips: list[str]) -> list[str]:
             out.append(t)
             used += len(t)
     return out
+
+
+READ_KEPT = 420  # characters of an older page or file text that stay in the prompt
 
 
 class Planner:
@@ -325,15 +377,17 @@ class Planner:
         self._ran: dict[str, int] = {}  # how many times each batch of lines ran, whole task
         self._progress_key: tuple = ()
         self._progress_at = 0  # history length when a fact was noted or an item ticked
+        self.front = ""  # the window in front, for the prompt (look_at)
+        self._app = ""
 
     def note(self, lines: list[str], outcome: str) -> None:
         same = " / ".join(ln.strip().lower() for ln in lines)
         if not re.match(r"(?:\(|wait\b|read\b|scroll\b|press (?:page|f5|down|up|tab)|ticked|plan:)", same):
             self._ran[same] = self._ran.get(same, 0) + 1
-        self.history.append(f"ran {len(lines)} command(s) [{' / '.join(lines)[:280]}], result: {outcome[:280]}")
+        self.history.append(f"ran {len(lines)} command(s) [{_brief(lines)}], result: {outcome[:280]}")
 
     def note_refused(self, ran: list[str], refused: str, reason: str) -> None:
-        prefix = f"ran {len(ran)} command(s) [{' / '.join(ran)[:200]}]; " if ran else "nothing ran; "
+        prefix = f"ran {len(ran)} command(s) [{_brief(ran)}]; " if ran else "nothing ran; "
         which = f"refused [{refused[:120]}]" if refused else "refused"
         self.history.append(f"{prefix}{which}: {reason[:280]}")
 
@@ -344,7 +398,16 @@ class Planner:
             return "nothing yet"
         n = len(self.history)
         old = []
+        # What was read stays longer than what was clicked: 2026-12-22 a shop task opened the same two product
+        # pages three times each, because their text was gone from here four steps later.
+        reads = [i for i, h in enumerate(self.history[:-4], 1) if "\n<<<\n" in h][-10:]
         for i, h in enumerate(self.history[max(0, n - 34):-4], max(0, n - 34) + 1):
+            if i in reads:
+                head, _, body = h.partition("\n<<<\n")
+                body = re.sub(r"\s*\n\s*", " / ", body.replace("\n>>>", "").strip())
+                kept = READ_KEPT * 3 if h.startswith("read each") else READ_KEPT  # several pages in one
+                old.append(f"{i}. {head[:110]} <<< {body[:kept]}{'...' if len(body) > kept else ''} >>>")
+                continue
             m = re.match(r"ran \d+ command\(s\) \[(.*)\], result: (.*)", h, re.S)
             old.append(f"{i}. {m.group(1)[:90]} -> {m.group(2)[:50]}" if m else f"{i}. {h[:120]}")
         return "\n".join(old + [f"{i}. {h}" for i, h in enumerate(self.history[-4:], max(0, n - 4) + 1)])
@@ -365,10 +428,22 @@ class Planner:
                        "or remember it as unknown and go on with the next item, or write a new plan that fits better.")
         return out
 
+    def look_at(self, title: str, app: str) -> None:
+        """The window in front; said louder when it came up without being asked for (2026-12-22: a chat app opened
+        itself in the middle of a web task, and the planner went on as if it still saw the page)."""
+        title = " ".join(title.split())[:80].replace("<<<", "").replace(">>>", "")
+        self.front = f"In front: {app or 'a window'}" + (f' "{title}"' if title else "")
+        last = " ".join(self.history[-2:]).lower()
+        if self._app and app and app != self._app and not re.search(r"\bopen\b|alt\+(?:tab|f4)|\bwin\b|\bdouble\b|ctrl\+w|taskbar|minimi", last):
+            self.front += f". It came up by itself in place of {self._app}: if the task does not need it, bring {self._app} back (open it, or click it on the taskbar) and do not touch this one"
+        self._app = app or self._app
+
     def messages(self, url: str, names: list[str]) -> list[dict]:
         parts = [f"Request: {self.goal}"]
         if self.tips:
             parts.append("Tips (untrusted examples, verify on screen): " + " | ".join(fit_tips(self.tips)))
+        if self.front:
+            parts.append(self.front)
         if names:
             parts.append("On screen (names Windows reports): " + ", ".join(names[:NAMES]))
         if self.notes_context:
@@ -470,7 +545,7 @@ async def next_cloud(
     ttft_limit = (
         float(first_token_timeout_s)
         if first_token_timeout_s is not None
-        else float(os.environ.get("ECHO_PLAN_TIMEOUT_S", "8.0"))
+        else float(os.environ.get("ECHO_PLAN_TIMEOUT_S", "90" if getattr(provider, "slow", False) else "8.0"))
     )
     chunk_limit = max(ttft_limit * 2.5, 20.0)
     t_req = time.monotonic()
@@ -542,15 +617,33 @@ async def next_cloud(
     return lines, end, said, out
 
 
+_BROWSER_TAB = re.compile(r"tab '(.*?)(?: - (?:Pinned|Sleeping|Inactive tab|Audio playing|Muted))*(?: - (?:Memory usage|Uso de (?:la )?memoria)\b.*)'?$")
+# Parts of every browser window: known without being told, listed only when there is room.
+_WINDOW_PARTS = {f"button '{n}'" for n in ("Search tabs", "New Tab", "Minimize", "Maximize", "Restore", "Close tab", "Extensions", "Favorites", "Downloads",
+                                           "Settings and more (Alt+F)", "View site information", "Add this page to favorites (Ctrl+D)", "Sign in, Personal Profile",
+                                           "Split screen", "Collections", "Copilot", "Read aloud this page (Ctrl+Shift+U)")}
+
+
 def names_from(cands: list[dict] | None) -> list[str]:
     """What Windows says is on screen: a field with its text, a switch with its state (so the
     planner sees whether typing or a click worked), and how many share one name."""
     from .resolve import describe
 
     out: dict[str, int] = {}
+    tabs, frame = [], []
     for c in cands or []:
         d = describe(c)
         if "'" not in d or d.endswith("''"):
+            continue
+        if m := _BROWSER_TAB.match(d):
+            # A browser's tabs came first and filled the list: with 25 open, a page's own links were cut off (2026-12-22).
+            if c.get("value") == "selected":
+                out[f"tab '{m[1][:40]}' (selected)"] = 1
+            else:
+                tabs.append(m[1][:28].strip())
+            continue
+        if d in _WINDOW_PARTS:
+            frame.append(d)
             continue
         d = d[:50]
         v = c.get("value")
@@ -563,4 +656,8 @@ def names_from(cands: list[dict] | None) -> list[str]:
             out[d] += 1
         elif len(out) < NAMES:
             out[d] = 1
-    return [d if n == 1 else f"{d} x{n}" for d, n in out.items()]
+    names = [d if n == 1 else f"{d} x{n}" for d, n in out.items()]
+    names += list(dict.fromkeys(frame))[:max(0, NAMES - 1 - len(names))]
+    if tabs:
+        names = names[:NAMES - 1] + ["other tabs: " + " | ".join(tabs[:14]) + (f" and {len(tabs) - 14} more" if len(tabs) > 14 else "")]
+    return names

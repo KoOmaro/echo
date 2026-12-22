@@ -62,6 +62,11 @@ dependencies = [
   # Dexter pointer lane: the dexter-server wire format is msgpack.
   "msgpack==1.2.4",
   "pillow==13.0.0",
+  # Echo: python.run and file.read (live/office.py): Excel, Word, PowerPoint and PDF files without the
+  # Office apps. Imported only in their own child process. About 17 MB installed.
+  "openpyxl==3.1.5", "et-xmlfile==2.0.0",
+  "python-docx==1.2.0", "python-pptx==1.0.2", "lxml==6.2.1", "xlsxwriter==3.3.7",
+  "pypdf==7.4.2",
   "mss==10.2.0",
   "pyobjc-core==13.1; sys_platform == 'darwin'",
   "pyobjc-framework-Cocoa==13.1; sys_platform == 'darwin'",

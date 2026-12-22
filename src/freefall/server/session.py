@@ -1953,6 +1953,18 @@ class Session:
             self.frame_guard.learn(self.ax_frame, self.ax_windows)
         return [e for e in reply.get("elements", []) if isinstance(e, dict)]
 
+    async def ax_fill(self, fields):
+        """Echo: fill form fields of the app in front by name, on the client, without pointer or keys.
+        [(name, how, role)...]; None when this client cannot."""
+        if "ax.fill" not in self.capabilities:
+            return None
+        key = "ax_" + uuid.uuid4().hex
+        reply = await self.request(key, "ax.query", 6.0, query_id=key, fill=[{"name": n, "text": t, **({"choice": True} if ok else {})} for n, t, *ok in fields])
+        got = (reply or {}).get("filled")
+        if not isinstance(got, list):
+            return None
+        return [(str(f.get("name")), str(f.get("how")), str(f.get("role"))) for f in got if isinstance(f, dict)]
+
     async def refresh_guard(self):
         """Fetch window rects for the client's newest frame size; the guard
         keeps dropping frames until they arrive."""

@@ -359,6 +359,31 @@ pub struct AxResult {
     pub elements: Vec<AxElement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frame: Option<[u32; 2]>,
+    /// Echo: what became of each field of `AxQuery::fill`, in its order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filled: Option<Vec<AxFilled>>,
+}
+
+/// Echo: one form field after a fill. `how`: value (it holds the text now),
+/// same (it already did), focus (it takes no text this way and has the keyboard
+/// now), missing, refused, or choice (a tick box, switch or choice that was not
+/// touched yet; `role` holds its name).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AxFilled {
+    pub name: String,
+    pub how: String,
+    pub role: String,
+}
+
+/// Echo: one form field to fill, by its visible name.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct AxFill {
+    pub name: String,
+    pub text: String,
+    /// The brain has seen the full name of this tick box, switch or choice and
+    /// it agrees to nothing: set it. Without it one comes back as `choice`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub choice: bool,
 }
 
 // ------------------------------------------------------------------ brain -> client
@@ -472,6 +497,9 @@ pub struct AxQuery {
     pub query_id: String,
     #[serde(default)]
     pub app: Option<String>,
+    /// Echo: fill these fields first (capability `ax.fill`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fill: Vec<AxFill>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

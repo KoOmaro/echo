@@ -52,6 +52,8 @@ pub enum Act {
     /// The key typed in the menu is ready: the bar takes it with `take_key`.
     KeySave,
     Tour,
+    /// Plan with a model on this PC: opens the setup step that picks it.
+    Local,
 }
 
 /// A key typed into the menu, waiting for the bar to send it (env name, key).
@@ -68,6 +70,9 @@ pub const PLANNERS: [(&str, &str, Act); 3] = [
     ("luna", "GPT-6 Luna", Act::KeyOpenai),
     ("deepseek", "DeepSeek V4.1 Flash", Act::KeyDeepseek),
 ];
+/// `State::model` when Echo plans on this PC.
+pub const LOCAL: u8 = PLANNERS.len() as u8;
+const ON_PC: &str = "On this PC";
 /// Key rows: (act, provider name, env name). Bit i of `State::keys` = saved.
 pub const KEYS: [(Act, &str, &str); 4] = [
     (Act::KeyAnthropic, "Anthropic", "ANTHROPIC_API_KEY"),
@@ -85,7 +90,7 @@ impl Act {
         use Act::*;
         [
             Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Hide, Quit, OpenPlanner, OpenKeys,
-            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Tour,
+            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Tour, Local,
         ]
             .into_iter()
             .find(|a| *a as usize == n)
@@ -98,8 +103,10 @@ pub struct State {
     pub busy: bool,
     pub live: bool,
     pub voice: bool,
-    /// Index into PLANNERS.
+    /// Index into PLANNERS; `LOCAL` is a model on this PC.
     pub model: u8,
+    /// This PC can run a planner itself.
+    pub local: bool,
     /// Saved keys, one bit per KEYS row.
     pub keys: u8,
     pub autostart: bool,
@@ -169,9 +176,10 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Hide => ("Hide", None),
         Act::Quit => ("Quit Echo", None),
         Act::Tour => ("How to use Echo", None),
-        Act::OpenPlanner => ("Planner", Some(PLANNERS[(s.model as usize).min(2)].1)),
+        Act::OpenPlanner => ("Planner", Some(PLANNERS.get(s.model as usize).map_or(ON_PC, |p| p.1))),
         Act::OpenKeys => ("API keys", None),
         Act::KeySave => ("Save", None),
+        Act::Local => (ON_PC, None),
         Act::Haiku => (PLANNERS[0].1, None),
         Act::Luna => (PLANNERS[1].1, None),
         Act::Deep => (PLANNERS[2].1, None),
@@ -224,6 +232,9 @@ fn build(state: &State, open: Option<Act>, editing: Option<Act>) -> Vec<Row> {
     ]);
     if open == Some(Act::OpenPlanner) {
         rows.extend([Row::Sub(Act::Haiku), Row::Sub(Act::Luna), Row::Sub(Act::Deep)]);
+        if state.local {
+            rows.push(Row::Sub(Act::Local));
+        }
     }
     rows.push(Row::Expand(Act::OpenKeys));
     if open == Some(Act::OpenKeys) {
@@ -502,6 +513,14 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
                     let ht = paint::text(&v, 12.0 * k, 500, rw, false)?;
                     pen.text(&ht, right - 16.0 * k - ht.width, y + (rh - ht.height) / 2.0, pen.solid(white(0.50)));
                 }
+            }
+            Row::Sub(Act::Local) => {
+                if m.state.model == LOCAL {
+                    let (dx, dy) = (x + 16.0 * k, y + rh / 2.0);
+                    pen.circle(dx, dy, 4.0 * k, accent(pen, &p, dx - 4.0 * k, dx + 4.0 * k));
+                }
+                let ht = paint::text("experimental", 11.5 * k, 400, rw, false)?;
+                pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(white(0.45)));
             }
             Row::Sub(a) => {
                 let pick = PLANNERS.iter().position(|pl| match a {

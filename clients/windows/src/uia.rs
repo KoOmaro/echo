@@ -29,6 +29,55 @@ pub mod control {
     pub const WINDOW: i32 = 50032;
 }
 
+/// Echo: what goes into each number box of a date or time field, from "1994-03-07", "14:30" or
+/// "1994-03-07 14:30". The boxes stand in the order of the user's language, so each is told
+/// by the largest number it takes (12 month, 28-31 day, thousands year, 23 hour, 59 minute).
+pub fn date_parts(text: &str, maxima: &[f64]) -> Option<Vec<String>> {
+    let digits = |s: &str, sep: char| -> Option<Vec<u32>> { s.split(sep).map(|p| p.trim().parse().ok()).collect() };
+    let text = text.trim().replace('T', " ");
+    let (mut date, mut time) = (None, None);
+    for word in text.split_whitespace() {
+        if word.contains('-') {
+            date = Some(digits(word, '-')?);
+        } else if word.contains(':') {
+            time = Some(digits(word, ':')?);
+        } else {
+            return None;
+        }
+    }
+    let has_year = maxima.iter().any(|m| *m > 1000.0);
+    let (year, month, day) = match date.as_deref() {
+        Some([y, m, d]) if *y > 31 => (Some(*y), Some(*m), Some(*d)),
+        Some([y, m]) if *y > 31 => (Some(*y), Some(*m), None),
+        Some(_) => return None,
+        None => (None, None, None),
+    };
+    let hour = time.as_ref().and_then(|t| t.first().copied());
+    let half = maxima.iter().any(|m| *m <= 2.0);
+    let mut month_seen = !has_year;
+    let mut sixty = 1;
+    maxima
+        .iter()
+        .map(|m| match *m as i64 {
+            1001.. => year.map(|y| format!("{y:04}")),
+            59 => {
+                let v = time.as_ref().map(|t| t.get(sixty).copied().unwrap_or(0));
+                sixty += 1;
+                v.map(|v| format!("{v:02}"))
+            }
+            28..=31 => day.map(|d| format!("{d:02}")),
+            12 if !month_seen => {
+                month_seen = true;
+                month.map(|v| format!("{v:02}"))
+            }
+            11 | 12 => hour.map(|h| if h % 12 == 0 { if *m as i64 == 11 { 0 } else { 12 } } else { h % 12 }).map(|h| format!("{h:02}")),
+            23 | 24 if !half => hour.map(|h| format!("{h:02}")),
+            0..=2 => hour.map(|h| if h < 12 { "AM".to_string() } else { "PM".to_string() }),
+            _ => None,
+        })
+        .collect()
+}
+
 pub fn role(control_type: i32) -> &'static str {
     use control::*;
     match control_type {
@@ -744,5 +793,19 @@ mod tests {
         ));
         // Drive mode (background=false) keeps Focus.
         assert_eq!(plan_act(&button, &AxAction::Focus, None, false).unwrap(), UiaAct::Focus);
+    }
+
+    #[test]
+    fn a_date_goes_into_its_boxes_whatever_their_order() {
+        let us = [12.0, 31.0, 275760.0];
+        let eu = [31.0, 12.0, 275760.0];
+        assert_eq!(date_parts("1994-03-07", &us).unwrap(), ["03", "07", "1994"]);
+        assert_eq!(date_parts("1994-03-07", &eu).unwrap(), ["07", "03", "1994"]);
+        assert_eq!(date_parts("2027-02-01 14:05", &[12.0, 31.0, 275760.0, 12.0, 59.0, 2.0]).unwrap(), ["02", "01", "2027", "02", "05", "PM"]);
+        assert_eq!(date_parts("09:30", &[23.0, 59.0]).unwrap(), ["09", "30"]);
+        assert_eq!(date_parts("2027-02", &[12.0, 275760.0]).unwrap(), ["02", "2027"]);
+        for bad in ["7 March 1994", "07-03-1994", "1994-03", "", "14:30"] {
+            assert!(date_parts(bad, &us).is_none(), "{bad}");
+        }
     }
 }

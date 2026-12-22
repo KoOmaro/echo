@@ -25,7 +25,7 @@ def test_waits_for_the_new_prices():
 
 
 def test_a_finished_page_costs_one_short_look():
-    assert _run(["A story about loading docks and 20% more"]) == ("A story about loading docks and 20% more", 0.7)
+    assert _run(["A story about loading docks and 20% more"]) == ("A story about loading docks and 20% more", 0.4)
 
 
 def test_never_waits_for_ever():

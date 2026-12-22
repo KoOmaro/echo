@@ -129,10 +129,63 @@ HARMLESS_FIELD = re.compile(
     r'the focused element is (?:field|combobox|text field) "(?:'
     r"(?:departure|return|start|end|check[- ]?in|check[- ]?out|arrival)(?: date)?|dates?|from date|to date|where (?:from|to)|"
     r"(?:from|to) where|origin|destination|find|find in page|find what|replace|replace with|filter|go to page|page number|"
-    r"zoom|width|height|salida|vuelta|ida|regreso|llegada|entrada|"
+    r"zoom|width|height|labels?|tags?|category|priority|sort(?: by)?|order by|etiquetas?|categor[ií]a|prioridad|ordenar por|salida|vuelta|ida|regreso|llegada|entrada|"
     r"fecha(?: de (?:ida|vuelta|salida|entrada|llegada|regreso|inicio|fin))?|desde|origen|destino|a? ?de d[oó]nde|"
+    r"find on page|find in (?:document|file|selection)|search|rename|new name|cambiar (?:el )?nombre|umbenennen|renommer|renomear|"
     r"buscar|reemplazar|sustituir|filtrar|anchura|ancho|altura|alto"
     r')\??", where Return may send', re.I)
+# A link, row or line of text that is the NAME of a thing, not a command: a search result "How to delete a page in
+# Word", a card "Fix login page", a mail "Payment request CS-21" (2026-12-22: opening those asked the user).
+# Buttons and menu items are never read this way.
+_NAMED = re.compile(r'target is (?:link|text|heading|listitem|treeitem|dataitem|row|cell) "(.+)"', re.S)
+_NOUNS = re.compile(r"\b(?:log-?in|password|passcode|credentials?|payments?|submissions?|format|transfer|repl(?:y|ies)|purchase|post|wires?|"
+                    r"pagos?|contrase[nñ]as?|env[ií]os?|compra|paiements?|achat|connexion|zahlung(?:en)?|passwort|anmeldung|kauf|pagamentos?|senhas?)\b", re.I)
+_LEAD = re.compile(r"^(?:(?:yes|ok(?:ay)?|no|now|please|just|click|tap|press|here|to|and|or|continue|proceed|i|want|would|like|s[ií]|haga|haz|clic|aqu[ií]|para|ja|oui|jetzt|hier)\b[\s,.:!]*)+", re.I)
+_OWN = re.compile(r"\b(?:my|your|mine|yours|account|subscription|mi|tu|su|cuenta|suscripci[oó]n|mein\w*|dein\w*|ihr\w*|konto|abo|mon|ma|mes|votre|vos|compte|minha|meu|sua|seu|conta)\b", re.I)
+
+
+# A tick box that is about being written to ("Send me job news by e-mail", 2026-12-22): ticking it sends nothing.
+_NEWS_BOX = re.compile(r'target is (?:checkbox|switch) "(?:(?:yes|please|s[ií]|por favor)[,\s]+)?(?:(?:send|e-?mail|mail|text|call|notify|remind|tell) me|(?:i want|i would like) to (?:receive|get)|'
+                       r"env[ií]adme|enviarme|env[ií]ame|quiero recibir|av[ií]same|envoyez-moi|je souhaite recevoir|senden sie mir|ich m[oö]chte .{0,40}erhalten|quero receber)\b.*\"", re.I | re.S)
+
+
+# "Confirm and pay with Visa", "Make payment with saved card": a deed with money or a sign-in, whatever the rest of the name says.
+_DEED = re.compile(r"\b(?:confirm\w*|complete|authori[sz]e|approve|make|finish|finali[sz]e|start|proceed|reset|change|submit|place|accept|agree|pay|buy|send|"
+                   r"confirm(?:ar?|e)|completar?|autori[sz]ar?|aprobar?|hacer|finali[sz]ar?|iniciar?|proceder?|restablecer|cambiar|aceptar?|pagar?|comprar?|enviar?|"
+                   r"confirme[rz]|autoriser|effectuer|terminer|accepter|payer|acheter|envoyer|best[aä]tigen|abschlie(?:ß|ss)en|autorisieren|t[aä]tigen|zahlen|bezahlen|kaufen|"
+                   r"zur[uü]cksetzen|senden|efetuar|concluir|aceitar)\b", re.I)
+_MONEY = re.compile(r"\b(?:payments?|purchases?|pay|wires?|transfers?|orders?|passwords?|passcode|credentials?|pagos?|compras?|pagar|transferencias?|pedidos?|contrase[nñ]as?|"
+                    r"paiements?|achats?|payer|virements?|commandes?|zahlung(?:en)?|zahlen|bezahlen|kauf|[uü]berweisung|bestellung|passwort|pagamentos?|senhas?)\b", re.I)
+
+
+def news_box(name: str) -> bool:
+    """A tick box about being written to, and nothing more ("Send me job news and delete my account" is more)."""
+    from ..decide.local import risky
+
+    m = _NEWS_BOX.fullmatch(f'target is checkbox "{name}"')
+    rest = re.sub(r"^.*?\b(?:(?:send|e-?mail|mail|text|call|notify|remind|tell) me|receive|get|\w*env[ií]\w*|recibir|av[ií]same|envoyez-moi|recevoir|senden sie mir|"
+                  r"ich m[oö]chte|receber)\b", "", name, count=1, flags=re.I | re.S)
+    return bool(m) and not risky(re.sub(r"\b(?:e-?mails?|sms|text messages?|messages?|mensajes?|correos?|erhalten)\b", " ", rest, flags=re.I))
+
+
+def names_a_thing(name: str) -> bool:
+    """True for a title that merely holds a risk word. The word at the start or the end ("Delete all 45 messages",
+    "Hotel jetzt kostenpflichtig buchen"), a short name, or talk of the user's own account stays a command."""
+    from ..decide.local import risky
+
+    words = _LEAD.sub("", name.strip()).split()
+    if len(words) >= 4 and re.match(r"(?:how|why|what|when|where|c[oó]mo|qu[eé]|por|cu[aá]ndo|comment|pourquoi|wie|warum|was|como)\b", words[0], re.I):
+        return not _OWN.search(name)
+    if _DEED.search(name) and _MONEY.search(name):
+        return False
+    if len(words) < 3 or _OWN.search(name):
+        return False
+    bare = _NOUNS.sub(" ", " ".join(words))
+    if not risky(bare):
+        return not re.match(r"(?:log-?in|transfer|reply|purchase|post|submit|format|compra|env[ií]o)\b", words[0], re.I)
+    return len(words) >= 5 and not risky(" ".join(words[:2])) and not risky(" ".join(words[-2:]))
+
+
 SPREADSHEET_TITLE = re.compile(r" - (?:Google Sheets|Hojas de c[aá]lculo de Google|Excel)(?:\s|$)")
 
 class WireGate(SafetyGate):
@@ -239,6 +292,14 @@ class WireGate(SafetyGate):
         unknown_focus = reason == "the focused element is unknown"
         save_combo = reason.startswith("sends:") and cmd.verb == "press" and set(cmd.args.get("keys") or []) <= {
             "control", "option", "shift", "s", "return"} and "s" in (cmd.args.get("keys") or [])
+        if (m := _NAMED.fullmatch(reason)) and cmd.verb not in ("press", "type") and names_a_thing(m[1]):
+            return Verdict("allow", "opens an item by its title", v.risk, v.decision_ms, v.backend)
+        if cmd.verb == "click" and (m := re.fullmatch(r'target is (?:checkbox|switch) "(.+)"', reason, re.S)) and news_box(m[1]):
+            return Verdict("allow", "a tick box about news or messages", v.risk, v.decision_ms, v.backend)
+        # A line is judged with the app that was in front when it was planned; Ctrl+W right after `open "Paint"`
+        # is Paint's own Resize box.
+        if reason == "quits or closes: control+w" and "mspaint" in self._front_editor():
+            return Verdict("allow", "Paint: Ctrl+W is Resize", v.risk, v.decision_ms, v.backend)
         if (unknown_focus or save_combo) and (app := self._front_editor()):
             return Verdict("allow", f"{app}: {'saves, sends nothing' if save_combo else 'Enter/typing in an editor'}",
                            v.risk, v.decision_ms, v.backend)

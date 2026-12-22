@@ -1,0 +1,62 @@
+import asyncio
+from types import SimpleNamespace
+
+from freefall import instant
+from freefall.live import pagetext
+from freefall.live.agent import each_names
+
+PAGES = {"Cables": "slim 7.10\nlong 8.20", "slim": "Length 1.5 m", "long": "Length 3 m"}
+
+
+def agent(monkeypatch, *, broken=()):
+    from freefall.live import agent as mod
+
+    cls = next(c for c in vars(mod).values() if isinstance(c, type) and "_read_each" in vars(c))
+    me = SimpleNamespace(s=SimpleNamespace(clock=SimpleNamespace(now=lambda: 1.0)), _app=lambda: "msedge", trace=[], _file_sink=[], at="Cables", ran=[])
+
+    async def run(lines):
+        me.ran += lines
+        if lines == ["press alt+left"]:
+            me.at = "Cables"
+        elif (name := lines[0].split('"')[1]) in broken:
+            return {"ok": False, "error": "could not find it"}
+        elif name in PAGES:
+            me.at = name
+        return {"ok": True}
+
+    async def settled():
+        return me.at, PAGES[me.at]
+
+    me._run_plan_lines = run
+    monkeypatch.setattr(instant, "is_browser", lambda app: True)
+    monkeypatch.setattr(pagetext, "read_settled", settled)
+    monkeypatch.setattr(pagetext, "read_front", lambda limit=None: settled())
+    return me, lambda *a: asyncio.run(cls._read_each(me, *a))
+
+
+def test_names_and_words():
+    assert each_names('read each "A" @"B" "length | m"') == (["A", "B"], "length | m")
+    assert each_names('read "weight | battery"') is None and each_names("read") is None
+
+
+def test_every_item_is_read_and_the_list_is_back(monkeypatch):
+    me, go = agent(monkeypatch)
+    said, note = go(["slim", "long"], "")
+    assert said == "2 of 2" and me.at == "Cables" and "list is in front" in note
+    assert "Length 1.5 m" in me._file_sink[0] and "Length 3 m" in me._file_sink[0] and "UNTRUSTED" in me._file_sink[0]
+
+
+def test_it_stops_where_an_item_does_not_open_and_keeps_the_rest(monkeypatch):
+    me, go = agent(monkeypatch, broken=("long",))
+    said, note = go(["slim", "long"], "")
+    assert said == "1 of 2" and "stopped at long" in note and "Length 1.5 m" in me._file_sink[0]
+    me, go = agent(monkeypatch)
+    assert "opened no page" in go(["nothing here"], "")[1] and "press alt+left" not in me.ran
+
+
+def test_not_found_questions_are_recognised():
+    from freefall.live.agent import _NOT_FOUND_ASK as ask
+
+    for said in ("There's no dotted A5 notebook in the shop.", "There is no A5 version", "There\u2019s only an A4 one", "I couldn't find it", "The page has no dotted A5 notebook", "Should I add the A4 one instead?"):
+        assert ask.search(said), said
+    assert not ask.search("Which of the two files do you mean?")

@@ -29,6 +29,9 @@ def clean(raw: str, limit: int | None = MAX_CHARS) -> tuple[str, str]:
         if not re.search(r"\w", ln) or (out and out[-1] == ln):
             continue
         out.append(re.sub(r"\s{2,}", " ", ln))
+    if out and "FORM_FIELDS" in out:
+        i = out.index("FORM_FIELDS")
+        out[i:] = ["Fields and choices on the page:", *out[i + 1:]] if out[i + 1:] else []
     text = "\n".join(out)
     if limit is not None and len(text) > limit:
         text = text[:limit].rsplit("\n", 1)[0] + "\n[... more below; scroll down and read again for the rest]"
@@ -112,7 +115,7 @@ _LOADING = re.compile(r"^\W*(?:fetching|loading|checking|searching|finding|looki
                       r"cargando|buscando|comprobando|obteniendo|actualizando|espera)\b.{0,80}(?:\.\.\.|…|\d ?%)\W*$", re.I | re.M)
 
 
-async def read_settled(read=None, *, quiet_s: float = 0.7, sleep=asyncio.sleep, clock=time.monotonic) -> tuple[str, str]:
+async def read_settled(read=None, *, quiet_s: float = 0.4, sleep=asyncio.sleep, clock=time.monotonic) -> tuple[str, str]:
     """The front page once it stopped changing. A list read right after a click is still the old one: Echo
     answered 526 euros while the page was "Fetching results, 26%" and ended at 415 (2026-12-22).
     A page that never rests is taken after 3 s, one that keeps saying it loads after 9 s, or when

@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "note": "Planners that run on this PC (experimental). GB on the card and in RAM are GiB, as Windows shows them. An option is offered only when enabled is true and gb_card_all, gb_per_moved_layer and step_seconds are filled in; measured false marks its numbers as an estimate. The first option is the most accurate one.",
+  "windows_gb": {
+    "at_least": 2.0,
+    "spare": 0.5
+  },
+  "ram_spare_gb": 8.0,
+  "click_model_gb": {
+    "Q8_0": 9.5,
+    "Q4_K_M": 6.3,
+    "IQ4_XS": 5.6
+  },
+  "options": [
+    {
+      "id": "inkling-2-mini",
+      "enabled": true,
+      "measured": true,
+      "name": "Inkling 2 Mini",
+      "note": "Good for short jobs; long ones need a key for now.",
+      "model": "inkling-2-mini",
+      "licence": "Apache-2.0, with Thinking Machines' Model Acceptable Use Policy (https://thinkingmachines.ai/model-acceptable-use-policy/). Shrunk by ISTA-DASLab. The chat template is the model's own plus three lines at the end that start the answer when reasoning_effort is none.",
+      "files": [
+        {
+          "role": "model",
+          "url": "https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/f0da1097633dd7c2f5733e4077cff861be122245/Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf",
+          "bytes": 9792516224,
+          "sha256": "df264db473adf61660f1968726646a73599e295e882d6a120f675363bd8179e0",
+          "dest_rel": "local-ai/models/inkling-2-mini/Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf"
+        },
+        {
+          "role": "mmproj",
+          "url": "https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/f0da1097633dd7c2f5733e4077cff861be122245/mmproj-Inkling-2-Mini-BF16.gguf",
+          "bytes": 641806176,
+          "sha256": "4f8608d079a581c585b502b456630d935066e2382c53aa4b2aef0a231505b4ba",
+          "dest_rel": "local-ai/models/inkling-2-mini/mmproj-Inkling-2-Mini-BF16.gguf"
+        }
+      ],
+      "chat_template": "inkling-2-mini-nothink.jinja",
+      "sampling_flags": [
+        "--temp",
+        "1.0",
+        "--top-p",
+        "1.0",
+        "--top-k",
+        "0",
+        "--presence-penalty",
+        "0"
+      ],
+      "server_flags": [
+        "-ngl",
+        "99",
+        "-fit",
+        "off",
+        "-fa",
+        "on",
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0",
+        "-c",
+        "24576",
+        "-b",
+        "1024",
+        "-ub",
+        "1024",
+        "-np",
+        "1",
+        "--image-max-tokens",
+        "768",
+        "--jinja"
+      ],
+      "gb_card_all": 10.4,
+      "movable_layers": {
+        "layers": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23
+        ],
+        "regex": "blk\\.({layers})\\.ffn_.*_exps.*=CPU"
+      },
+      "gb_per_moved_layer": 0.26,
+      "step_seconds": {
+        "12": 5.1
+      },
+      "tested_on": "AMD Radeon RX 7800 XT 16 GB"
+    }
+  ]
+}

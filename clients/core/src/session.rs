@@ -52,6 +52,25 @@ impl ClientConfig {
     }
 }
 
+/// Echo: a note from the brain to the Echo app ("[[not a request]]" for overheard talk), never words for the user.
+pub fn is_mark(text: &str) -> bool {
+    let t = text.trim();
+    t.starts_with("[[") && t.ends_with("]]")
+}
+
+#[cfg(test)]
+mod mark_tests {
+    #[test]
+    fn marks_for_the_echo_app_are_not_words_for_the_user() {
+        for m in ["[[not a request]]", " [[needs key]]\n", "[[echo.update]]"] {
+            assert!(super::is_mark(m), "{m}");
+        }
+        for t in ["Done.", "Use [[name]] in the note", "[1, 2]", ""] {
+            assert!(!super::is_mark(t), "{t}");
+        }
+    }
+}
+
 /// `start` with an owner token, when the brain did not prove it holds it.
 pub const NOT_OURS: &str = "brain not verified: the program at the brain's address did not prove it is the brain \
      this launch started, so nothing was sent. Another program may hold the port; close Freefall and start it again";
@@ -323,6 +342,9 @@ impl<T: Transport> Client<T> {
         }
         if self.b.input.can_open() {
             capabilities.push("open".to_string()); // Echo: the brain offers `open "Name"`
+        }
+        if self.b.ax.can_fill() {
+            capabilities.push("ax.fill".into()); // Echo: form fields by name, in one go
         }
         // Echo: frames after a batch are marked settled when the screen rests.
         if self.b.capture.supports_crop() {
@@ -803,6 +825,7 @@ impl<T: Transport> Client<T> {
                 self.send(ev::CROP_RESULT, &answer)?;
             }
             BrainEvent::AxQuery(q) => {
+                let filled = (!q.fill.is_empty()).then(|| self.fill_fields(&q.fill));
                 // Only the bound target's elements; without one, nothing (no other app is read).
                 let (elements, frame) = match (self.table_target(), self.frames.back().map(|(_, m, _)| *m)) {
                     (Some(target), Some(m)) => {
@@ -822,6 +845,7 @@ impl<T: Transport> Client<T> {
                         app,
                         elements,
                         frame,
+                        filled,
                     },
                 )?;
             }
@@ -846,7 +870,7 @@ impl<T: Transport> Client<T> {
                 self.live = Some(s.clone());
             }
             BrainEvent::LiveTranscript(t) if t.role == brain::Speaker::Agent && t.is_final == Some(true) => {
-                if let Some(o) = self.overlay.as_mut() {
+                if let Some(o) = self.overlay.as_mut().filter(|_| !is_mark(&t.text)) {
                     o.say(&t.text);
                 }
                 self.said.push(t.text.clone());
@@ -1414,6 +1438,52 @@ impl<T: Transport> Client<T> {
         Ok(v)
     }
 
+    /// Echo: fill form fields of the app in front by their visible names. Every
+    /// rule that holds for typing holds here: no guide mode, drive only with consent.
+    fn fill_fields(&mut self, fields: &[AxFill]) -> Vec<AxFilled> {
+        let all = |how: &str| {
+            fields
+                .iter()
+                .map(|f| AxFilled { name: f.name.clone(), how: how.into(), role: String::new() })
+                .collect::<Vec<_>>()
+        };
+        let target = self.table_target();
+        if self.cfg.mode == Mode::DryRun
+            || safety::check_mode(self.cfg.mode, None, self.cfg.drive_consent, target.is_some()).is_err()
+        {
+            return all("refused");
+        }
+        let (Some(target), Some(m)) = (target, self.frames.back().map(|(_, m, _)| *m)) else {
+            return all("missing");
+        };
+        let Ok(tree) = self.b.ax.tree(target, m.region, m.frame) else {
+            return all("missing");
+        };
+        let (table, _) = privacy::element_table(&tree, target, m.frame);
+        fields
+            .iter()
+            .map(|f| {
+                let (how, role) = match field_named(&table, &f.name).or_else(|| choice_named(&table, &f.name, &f.text)) {
+                    None => ("missing", String::new()),
+                    Some(e) if e.enabled == Some(false) => ("refused", e.role.clone()),
+                    // Ticking "I agree to pay" is a decision, like clicking it: the brain sees the whole name first.
+                    Some(e) if !f.choice && is_choice(e) => {
+                        ("choice", [&e.title, &e.label].into_iter().flatten().cloned().collect::<Vec<_>>().join(" "))
+                    }
+                    Some(e) => match self.b.ax.fill(target, e, &f.text) {
+                        Ok(how) => (how, e.role.clone()),
+                        // The entries of the list, for another try.
+                        Err(why) if why.starts_with("options: ") => ("options", why[9..].to_string()),
+                        // A date field: each of its number boxes with the keys it wants.
+                        Err(why) if why.starts_with("parts: ") => ("parts", why[7..].to_string()),
+                        Err(_) => ("refused", e.role.clone()),
+                    },
+                };
+                AxFilled { name: f.name.clone(), how: how.into(), role }
+            })
+            .collect()
+    }
+
     fn run_element(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {
         let r = c.element.as_ref().ok_or("bad_command: element line without a table")?;
         // The app the table was read from (full screen: the app then in front).
@@ -1644,5 +1714,94 @@ mod tests {
         assert_eq!(refusal_hint(&[]), None, "nothing to post");
         let mixed = [planned("click 1 1"), planned("press a")].concat();
         assert_eq!(refusal_hint(&mixed), None, "both families: no guess");
+    }
+}
+
+fn plain_words(s: &str) -> String {
+    let s: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Echo: a question with radio buttons (`Do you drive?` / `Yes`): the button called `text` that stands
+/// closest at or below the question's words, and above the next question of the same kind.
+fn choice_named<'a>(table: &'a [AxElement], name: &str, text: &str) -> Option<&'a AxElement> {
+    let title = |e: &AxElement| plain_words(e.title.as_deref().or(e.label.as_deref()).unwrap_or(""));
+    let (ask, want) = (plain_words(name), plain_words(text));
+    if ask.is_empty() || want.is_empty() {
+        return None;
+    }
+    let q = table.iter().find(|e| e.role != "radio" && title(e) == ask)?;
+    let dy = |e: &AxElement| e.y + e.h / 2 - q.y;
+    let near = |e: &&AxElement| e.role == "radio" && (0..400).contains(&dy(e));
+    let hit = table.iter().filter(near).filter(|e| title(e) == want).min_by_key(|e| dy(e))?;
+    Some(hit)
+}
+
+/// Echo: a tick box, a switch (a button that is on or off) or one of several choices.
+fn is_choice(e: &AxElement) -> bool {
+    matches!(e.role.as_str(), "checkbox" | "radio" | "switch" | "togglebutton")
+        || e.role == "button" && matches!(e.value.as_deref(), Some("on" | "off"))
+}
+
+/// Echo: the form field `name` means: the same words, else the one field whose
+/// name starts with them (`Phone` is `Phone *`). None when it is not clear.
+fn field_named<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
+    let norm = plain_words;
+    let want = norm(name);
+    let fields = || {
+        table.iter().filter(|e| {
+            matches!(e.role.as_str(), "field" | "combobox" | "checkbox" | "spinbutton" | "slider" | "searchfield")
+                // A switch: a button that is on or off.
+                || e.role == "button" && matches!(e.value.as_deref(), Some("on" | "off"))
+        })
+    };
+    let names = |e: &AxElement| -> Vec<String> {
+        [&e.title, &e.label, &e.placeholder].into_iter().flatten().map(|s| norm(s)).filter(|s| !s.is_empty()).collect()
+    };
+    if want.is_empty() {
+        return None;
+    }
+    if let Some(e) = fields().find(|e| names(e).contains(&want)) {
+        return Some(e);
+    }
+    let mut near = fields().filter(|e| names(e).iter().any(|n| n.starts_with(&want) || want.starts_with(n.as_str())));
+    match (near.next(), near.next()) {
+        (Some(e), None) => Some(e),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod echo_fill_tests {
+    use super::*;
+
+    fn field(role: &str, name: &str) -> AxElement {
+        serde_json::from_value(json!({"role": role, "title": name, "x": 1, "y": 1, "w": 9, "h": 9})).unwrap()
+    }
+
+    #[test]
+    fn a_field_is_found_by_its_words_and_an_unclear_name_finds_none() {
+        let t = [field("button", "Phone"), field("field", "Phone *"), field("field", "First name"), field("field", "Street 1"), field("field", "Street 2")];
+        assert_eq!(field_named(&t, "phone").unwrap().title.as_deref(), Some("Phone *"));
+        assert_eq!(field_named(&t, "First name").unwrap().title.as_deref(), Some("First name"));
+        assert!(field_named(&t, "Street").is_none());
+        assert!(field_named(&t, "City").is_none());
+    }
+
+    #[test]
+    fn a_question_with_radio_buttons_and_a_switch_are_found() {
+        let at = |role: &str, name: &str, y: i64, value: Option<&str>| -> AxElement {
+            serde_json::from_value(json!({"role": role, "title": name, "value": value, "x": 1, "y": y, "w": 9, "h": 10})).unwrap()
+        };
+        let t = [
+            at("text", "Do you smoke?", 100, None), at("radio", "Yes", 120, None), at("radio", "No", 120, None),
+            at("text", "Do you drive?", 200, None), at("radio", "Yes", 220, None), at("radio", "No", 221, None),
+            at("button", "Sounds", 300, Some("on")), at("button", "Save", 320, None),
+        ];
+        assert_eq!(choice_named(&t, "Do you drive?", "yes").unwrap().y, 220);
+        assert_eq!(choice_named(&t, "do you smoke", "No").unwrap().y, 120);
+        assert!(choice_named(&t, "Do you drive?", "Maybe").is_none());
+        assert!(field_named(&t, "Sounds").is_some() && field_named(&t, "Save").is_none());
+        assert!(is_choice(&t[1]) && is_choice(&t[6]) && !is_choice(&t[7]) && !is_choice(&t[0]));
     }
 }

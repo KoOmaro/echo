@@ -361,9 +361,15 @@ def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tup
         full_want = " ".join(t for t in toks if t not in ORDINALS and t not in ROLE_WORDS)
         stripped_want = " ".join(content)
 
+        letters = " ".join(target.split()).lower()
+
         def exact(c: dict) -> int:
             # "Send to" (full_want) strictly beats "Send" (stripped_want), and
             # "Password" beats "Manage your passwords".
+            # The very same letters beat all: `words` drops a plural s, and a switch "Sounds"
+            # beside a tab "Sound" was a tie the vision model lost (2026-12-22).
+            if any(" ".join(str(c.get(k) or "").split()).lower() == letters for k in ("title", "label", "placeholder")):
+                return 3
             best_eq = 0
             for k in ("title", "label", "placeholder"):
                 norm = " ".join(words(str(c.get(k) or "")))
@@ -387,7 +393,8 @@ def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tup
             s, c = sc
             in_overlay = bool(c.get("layer")) or bool(c.get("dialog")) or c.get("role") == "AXMenuItem"
             eq = exact(c)
-            return eq == 2, all_significant(c), s, in_overlay, eq, in_page(c)
+            # A label's text and the control it names: the control.
+            return max(0, eq - 1), all_significant(c), s, in_overlay, eq, in_page(c), c.get("role") in INTERACTIVE and c.get("role") != "AXStaticText"
 
         winner = max(scored, key=lambda sc: (*rank(sc), -sc[1].get("y", 0)))
         s, c = winner

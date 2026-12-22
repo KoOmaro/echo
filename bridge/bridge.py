@@ -109,7 +109,7 @@ def load_token() -> str:
     return tok
 
 
-LOCAL_KINDS = {"app.quit", "app.update", "setup.quality", "key.set", "voice.talk", "settings.get", "settings.set"}
+LOCAL_KINDS = {"app.quit", "app.update", "setup.quality", "setup.planner", "key.set", "voice.talk", "settings.get", "settings.set"}
 
 
 _QUESTION_GOAL = re.compile(
@@ -182,6 +182,8 @@ def current_model() -> str:
     for line in text.splitlines():
         if line.strip().startswith("provider") and "=" in line:
             value = line.split("=", 1)[1].strip().strip('"')
+            if value.startswith("local-planner:"):
+                return "local"  # on this PC (first_run.PlannerSetup)
             return next((k for k, v in MODELS.items() if v == value), "haiku")
     return "haiku"
 
@@ -218,25 +220,40 @@ def ensure_config() -> None:
         log.warning("could not write %s: %s", FREEFALL_CONFIG, exc)
 
 
-def _provider_line(lines: list[str]) -> int | None:
+def _provider_line(lines: list[str], key: str = "provider") -> int | None:
     """Index of the top-level `provider = ...` line (not one inside a [table])."""
     for i, ln in enumerate(lines):
         t = ln.strip()
         if t.startswith("["):
             return None
-        if t.startswith("provider") and t[len("provider"):].lstrip().startswith("="):
+        if t.startswith(key) and t[len(key):].lstrip().startswith("="):
             return i
     return None
 
 
-def _with_provider(text: str, value: str) -> str:
+def _with_provider(text: str, value: str, key: str = "provider") -> str:
     lines = text.splitlines()
-    i = _provider_line(lines)
+    i = _provider_line(lines, key)
     if i is not None:
-        lines[i] = f'provider = "{value}"'
-    else:
-        lines.insert(0, f'provider = "{value}"')  # before any [table], so it stays top-level
+        lines[i:i + 1] = [f'{key} = "{value}"'] if value else []
+    elif value:
+        lines.insert(0, f'{key} = "{value}"')  # before any [table], so it stays top-level
     return "\n".join(lines) + "\n"
+
+
+def planner_lines() -> dict:
+    """The planner and the decider in the config file ("" = no such line)."""
+    lines = FREEFALL_CONFIG.read_text(encoding="utf-8").splitlines()
+    at = {k: _provider_line(lines, k) for k in ("provider", "decider")}
+    return {k: "" if i is None else lines[i].split("=", 1)[1].split("#")[0].strip().strip("\"'") for k, i in at.items()}
+
+
+def set_planner_lines(values: dict) -> None:
+    ensure_config()
+    text = FREEFALL_CONFIG.read_text(encoding="utf-8")
+    for key, value in values.items():
+        text = _with_provider(text, value, key)
+    FREEFALL_CONFIG.write_text(text, encoding="utf-8")
 
 
 def set_model(model: str) -> None:
@@ -314,6 +331,11 @@ class Hub:
         self.on_status = lambda: None  # the tray icon refreshes itself here
         # Echo: the local computer-use model (Holo4) runs only around Live.
         self.local_model = LocalModel()
+        if self.ff is not None:
+            self.ff.local_planner = lambda: current_model() == "local"
+        self._planner_then: list = []  # what waits for the planner on this PC to load
+        self._planner_switching = False
+        self._planner_show: asyncio.Task | None = None
 
     @property
     def busy(self) -> bool:
@@ -543,6 +565,13 @@ class Hub:
         """A task typed on the PC (tray menu); the phone sees it too."""
         if self.ff is None or self.busy:
             return
+
+        async def go(ok: bool) -> None:
+            if ok:
+                await self.start_local_task(text)
+
+        if self.when_planner_up(go):
+            return
         tid = "pc-" + uuid.uuid4().hex[:8]
         if await self.start_typed(tid, text):
             return
@@ -606,6 +635,8 @@ class Hub:
 
     async def ask_for_key(self) -> None:
         """Say that Echo needs an API key, and open the key field (not again and again for talk it overhears)."""
+        if current_model() == "local":
+            return
         name, prov = PLANNER_KEYS.get(current_model(), ("ANTHROPIC_API_KEY", "Anthropic"))
         now = time.monotonic()
         if now - getattr(self, "_key_asked", -1e9) < 60:
@@ -614,6 +645,120 @@ class Hub:
         await self.broadcast_local({"type": "note", "text": f"I need an {prov} API key to do that. Paste it in the menu."
                                     .replace("an DeepSeek", "a DeepSeek")})
         await self.broadcast_local({"type": "key.needed", "name": name})
+
+    # --- the planner on this PC (first_run.PlannerSetup, local_planner_server.py) ---
+    @property
+    def planner(self):
+        return getattr(getattr(self, "first_run", None), "planner", None)
+
+    def when_planner_up(self, then) -> bool:
+        """Echo plans on this PC and that model is not loaded: load it, then do then(True), or then(False) when it
+        did not start or was stopped. False: nothing to wait for."""
+        p = self.planner
+        if p is None or p.active is None or p.server.running or current_model() != "local":
+            return False
+        self._planner_then.append(then)
+        if len(self._planner_then) == 1:
+            if p.active is p.picked:
+                p.state.update(state="starting", error="")
+            asyncio.create_task(self._load_planner(p))
+            self.show_planner()
+        return True
+
+    async def _load_planner(self, p) -> None:
+        error = "stopped"
+        try:
+            await self.broadcast_local({"type": "note", "text": "Loading the planner on this PC. One moment."})
+            while self._planner_switching:
+                await asyncio.sleep(0.2)
+            opt = p.active
+            error = await asyncio.to_thread(p.start, opt, self._click_pid()) if opt is not None else ""
+            if error and opt is not p.picked:
+                await self.broadcast_local({"type": "note", "text": error[:1].upper() + error[1:]})
+        finally:
+            await self._planner_done(not error)
+
+    async def _planner_done(self, ok: bool) -> None:
+        waiting, self._planner_then = self._planner_then, []
+        for then in waiting:
+            await then(ok)
+
+    def _click_pid(self) -> tuple:
+        proc = self.local_model.proc
+        return (proc.pid,) if proc is not None else ()
+
+    def show_planner(self) -> None:
+        """The window follows the planner's download and start; an error is also said."""
+        async def follow() -> None:
+            last = None
+            while True:
+                msg = self.first_run.message()
+                if msg != last:
+                    last = msg
+                    await self.broadcast_local(msg)
+                if msg["local"]["state"] not in ("downloading", "starting"):
+                    if error := msg["local"]["error"]:
+                        await self.broadcast_local({"type": "note", "text": error[:1].upper() + error[1:]})
+                    return
+                await asyncio.sleep(1.0)
+
+        if self._planner_show is None or self._planner_show.done():
+            self._planner_show = asyncio.create_task(follow())
+
+    async def pick_planner(self, c: "Client", option_id: str) -> None:
+        """setup.planner from the window: a planner on this PC, or "api"."""
+        p = self.planner
+        if p is None or self.ff is None:
+            return
+        if option_id != "api":
+            if not await asyncio.to_thread(p.pick, option_id):
+                await c.send({"type": "error", "message": "This PC can't run that planner"})
+        elif (p.saved["active"] or p.saved["quality"]) and (self.busy or self.live_working or (self.ff.live and not self.ff.quiet)):
+            await c.send({"type": "error", "message": "Stop the task or Live first"})
+        else:
+            await self.use_api()
+        await self.broadcast_local(self.first_run.message())
+        self.show_planner()
+
+    async def use_api(self, restart: bool = True) -> None:
+        """Back to the planner Echo had before the one on this PC."""
+        p = self.planner
+        was, before = p.saved["active"], p.saved["before"]
+        reload_click = await asyncio.to_thread(p.back_to_api)
+        if was:
+            set_planner_lines(before or {"provider": MODELS["haiku"], "decider": "openai:gpt-6-luna"})
+            log.info("Planner back to %s", current_model())
+        if reload_click:
+            await self.swap_click_model()
+        if was and restart:
+            await self.ff.restart()
+            await self.broadcast_local(self.settings_msg())
+
+    async def use_planner(self) -> None:
+        """The picked planner is downloaded: start it, then let the brain use it. Never cuts a task off."""
+        p = self.planner
+        opt = p.picked
+
+        async def free() -> bool:
+            while self.busy or self.live_working:
+                await asyncio.sleep(0.5)
+            return opt is not None and p.picked is opt  # not picked away meanwhile
+
+        if not await free():
+            return
+        self._planner_switching = True
+        try:
+            if await asyncio.to_thread(p.make_room):
+                await self.swap_click_model()
+            if await asyncio.to_thread(p.start, opt, self._click_pid()) or not await free():
+                return
+            p.save(active=opt["id"], before=p.saved["before"] if p.saved["active"] else planner_lines())
+            set_planner_lines(dict.fromkeys(("provider", "decider"), f"local-planner:{opt['model']}"))
+            log.info("Planner set to %s on this PC; restarting Freefall", opt["id"])
+            await self.ff.restart()
+        finally:
+            self._planner_switching = False
+        await self.broadcast_local(self.settings_msg())
 
     def model_wanted(self) -> bool:
         """The local click model must be running: Live is on, or a task is."""
@@ -633,6 +778,14 @@ class Hub:
         if self.ff is None:
             return False
         if on:
+            async def go(ok: bool) -> None:
+                if ok and (phone is None or phone in self.clients):
+                    await self.set_live(True, speak, phone)
+                else:
+                    await self.broadcast({"type": "live.state", "on": False, "error": None})
+
+            if self.when_planner_up(go):
+                return True
             if self.ff.live:
                 if phone is self.live_phone and not self.ff.quiet:
                     return True  # already on, same microphone
@@ -647,6 +800,7 @@ class Hub:
             await asyncio.to_thread(self.local_model.live_changed, True)
             return await self.ff.send({"op": "live", "on": True, "speak": speak,
                                        "source": "phone" if phone is not None else "pc"})
+        await self._planner_done(False)  # it was still waiting for the planner
         return await self.ff.send({"op": "live", "on": False})
 
     async def phone_audio(self, c: "Client", data: bytes) -> None:
@@ -718,11 +872,12 @@ class Hub:
 
             asyncio.create_task(self.update(_Bar()))
 
-    async def start_task(self, c: Client, msg: dict) -> None:
+    async def start_task(self, c: Client, msg: dict, waited: bool = False) -> None:
         text = str(msg.get("text", "")).strip()
         tid = str(msg.get("id") or uuid.uuid4())[:64]
         self._typed_t = time.monotonic()
-        history("typed", task=tid, text=text, model=current_model())
+        if not waited:
+            history("typed", task=tid, text=text, model=current_model())
         if not text:
             await c.send({"type": "error", "message": "task.start needs text"})
             return
@@ -753,6 +908,16 @@ class Hub:
         if fr is not None and fr.vision_missing():
             await c.send({"type": "task.done", "id": tid, "ok": False, "summary": ""})
             await c.send({"type": "note", "text": f"I'm still getting ready ({fr.message()['pct'] or 0}%). Ask me again when I'm done."})
+            return
+
+        async def go(ok: bool) -> None:
+            if ok:
+                await self.start_task(c, {**msg, "id": tid}, waited=True)
+            else:
+                await c.send({"type": "task.done", "id": tid, "ok": False, "summary": ""})
+
+        if self.when_planner_up(go):
+            await c.send({"type": "task.update", "id": tid, "state": "running", "label": "Loading the planner"})
             return
         self._last_task_text = text
         self._last_task_t = time.monotonic()
@@ -824,6 +989,9 @@ class Hub:
 
     def stop_task(self, reason: str) -> bool:
         if self.ff is not None:
+            if self._planner_then:  # it was still waiting for the planner on this PC
+                asyncio.get_running_loop().create_task(self._planner_done(False))
+                return True
             if not self.busy and not getattr(self, "paused", False) and not self.live_working:
                 return False
             self.paused = False
@@ -1004,6 +1172,8 @@ class Hub:
             if fr is not None:
                 await asyncio.to_thread(fr.set_quality, str(msg.get("quality", "")))
                 await self.broadcast_local(fr.message())
+        elif kind == "setup.planner":
+            await self.pick_planner(c, str(msg.get("id", "")))
         elif kind == "app.update":
             asyncio.create_task(self.update(c))
         elif kind == "app.quit":
@@ -1015,6 +1185,7 @@ class Hub:
         elif kind == "settings.get":
             await c.send(self.settings_msg())
             if getattr(self, "first_run", None) is not None:
+                await asyncio.to_thread(self.planner.look, self._click_pid())
                 await c.send(self.first_run.message())
         elif kind == "settings.set":
             model = str(msg.get("model", ""))
@@ -1022,6 +1193,9 @@ class Hub:
                 if self.busy or self.live_working or (self.ff.live and not self.ff.quiet):
                     await c.send({"type": "error", "message": "Stop the task or Live first"})
                     return
+                if current_model() == "local":
+                    await self.use_api(restart=False)
+                    await self.broadcast_local(self.first_run.message())
                 set_model(model)
                 log.info("Model set to %s from the Echo bar; restarting Freefall", MODELS[model])
                 await self.ff.restart()
@@ -1111,23 +1285,17 @@ class Hub:
             pass
         await asyncio.sleep(1.6)
         updater.run_installer(exe)
-        if updater.TEST_API:
-            # Dev run: nothing installs; play the first start of the new version.
-            (HERE / "logs" / "updated_from.txt").write_text("0.0.0", encoding="utf-8")
-            await asyncio.sleep(2.5)
-            await self.announce_update(c, test_version=ver)
-            return
         # The installer closes Echo within seconds; still here means it never started.
         await asyncio.sleep(90)
         await card("failed", "The update didn't start. Try again")
 
-    async def announce_update(self, c, test_version: str = "") -> None:
+    async def announce_update(self, c) -> None:
         """The first start after an update: a check under the cloud, then what's new."""
         import updater
 
         marker = HERE / "logs" / "updated_from.txt"
         last = HERE / "logs" / "last_version.txt"  # what ran here before, however it was updated
-        now = test_version or updater.current()
+        now = updater.current()
 
         def read(f: Path) -> str:
             try:
@@ -1150,7 +1318,7 @@ class Hub:
             return  # it could not be remembered: don't say it at every start
         if not old or old == now:
             return
-        await asyncio.sleep(0.4 if test_version else 1.2)  # let the cloud appear first
+        await asyncio.sleep(1.2)  # let the cloud appear first
         await c.send({"type": "update.progress", "phase": "done", "text": f"Updated to v{now}!", "pct": 100})
         try:
             news = (HERE / "WHATSNEW.txt").read_text(encoding="utf-8").strip()
@@ -1209,23 +1377,26 @@ async def main() -> None:
             await asyncio.sleep(0.5)
         await hub.ff.restart()
 
+    async def swap():
+        import importlib
+        import local_model as lm
+        await asyncio.to_thread(hub.local_model.stop)
+        had_stream = bool(lm.STREAM_URL)
+        importlib.reload(lm)
+        hub.local_model = lm.LocalModel()
+        if hub.model_wanted():  # Live was already on: nothing else starts it (2026-12-21)
+            await asyncio.to_thread(hub.local_model.start)
+        if hub.ff is not None:
+            if getattr(hub, "model_watch", None):
+                hub.model_watch.cancel()
+            hub.model_watch = asyncio.create_task(hub.local_model.watch(hub.model_wanted))
+        if lm.STREAM_URL and not had_stream and hub.ff is not None:
+            await restart_when_free()  # the brain reads the stream's address when it starts
+        log.info("first run: local model switched on")
+
+    hub.swap_click_model = swap
+
     def _models_ready() -> None:
-        async def swap():
-            import importlib
-            import local_model as lm
-            await asyncio.to_thread(hub.local_model.stop)
-            had_stream = bool(lm.STREAM_URL)
-            importlib.reload(lm)
-            hub.local_model = lm.LocalModel()
-            if hub.model_wanted():  # Live was already on: nothing else starts it (2026-12-21)
-                await asyncio.to_thread(hub.local_model.start)
-            if hub.ff is not None:
-                if getattr(hub, "model_watch", None):
-                    hub.model_watch.cancel()
-                hub.model_watch = asyncio.create_task(hub.local_model.watch(hub.model_wanted))
-            if lm.STREAM_URL and not had_stream and hub.ff is not None:
-                await restart_when_free()  # the brain reads the stream's address when it starts
-            log.info("first run: local model switched on")
         hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(swap()))
 
     def _key_saved() -> None:
@@ -1278,6 +1449,14 @@ async def main() -> None:
         await hub.ff.start()
         log.info("Freefall service starting (engine freefall)")
         hub.model_watch = asyncio.create_task(hub.local_model.watch(hub.model_wanted))
+        planner = hub.planner
+        if planner.saved["picked"] != "api" and planner.picked is None:
+            await hub.use_api()  # this version does not offer it any more
+        if planner.options:
+            planner.on_files = lambda: hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(hub.use_planner()))
+            hub.planner_watch = asyncio.create_task(planner.server.watch(hub.model_wanted))
+            planner.resume()
+            hub.show_planner()
     else:
         log.info("Esc-twice kill switch: %s", "on" if esc.start() else "UNAVAILABLE")
         t0 = time.perf_counter()
@@ -1308,6 +1487,7 @@ async def main() -> None:
                 await hub.wmcp.close()
             hub.grabber.close()
             await asyncio.to_thread(hub.local_model.stop)
+            await asyncio.to_thread(hub.planner.server.stop)
 
 
 if __name__ == "__main__":

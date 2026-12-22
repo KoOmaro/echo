@@ -32,6 +32,7 @@ VENDORS: dict[str, str] = {
     "lmstudio": "openai_compatible",
     "vllm": "openai_compatible",
     "llamacpp": "openai_compatible",  # Echo: llama.cpp llama-server, local GPU
+    "local-planner": "local_planner",  # Echo: planning on this PC, no key
     "chatgpt": "chatgpt",
     "codex": "chatgpt",
     "fake": "fake",

@@ -45,6 +45,12 @@ def foreground(session):
     )
 
 
+def same_window(front_a, frame_a, front_b, frame_b) -> bool:
+    """The same program and the same window, whatever its title says now (a browser on its next page)."""
+    a, b = (f.meta.get("window") if f else None for f in (frame_a, frame_b))
+    return bool(a) and a == b and front_a[:3] == front_b[:3]
+
+
 def same_patch(source, latest, x, y):
     if source is None or latest is None or source.seq > latest.seq:
         return False

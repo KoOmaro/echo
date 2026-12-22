@@ -1,7 +1,8 @@
-New in 1.0.4
-•  I watch your screen live while I work
-•  Say "click Export" and I click at once
-•  I read pop-up warnings and fix the cause
-•  Scrolling works now
-•  I work in Blender and Photoshop by script
-•  I know 30+ popular apps
+New in 1.0.5
+•  I sort, rename and zip files in seconds
+•  I make spreadsheets, charts and slides directly
+•  I fill in whole forms at once
+•  I can finish much longer tasks
+•  I check for missing pieces before I say done
+•  "Echo, stop" stops me now
+•  Experimental: I can run without an API key on a 16 GB card

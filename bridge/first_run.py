@@ -7,16 +7,21 @@
 - NVIDIA: llama.cpp's official CUDA build too (Echo goes back to Vulkan if it does not start).
 - keys: pasted into Echo's menu (from the tour, or when Echo first needs one), saved with Windows
   DPAPI (installer/echo_keys.py). Never logged.
+- a planner on this PC instead of an API (experimental, installer/local_planners.json): downloaded only
+  when the user picks it (PlannerSetup below; its server is local_planner_server.py).
 """
 from __future__ import annotations
 
 import importlib.util
+import json
 import logging
 import os
 import threading
 import time
 from pathlib import Path
 from typing import Callable
+
+import local_planner_server as lps
 
 log = logging.getLogger("echo.first_run")
 
@@ -72,7 +77,7 @@ def _models_needed(setup, install_dir: Path, quality: str | None = None) -> list
         dest = APP_ROOT / m["dest_rel"]
         if not dest.is_file() or dest.stat().st_size < int(m.get("bytes") or 0):
             out.append(m)
-    return sorted(out, key=lambda m: bool(m.get("tier")))  # the big model last: the user may still switch
+    return sorted(out, key=lambda m: (bool(m.get("tier")), m.get("bytes") or 0))  # the big model last: the user may still switch
 
 
 KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY")
@@ -107,13 +112,15 @@ class FirstRun:
             except Exception as exc:  # noqa: BLE001
                 log.warning("first run: could not read the model list: %s", exc)
         self.state["phase"] = "downloading" if self.models else "ready"
+        self.planner = PlannerSetup(self)
 
     def message(self) -> dict:
         """For the welcome tour: which model to pick, and how far the download is."""
         st = self.state
         pct = int(st["done"] * 100 / st["total"]) if st["total"] else 0
         return {"type": "setup", "choose": bool(st["choose"]), "quality": st["quality"], "recommended": st["recommended"],
-                "vram": st["vram"], "pct": min(pct, 99) if st["phase"] in ("downloading", "error") else None}
+                "vram": st["vram"], "pct": min(pct, 99) if st["phase"] in ("downloading", "error") else None,
+                "local": self.planner.message()}
 
     def vision_missing(self) -> bool:
         """Echo can't work yet: its vision model is still on the way."""
@@ -238,4 +245,232 @@ class FirstRun:
             self.state["key"] = True
         log.info("first run: key saved (DPAPI)")
         self.on_key_saved()
+        return True
+
+
+PLANNER_FILE = APP_ROOT / "local-ai" / "planner.json"  # what the user picked, and what to go back to
+
+
+class PlannerSetup:
+    """A planner on this PC: what fits, the user's pick, its download and its server. bridge.py switches the brain
+    over once the server answers; until then Echo keeps the planner it had."""
+
+    def __init__(self, first_run: FirstRun):
+        self.fr = first_run
+        self.data = lps.load(first_run.install_dir)
+        self.options = {o["id"]: o for o in self.data["options"]}
+        self.server = lps.PlannerServer()
+        self.on_files: Callable[[], None] = lambda: None  # everything is downloaded (called on the download's thread)
+        self.state = {"state": "off", "done": 0, "total": 0, "error": ""}
+        self.cancel = threading.Event()
+        self.lock = threading.Lock()  # one download at a time
+        # picked: the user's choice. active: the one in Echo's config. before, quality: what "api" brings back.
+        self.saved = {"picked": "api", "active": "", "before": None, "quality": None}
+        try:
+            self.saved.update(json.loads(PLANNER_FILE.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            pass
+        self.running = ""  # the option its server was started with
+        self.card, self.vram, self.used, self.ram = "", 0.0, 0.0, 0.0
+        if self.options:
+            self.card, self.vram = lps.card()
+            self.ram = lps.total_ram_gb()
+            self.look()
+        if self.saved["picked"] in self.options and self.saved["picked"] == self.saved["active"] and not self._missing(self.picked):
+            self.state["state"] = "ready"
+
+    @property
+    def picked(self) -> dict | None:
+        return self.options.get(self.saved["picked"])
+
+    @property
+    def active(self) -> dict | None:
+        return self.options.get(self.saved["active"])
+
+    def save(self, **change) -> None:
+        self.saved.update(change)
+        PLANNER_FILE.parent.mkdir(parents=True, exist_ok=True)
+        PLANNER_FILE.write_text(json.dumps(self.saved), encoding="utf-8")
+
+    # ---- what fits -------------------------------------------------------
+    def look(self, but: tuple = ()) -> None:
+        """Video memory that Windows and other programs use now. `but`: Echo's click model server."""
+        if self.options:
+            self.used = lps.card_used_gb(but + ((self.server.proc.pid,) if self.server.proc is not None else ()))
+
+    def _click_quant(self) -> str:
+        import local_model as lm
+        if self.fr.state["choose"]:  # still downloading: the one the user picked
+            return "Q8_0" if self.fr.state["quality"] == "best" else "IQ4_XS"
+        return next((q for q in ("Q8_0", "Q4_K_M") if q in lm.MODEL.name), "IQ4_XS")
+
+    def _light_files(self) -> list[dict]:
+        """The Light click model and its image part, where local_model.py looks for them."""
+        import local_model as lm
+        if not lm._ONE_FILE:
+            return []
+        models = self.fr.setup.load_manifest(self.fr.install_dir / "models.json").get("models", [])
+        return [{**m, "dest": lm.MODEL_DIR / Path(m["dest_rel"]).name} for m in models if m.get("tier") == "standard_vram"]
+
+    def fit(self, opt: dict) -> tuple[dict | None, bool]:
+        """How it fits beside the click model, and whether that one must be the Light one for it."""
+        gb, windows = self.data["click_model_gb"], self.data["windows_gb"]
+        used = max(self.used, windows["at_least"]) + windows["spare"]
+        now = self._click_quant()
+        for quant in dict.fromkeys((now, "IQ4_XS")):
+            how = lps.fit(opt, self.vram, used, self.ram - self.data["ram_spare_gb"], gb[quant], self.card)
+            if how and (quant == now or self.fr.state["choose"] or self._light_files()):
+                return how, quant != now
+        return None, False
+
+    def _files(self, opt: dict, light: bool) -> list[dict]:
+        files = [{**f, "dest": APP_ROOT / f["dest_rel"]} for f in opt["files"]]
+        return files + (self._light_files() if light and not self.fr.state["choose"] else [])
+
+    def _missing(self, opt: dict, light: bool = False) -> list[dict]:
+        return [f for f in self._files(opt, light) if not f["dest"].is_file() or f["dest"].stat().st_size < f["bytes"]]
+
+    def message(self) -> dict:
+        rows = []
+        for i, o in enumerate(self.options.values()):
+            how, light = self.fit(o)
+            note = o.get("note", "") + (" Uses the Light vision model." if light else "")
+            rows.append(((how is None, bool(how and how["layers"]), i), {
+                "id": o["id"], "name": o["name"], "note": note.strip(), "fits": how is not None,
+                "card_gb": how["card_gb"] if how else o["gb_card_all"], "ram_gb": how["ram_gb"] if how else 0,
+                "step_s": how["step_s"] if how else 0, "estimate": how["estimate"] if how else True,
+                "download_gb": round(sum(f["bytes"] for f in self._missing(o, light)) / 1e9, 1)}))
+        rows = [r for _, r in sorted(rows, key=lambda x: x[0])]  # nothing in RAM first, then the more accurate one
+        st = self.state
+        fits = [r["id"] for r in rows if r["fits"]]
+        return {"offered": bool(fits), "options": rows, "recommended": fits[0] if fits else "",
+                "picked": self.saved["picked"] if self.picked else "api", "state": st["state"], "error": st["error"],
+                "pct": min(99, st["done"] * 100 // (st["total"] or 1)) if st["state"] == "downloading" else None}
+
+    # ---- the pick and its download ----------------------------------------
+    def pick(self, option_id: str) -> bool:
+        """Download it (what is there already is kept) and call on_files. False: no such choice on this PC."""
+        opt = self.options.get(option_id)
+        if opt is None:
+            return False
+        how, light = self.fit(opt)
+        if how is None:
+            return False
+        if option_id == self.saved["picked"] and self.state["state"] in ("downloading", "starting", "ready"):
+            return True
+        self.pause()
+        self.save(picked=option_id)
+        if light and self.fr.state["choose"]:  # the click model is still on its way: get the Light one at once
+            self.keep_quality()
+            self.fr.set_quality("light")
+        for f in (f for o in self.options.values() for f in o["files"]):  # half of another planner is no use any more
+            if f["dest_rel"] not in [x["dest_rel"] for x in opt["files"]]:
+                try:
+                    (APP_ROOT / (f["dest_rel"] + ".part")).unlink(missing_ok=True)
+                except OSError:
+                    pass  # its download is just stopping
+        self.state = {"state": "downloading", "done": 0, "total": 0, "error": ""}
+        threading.Thread(target=self._download, args=(opt, light, self.cancel, self.state), name="echo-planner", daemon=True).start()
+        return True
+
+    def pause(self) -> None:
+        """Stop the download. What is there stays: the next pick goes on from it."""
+        self.cancel.set()
+        self.cancel = threading.Event()
+
+    def resume(self) -> None:
+        """At start: finish what was picked and not switched on yet."""
+        if self.picked and self.state["state"] == "off" and not self.pick(self.saved["picked"]):
+            self.state.update(state="error", error="the planner on this PC does not fit on the graphics card any more")
+
+    def _download(self, opt: dict, light: bool, cancel: threading.Event, state: dict) -> None:
+        with self.lock:
+            fails, got = 0, 0
+            while not cancel.is_set():
+                if self.fr.state["phase"] == "downloading":  # Echo's own models first
+                    cancel.wait(1)
+                    continue
+                try:
+                    self._download_once(self._missing(opt, light), cancel, state)
+                    if not cancel.is_set():
+                        state["state"] = "starting"
+                        self.on_files()
+                    return
+                except Exception as exc:  # noqa: BLE001
+                    if cancel.is_set():
+                        return
+                    log.warning("planner download stopped: %s", exc)
+                    if state["done"] > got:
+                        fails, got = 0, state["done"]
+                    fails += 1
+                    full = getattr(exc, "errno", None) == 28
+                    if full or "disk" in str(exc) or fails == 6:
+                        state.update(state="error", error="the disk is full" if full else str(exc)[:200])
+                        return
+                    cancel.wait(5 * fails)
+
+    def _download_once(self, files: list[dict], cancel: threading.Event, state: dict) -> None:
+        part = lambda f: f["dest"].with_name(f["dest"].name + ".part")
+        state["total"] = sum(f["bytes"] for f in files)
+        have = sum(part(f).stat().st_size for f in files if part(f).is_file())
+        free, need = self.fr.setup.check_free_disk_gb(APP_ROOT), (state["total"] - have) / 1024 ** 3 + 1
+        if files and free < need:
+            raise RuntimeError(f"not enough disk space: this planner needs {need:.0f} GB, {free:.0f} GB are free")
+        base = 0
+        for f in files:
+            def prog(done, _size, _base=base):
+                state["done"] = _base + done
+
+            self.fr.setup.download_resumable(f["url"], f["dest"], on_progress=prog, cancel_event=cancel,
+                                             size=f["bytes"], sha256=f["sha256"])
+            base += f["bytes"]
+
+    # ---- its server ------------------------------------------------------
+    def keep_quality(self) -> None:
+        if not self.saved["quality"]:
+            self.save(quality=picked_quality() or self.fr.state["quality"] or "best")
+
+    def make_room(self) -> bool:
+        """Use the Light click model when the planner fits only beside that one. True: load the click model again."""
+        light = self.fit(self.picked)[1]
+        if light:
+            self.keep_quality()
+            QUALITY_FILE.write_text("light", encoding="utf-8")
+        return light
+
+    def start(self, opt: dict, but: tuple = ()) -> str:
+        """Start its server and wait until it answers. "" or why not. `but`: Echo's click model server, which
+        counts at its full size anyway."""
+        if opt is self.picked:
+            self.state.update(state="starting", error="")
+        error = "" if self.server.running and self.running == opt["id"] else self._start(opt, but)
+        if opt is self.picked:
+            self.state.update(state="error" if error else "ready", error=error)
+        return error
+
+    def _start(self, opt: dict, but: tuple) -> str:
+        self.look(but)
+        how, light = self.fit(opt)
+        if how is None or light:
+            return "there is not enough free video memory for the planner on this PC. Close what uses the graphics card and try again"
+        self.server.failed = 0
+        if not self.server.start(lps.server_args(opt, how["layers"], self.fr.install_dir)):
+            return "the planner on this PC did not start"
+        self.running = opt["id"]
+        log.info("Local planner %s is ready (%d layers' experts in RAM)", opt["id"], how["layers"])
+        return ""
+
+    def back_to_api(self) -> bool:
+        """Forget the pick and stop the server. True: the click model goes back to Best, load it again."""
+        self.pause()
+        quality, was = self.saved["quality"], picked_quality()
+        self.save(picked="api", active="", before=None, quality=None)
+        self.state = {"state": "off", "done": 0, "total": 0, "error": ""}
+        self.server.stop()
+        if not quality or quality == was:
+            return False
+        if self.fr.state["choose"]:
+            self.fr.set_quality(quality)
+            return False
+        QUALITY_FILE.write_text(quality, encoding="utf-8")
         return True

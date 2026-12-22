@@ -155,6 +155,7 @@ class FreefallService:
         self.recording = False
         self._token = ""
         self._runner: asyncio.Task | None = None
+        self.local_planner: Callable[[], bool] = lambda: False  # the planner runs on this PC (bridge.py sets it)
 
     # --- lifecycle ---------------------------------------------------------
     async def start(self) -> None:
@@ -249,6 +250,10 @@ class FreefallService:
         # the planner sees 1280 px screenshots, not 960, and thinks a little on every step.
         env.setdefault("ECHO_PLAN_CLOUD_WIDTH", "1280")
         env.setdefault("ECHO_PLAN_THINKING", "low")
+        # The small "is it done, is it risky" questions go to GPT-6 Luna by default. With only
+        # an Anthropic key nobody answered them: then Haiku does.
+        if env.get("ANTHROPIC_API_KEY") and not env.get("OPENAI_API_KEY") and not self.local_planner():
+            env.setdefault("FREEFALL_DECIDER", "structured:anthropic:claude-haiku-5-5")
         if os.environ.get("ECHO_LOG_RUNS") == "1" or os.environ.get("ECHO_RECORD") == "1":
             env.update(FREEFALL_LOG_SESSIONS="1", FREEFALL_RUNS_DIR=str(ROOT / "logs" / "runs"))
         if os.environ.get("ECHO_RECORD") == "1":

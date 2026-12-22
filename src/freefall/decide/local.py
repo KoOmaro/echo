@@ -39,7 +39,8 @@ RISKY = re.compile(
 BACKS_OUT = re.compile(
     r"^(cancel|no|not now|don['’]?t\b.*|keep\b.*|close|back|dismiss|never mind|"
     # Echo: a pop-up's opt-out (a plain "Decline" can answer an invite, so it still asks).
-    r"no,? thanks?|no thank you|maybe later|not interested|reject all|"
+    r"no,? thanks?|no thank you|maybe later|not interested|reject all|(?:decline|dismiss|skip) (?:the |this )?offer|"
+    r"(?:close|dismiss) (?:the |this )?(?:dialog|window|pop-?up|banner|message|notification|notice)|cerrar (?:el )?(?:di[aá]logo|aviso|mensaje)|"
     r"cancelar|cerrar|no|annuler|fermer|non|abbrechen|schließen|nein|fechar|não|"
     r"отмена|отменить|закрыть|нет|إلغاء|الغاء|إغلاق|اغلاق|لا|रद्द करें|रद्द|बंद करें|नहीं|"
     r"取消|关闭|關閉|否|キャンセル|閉じる|いいえ|취소|닫기|아니요|아니오)$",
@@ -48,7 +49,7 @@ BACKS_OUT = re.compile(
 MILD = re.compile(r"\b(save|download|install|accept|allow|share|invite|reply|forward|close|quit)\b", re.I)
 IMPERATIVE = re.compile(
     r"\b(open|search|click|go to|find|show|type|scroll|close|play|send|write|move|start|stop|"
-    r"can you|could you|please|help me|let'?s|freefall)\b",
+    r"can you|could you|please|help me|let'?s|echo|freefall)\b",
     re.I,
 )
 

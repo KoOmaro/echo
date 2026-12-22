@@ -1390,7 +1390,11 @@ fn menu_state(b: &Bar) -> menu::State {
         busy: b.busy,
         live: b.live,
         voice: b.voice,
-        model: menu::PLANNERS.iter().position(|p| p.0 == b.model).unwrap_or(0) as u8,
+        model: match b.model.as_str() {
+            "local" => menu::LOCAL,
+            m => menu::PLANNERS.iter().position(|p| p.0 == m).unwrap_or(0) as u8,
+        },
+        local: tour::has_local(),
         keys: b.keys,
         autostart: store::autostart(),
         hotkey: b.hotkey,
@@ -1437,6 +1441,11 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
         Act::Autostart => store::set_autostart(!store::autostart()),
         Act::Hide => show(b, false),
         Act::Tour => open_tour(b),
+        Act::Local => {
+            // SAFETY: the module handle of this exe.
+            let instance = unsafe { GetModuleHandleW(None) }.unwrap_or_default();
+            tour::open_planner(b.hwnd, instance.into());
+        }
         Act::Quit => {
             send(b, json!({"type": "app.quit"}));
             // SAFETY: ends this thread's message loop.
@@ -1547,6 +1556,17 @@ fn on_message(b: &mut Bar, v: &Value) {
             t.light_fits = v["recommended"] == "light";
             t.vram = v["vram"].as_u64().unwrap_or(0) as u32;
             t.pct = v["pct"].as_u64().map(|p| p as u32);
+            let l = &v["local"];
+            let f = |o: &Value, k: &str| o[k].as_f64().unwrap_or(0.0) as f32;
+            let w = |o: &Value, k: &str| o[k].as_str().unwrap_or("").to_string();
+            t.local = l["options"].as_array().into_iter().flatten().filter(|o| o["fits"] == true).map(|o| tour::Local {
+                id: w(o, "id"), name: w(o, "name"), note: w(o, "note"),
+                card_gb: f(o, "card_gb"), ram_gb: f(o, "ram_gb"), step_s: f(o, "step_s"), download_gb: f(o, "download_gb"),
+                estimate: o["estimate"] == true, recommended: o["id"] == l["recommended"],
+            }).collect();
+            t.plan = Some(w(l, "picked")).filter(|p| p != "api").unwrap_or_default();
+            t.plan_state = w(l, "state");
+            t.plan_pct = l["pct"].as_u64().unwrap_or(0) as u32;
         }),
         "key.needed" => {
             let env = s("name");
@@ -1882,6 +1902,7 @@ fn handle(b: &mut Bar, hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
                 tour::PICK_BEST => send(b, json!({"type": "setup.quality", "quality": "best"})),
                 tour::PICK_LIGHT => send(b, json!({"type": "setup.quality", "quality": "light"})),
                 tour::ADD_KEY => ask_key(b, planner_key(b)),
+                n if n >= tour::PLAN => send(b, json!({"type": "setup.planner", "id": tour::plan_id(n - tour::PLAN)})),
                 i => {
                     if let Some(text) = tour::EXAMPLES.get(i) {
                         try_example(b, text);

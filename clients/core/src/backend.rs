@@ -95,6 +95,16 @@ pub trait Accessibility {
     /// Act on an element without the pointer (invoke, focus, set value).
     /// Returns the `observed.via` value: ax-press, ax-focus, ax-insert, ax-value.
     fn act(&mut self, target: TargetBinding, element: &AxElement, action: &AxAction) -> Result<&'static str, String>;
+    /// Echo: can `fill` be used on this system?
+    fn can_fill(&self) -> bool {
+        false
+    }
+    /// Echo: make a form field of the last tree hold exactly `text`, without
+    /// the pointer or keys (no suggestion list opens over the next field).
+    /// Returns value, same or focus (see `AxFilled`). Never a password field.
+    fn fill(&mut self, _target: TargetBinding, _element: &AxElement, _text: &str) -> Result<&'static str, String> {
+        Err("unsupported".into())
+    }
     /// Echo: the bound target's focused element (what Space or Return would
     /// press), for client.state `ax_focus`. Role and name only, never a
     /// value; a password field reports its role and no name. None when the
