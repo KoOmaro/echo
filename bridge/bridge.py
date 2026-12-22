@@ -262,6 +262,25 @@ def set_model(model: str) -> None:
     FREEFALL_CONFIG.write_text(_with_provider(text, MODELS[model]), encoding="utf-8")
 
 
+def planner_for_keys(model: str, names) -> str | None:
+    """The planner to change to when the one chosen has no key but another one has: one key is enough, whichever it is
+    (GitHub issue 2: an OpenAI key was saved and Echo went on asking for an Anthropic one). None: leave it."""
+    need = PLANNER_KEYS.get(model)
+    if need is None or need[0] in names:
+        return None
+    return next((m for m, (key, _) in PLANNER_KEYS.items() if key in names), None)
+
+
+def follow_keys(names) -> str | None:
+    """Do it. The name of the company whose model plans now, or None when nothing had to change."""
+    model = planner_for_keys(current_model(), names)
+    if model is None:
+        return None
+    set_model(model)
+    log.info("Only a key for %s is saved: Echo plans with it", PLANNER_KEYS[model][1])
+    return PLANNER_KEYS[model][1]
+
+
 def friendly_live_error(error):
     """Echo: a Live start/stop error the user can act on, for the PC bar,
     the bar (the raw one names WebSocket close codes)."""
@@ -1400,10 +1419,19 @@ async def main() -> None:
         hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(swap()))
 
     def _key_saved() -> None:
+        try:
+            follow_keys(hub.first_run.saved_names())
+        except OSError as exc:
+            log.warning("could not change the planner to the saved key: %s", exc)
         if hub.ff is not None:
             hub.loop.call_soon_threadsafe(lambda: asyncio.ensure_future(restart_when_free()))
 
     hub.first_run = FirstRun(_models_ready, _key_saved)
+    try:
+        ensure_config()
+        follow_keys(hub.first_run.saved_names())  # a key from before this version
+    except OSError as exc:
+        log.warning("could not change the planner to the saved key: %s", exc)
     async def _setup_progress() -> None:
         # First run: model download progress in the pill under the cloud.
         fr = hub.first_run

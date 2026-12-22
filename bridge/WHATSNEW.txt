@@ -5,4 +5,5 @@ New in 1.0.5
 •  I can finish much longer tasks
 •  I check for missing pieces before I say done
 •  "Echo, stop" stops me now
+•  One API key is enough: Anthropic, OpenAI or DeepSeek
 •  Experimental: I can run without an API key on a 16 GB card

@@ -82,13 +82,16 @@ def _models_needed(setup, install_dir: Path, quality: str | None = None) -> list
 
 KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "DEEPSEEK_API_KEY")
 
+PLANNER_KEY_NAMES = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY")  # one of them is enough
+
 
 def has_key() -> bool:
     try:
         from freefall_service import user_env
-        return bool(user_env().get("ANTHROPIC_API_KEY"))
+        env = user_env()
+        return any(env.get(name) for name in PLANNER_KEY_NAMES)
     except Exception:
-        return bool(os.environ.get("ANTHROPIC_API_KEY"))
+        return any(os.environ.get(name) for name in PLANNER_KEY_NAMES)
 
 
 class FirstRun:
@@ -241,7 +244,7 @@ class FirstRun:
             cur = self.keys.load_keys() or {}
             cur[name] = key
             self.keys.save_keys(cur)
-        if name == "ANTHROPIC_API_KEY":
+        if name in PLANNER_KEY_NAMES:
             self.state["key"] = True
         log.info("first run: key saved (DPAPI)")
         self.on_key_saved()
