@@ -68,9 +68,23 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 
 All Echo measurements below were recorded end-to-end on real **Windows 11** desktop apps (AMD RX 7800 XT 16 GB Vulkan) with independent file/OS/window verification checks.
 
-![TODO-CHART](charts/echo-1.0.4.png)
+![Echo 1.0.4 against 1.0.3: average 25 s before, 10 s now](charts/echo-1.0.4.png)
 
-**1.0.4 against 1.0.3**: the same 11 tasks, two runs each, both starting with nothing learned. The 9 tasks both versions always finished take 39 s instead of 78 s together (49% less time). 1.0.4 finished 21 of 22 runs (Photoshop failed once), 1.0.3 finished 20 of 22 (Paint failed twice). Two web lookups got a little slower.
+**1.0.4 against 1.0.3**, on the same PC with the same AI models, both starting with nothing learned. The average is over the 7 tasks that 1.0.3 usually finished, taking the middle of three runs: 25 s before, 9.6 s now (62% less time).
+
+| Task | 1.0.3 | 1.0.4 |
+| :--- | ---: | ---: |
+| Photoshop: new canvas, draw, undo, save | 49 s | 17 s |
+| VS Code: write and run a script | 43 s | 11 s |
+| Calculator to Notepad, saved | 18 s | 9 s |
+| Sort files into folders | 18 s | 4 s |
+| Explorer: rename and undo | 20 s | 8 s |
+| OBS: read the video settings | 14 s | 15 s |
+| Move files | 12 s | 3 s |
+| Paint: resize a canvas | failed 3 of 3 | 15 s |
+| Blender: red cube | failed 2 of 2 | 7 s |
+
+On these 9 tasks 1.0.4 finished 27 of 27 runs, 1.0.3 finished 20 of 26. These are tasks we worked on while building 1.0.4, so expect less on something completely new. Fixing a failing test in VS Code was not run again on the final build: 1.0.3 and an earlier 1.0.4 build both failed it 2 times out of 3.
 
 ### Earlier measurements
 

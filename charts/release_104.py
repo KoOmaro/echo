@@ -11,7 +11,7 @@ import bench_grid as g
 S, OUT = g.S, Path(__file__).with_name("echo-1.0.4.png")
 # Every real-work task that was timed. The average covers all of them; SHOW get their own bars.
 TASKS = {"ps_canvas_undo": "Photoshop", "vscode_fib_run": "VS Code", "pro_vscode_fix_pytest": "VS Code tests",
-         "blender_red_cube": "Blender", "obs_video_specs": "OBS", "waa_calc_to_notepad": "Calculator + Notepad",
+         "blender_red_cube": "Blender", "obs_video_specs": "OBS", "waa_calc_to_notepad": "Two apps",
          "waa20_paint_03": "Paint", "waa20_fe_02": "Move files", "sort": "Sort files", "explorer_undo_rename": "Explorer"}
 SHOW = sys.argv[1].split(",")
 
