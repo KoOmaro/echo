@@ -240,6 +240,23 @@ def _with_provider(text: str, value: str, key: str = "provider") -> str:
     return "\n".join(lines) + "\n"
 
 
+def ask_first() -> str:
+    """What Echo asks about before it does it: "risky" (sending, paying, deleting, passwords) or "more" (closing too)."""
+    try:
+        lines = FREEFALL_CONFIG.read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        return "risky"
+    i = _provider_line(lines, "ask_first")
+    said = lines[i].split("=", 1)[1].split("#")[0].strip().strip("\"'") if i is not None else ""
+    return "more" if said == "more" else "risky"
+
+
+def set_ask_first(value: str) -> None:
+    ensure_config()
+    text = FREEFALL_CONFIG.read_text(encoding="utf-8-sig")
+    FREEFALL_CONFIG.write_text(_with_provider(text, value, "ask_first"), encoding="utf-8")
+
+
 def planner_lines() -> dict:
     """The planner and the decider in the config file ("" = no such line)."""
     lines = FREEFALL_CONFIG.read_text(encoding="utf-8").splitlines()
@@ -1236,6 +1253,9 @@ class Hub:
                 await asyncio.to_thread(self.planner.look, self._click_pid())
                 await c.send(self.first_run.message())
         elif kind == "settings.set":
+            if (ask := str(msg.get("ask_first", ""))) in ("risky", "more"):
+                set_ask_first(ask)  # read anew before each step: nothing to restart
+                log.info("Asks before: %s", ask)
             model = str(msg.get("model", ""))
             if model in MODELS and model != current_model() and self.ff is not None:
                 if self.busy or self.live_working or (self.ff.live and not self.ff.quiet):
@@ -1262,7 +1282,7 @@ class Hub:
 
     def settings_msg(self) -> dict:
         fr = getattr(self, "first_run", None)
-        return {"type": "settings", "model": current_model(), "keys": fr.saved_names() if fr is not None else [],
+        return {"type": "settings", "model": current_model(), "ask_first": ask_first(), "keys": fr.saved_names() if fr is not None else [],
                 "update": getattr(self, "update_ver", "")}
 
     async def watch_updates(self) -> None:

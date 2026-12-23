@@ -13,6 +13,7 @@ import sys
 
 import pytest
 
+os.environ.setdefault("FREEFALL_ASK_FIRST", "risky")  # not what this PC's user chose in the menu
 os.environ.setdefault("ECHO_PAGE_ACT", "0")  # no test looks into, or scrolls, the window that happens to be in front
 
 import freefall.live.forms  # noqa: E402,F401  its gate for typed text is built once, on import: not inside a test that watches gates

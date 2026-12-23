@@ -39,7 +39,7 @@ from ..decide.local import BACKS_OUT, normalize, risky, strip_marks
 from ..early_start import SpeculativeState, classify_command, final_confirms_partial, is_complete_clause
 from ..elements import _clean_text
 from ..types import Frame, ToolSpec
-from . import address, ahead, bar, beside, blank, controls, dates, drags, folds, forms, goeson, inpicture, keysto, marks, minicpm, nextup, omnistream, pageact, panes, parts, rows, screen_stream, seek, shapes, stay, steppers, strips
+from . import address, ahead, bar, beside, blank, controls, dates, drags, folds, forms, goeson, inpicture, keysto, marks, minicpm, nextup, omnistream, pageact, panes, parts, rows, screen_stream, seek, shapes, sketch, stay, steppers, strips
 from .base import PER_MINUTE, LiveBackend, LiveEvent, Usage
 from .lookahead import PlannerLookahead
 from .mentions import in_a_sentence, only_said
@@ -628,7 +628,11 @@ _ACTION_OR_WEB_LOOKUP_RE = re.compile(
 
 
 # Text cards on the screen (note.* lines).
-NOTE_MINUTES = 10.0
+# How long one stays by itself (user, 2026-12-23: nobody should have to close them): time to read it, or
+# to follow its steps. The next task takes it away too (old_cards_leave), unless the user wanted it to stay.
+NOTE_S, NOTE_S_CHAR, NOTE_S_MOST = 45.0, 0.3, 240.0
+DRAWING_S = 180.0
+_ON_SCREEN = re.compile(r"\s*(?:note\.|screen\.draw\b)", re.I)
 NOTE_SIZES = {"xs": 16, "sm": 22, "small": 22, "md": 32, "medium": 32, "normal": 32, "lg": 44, "large": 44, "big": 44, "xl": 60, "huge": 80}
 NOTE_LOOK = ("font_size", "color", "bg", "font", "align", "bold", "italic", "width", "opacity")
 
@@ -949,7 +953,22 @@ def same_input(previous, line, frame):
 # In a replay nobody looks between the steps, so each has to show. These keys often show nothing.
 _QUIET_KEY = re.compile(r"\s*press\s+(?:ctrl\+[ac]|ctrl\+(?:home|end)|(?:shift\+)?tab|esc|escape|home|end|left|right|up|down|alt|f10|alt\+\w|shift\+\w+)\s*$", re.I)
 # Lines that only look or note: a way without them is still the whole way.
-_ONLY_LOOKS = re.compile(r"\s*(?:note\.|remember|read|plan|check|wait|web\.read|pc\.info|file\.(?:list|read|find)\b)", re.I)
+_ONLY_LOOKS = re.compile(r"\s*(?:note\.|screen\.draw|remember|read|plan|check|wait|web\.read|pc\.info|file\.(?:list|read|find)\b)", re.I)
+
+
+async def old_cards_leave(a, lines: list[str]) -> None:
+    """The next task has begun: what stood on the screen for the one before goes, unless this one is about it
+    ("make it bigger", "add a hat") or the user wanted it to stay."""
+    notes, job = getattr(a, "_screen_notes", None), getattr(a, "job_t", 0.0)
+    if not notes or getattr(a, "_cards_job", None) == job:
+        return
+    if any(_ON_SCREEN.match(ln) for ln in lines):
+        a._cards_job = job
+    elif not all(_ONLY_LOOKS.match(ln) for ln in lines):
+        a._cards_job = job
+        for nid in [k for k, n in notes.items() if n.get("t", job) < job and not n.get("stay")]:
+            del notes[nid]
+            await a.s.emit("ink.draw", shape="note_hide", params={"id": nid})
 
 
 def planner_here(agent) -> bool:
@@ -1337,7 +1356,7 @@ def acted_on(done) -> bool:
     return any(line_ran(s) and not _LOOKED.match(s) and "-> not " not in s for s in map(str, done or []))
 
 
-_LOOKED = re.compile(r"\s*(?:\(|wait|read|remember|plan|ticked|check|note\.|inspect|scroll|file\.(?:list|read|find)|web\.read|pc\.info|fill: nothing)", re.I)
+_LOOKED = re.compile(r"\s*(?:\(|wait|read|remember|plan|ticked|check|note\.|screen\.|inspect|scroll|file\.(?:list|read|find)|web\.read|pc\.info|fill: nothing)", re.I)
 
 
 def each_names(line: str) -> tuple[list[str], str] | None:
@@ -3668,7 +3687,8 @@ class LiveAgent:
                             await self._map_step(planner, cands, entry)
                         planner.tips = self._planner_tips(goal)  # for the app in front now
                         planner.notes_context = self._format_active_notes()
-                        planner.cards = any(k != "answer" for k in self._screen_notes)
+                        planner.cards = ("drawing" if any(n.get("svg") for n in self._live_notes().values())
+                                         else any(k != "answer" for k in self._screen_notes))
                         if self._app() == "explorer" and (folder := await asyncio.to_thread(self._front_folder)):
                             planner.notes_context = (folder + "\n" + planner.notes_context).strip()
                         elif self._app() != "explorer" and _FOLDER_GOAL.search(goal) and (others := await asyncio.to_thread(open_folders)):
@@ -3775,15 +3795,17 @@ class LiveAgent:
                                     )
                                     if (progress.harder() or getattr(self, "_circling", False) or self.__dict__.pop("_think_more", False)) and think_mode in ("off", "low"):
                                         think_mode = "medium"  # this one step: the way it knew is used up
+                                    # A drawing is measured on the whole screen, 1280 wide: a cut-out would put it elsewhere.
+                                    drawing = "screen.draw" in owl_plan.system_for(planner.goal, planner.cards)
                                     cloud_img_w = (
                                         1280
-                                        if preopened_lookup
+                                        if preopened_lookup or drawing
                                         else int(os.environ.get("ECHO_PLAN_CLOUD_WIDTH") or getattr(cfg, "plan_cloud_width", 960))
                                     )
                                     # After a step that came to nothing: the window in front at full sharpness.
                                     t_f = time.monotonic()
                                     seen, about = await sight.look(self, frame, planner.goal, cloud_img_w,
-                                                                   whole=bool(lost) or "came up by itself" in planner.front, missed=missed)
+                                                                   whole=bool(lost) or drawing or "came up by itself" in planner.front, missed=missed)
                                     planner.front += about
                                     self._marks = marks.again(marks.of(cands), self.__dict__.setdefault("_marks_past", []))
                                     if self._marks:
@@ -4812,6 +4834,9 @@ class LiveAgent:
             return ""
         rows = []
         for nid, n in notes.items():
+            if n.get("svg"):
+                rows.append(f'id="{nid}" a drawing: {n["svg"][:2500]}')
+                continue
             look = " ".join(f"{k}={n[k]}" for k in ("font_size", "color", "bg", "font", "pos") if n.get(k))
             preview = str(n.get("text") or "").replace("\n", " / ")[:80]
             what = " (what you said last)" if nid == "answer" else ""
@@ -4831,7 +4856,26 @@ class LiveAgent:
         if text and text.rstrip(".!").lower() != "done":
             old = self._screen_notes.pop("answer", None) or {}
             look = {k: old[k] for k in NOTE_LOOK if k in old}
-            self._screen_notes["answer"] = {**look, "id": "answer", "text": text[:2000], "until": self.s.clock.now() + 180}
+            self._screen_notes["answer"] = {**look, "id": "answer", "text": text[:2000], "until": self.s.clock.now() + 180,
+                                            "t": self.s.clock.now()}
+
+    async def _exec_draw_line(self, line: str) -> tuple[bool, str]:
+        """Echo: `screen.draw "id" "<svg...>"`, a drawing on the user's screen itself. It takes no clicks and
+        belongs to no app; the picture never shows it."""
+        nid, svg, stays = sketch.read(line)
+        if not svg:
+            return False, 'screen.draw needs a small SVG picture between the quotes: screen.draw "sun" "<circle cx=\'640\' cy=\'360\' r=\'80\' fill=\'gold\'/>"'
+        drawn = sketch.shapes(svg)
+        if not drawn:
+            return False, "nothing to draw in that SVG: use circle, ellipse, rect, line, polyline, polygon, path or text"
+        if any(draw.asks_for_secret(s.get("text", "")) for s in drawn):
+            return False, "refused: a drawing cannot ask for passwords or codes"
+        now, last_s = self.s.clock.now(), 3600.0 if stays else DRAWING_S
+        self._screen_notes.pop(nid, None)
+        self._screen_notes[nid] = {"id": nid, "svg": svg, "t": now, "until": now + last_s, "stay": stays}
+        self._card_t = now
+        await self.s.emit("ink.draw", shape="sketch", params={"id": nid, "shapes": drawn}, ttl_ms=round(last_s * 1000))
+        return True, f'screen.draw "{nid}" -> {len(drawn)} shapes are on the screen'
 
     async def _exec_note_line(self, line: str) -> tuple[bool, str]:
         """Run a planner `note.show`, `note.update` or `note.hide` line: a text card on the
@@ -4869,6 +4913,8 @@ class LiveAgent:
         if verb == "note.update" and nid not in notes and not payload.get("text"):
             return False, f"no active note {nid} to update"
         cur = dict(notes.get(nid) or {}) if verb == "note.update" else {}
+        if cur.get("svg"):
+            return False, f'{nid} is a drawing: write screen.draw "{nid}" again with the change'
         cur["id"] = nid
         if verb == "note.show":
             target = str(payload.get("target") or "").strip().lower()
@@ -4939,8 +4985,12 @@ class LiveAgent:
             params["arrow_x"], params["arrow_y"] = round(ax / 100 * fw), round(ay / 100 * fh)
 
         minutes = payload.get("minutes")
-        minutes = max(0.1, min(60.0, float(minutes))) if isinstance(minutes, (int, float)) else NOTE_MINUTES
-        cur["until"] = self.s.clock.now() + minutes * 60
+        if isinstance(minutes, (int, float)) and not isinstance(minutes, bool):  # the user said how long, or to keep it
+            cur["stay"], minutes = True, max(0.1, min(60.0, float(minutes)))
+        else:
+            minutes = 60.0 if cur.get("stay") else min(NOTE_S_MOST, NOTE_S + NOTE_S_CHAR * len(cur["text"])) / 60
+        cur["t"] = self.s.clock.now()
+        cur["until"] = cur["t"] + minutes * 60
         notes.pop(nid, None)
         notes[nid] = cur
         self._card_t = self.s.clock.now()
@@ -5465,11 +5515,12 @@ class LiveAgent:
         window that was in front before."""
         # Execute any agent-controlled on-screen note lines and file.* lines (Echo's
         # safe file tool, live/files.py) directly, without OS input.
-        _direct = re.compile(r"^\s*(?:note\.(?:show|update|hide)|premiere\.timeline|file\.[a-z]+|web\.read|pc\.info|media\s+(?:pause|play|toggle|next|back|previous)|sound\s+(?:\d{1,3}|up|down|mute|unmute)|paste|fill|wait\s+(?:for|gone)|"
+        _direct = re.compile(r"^\s*(?:note\.(?:show|update|hide)|screen\.draw|premiere\.timeline|file\.[a-z]+|web\.read|pc\.info|media\s+(?:pause|play|toggle|next|back|previous)|sound\s+(?:\d{1,3}|up|down|mute|unmute)|paste|fill|wait\s+(?:for|gone)|"
                              r"select(?=\s+[@\"])|scroll\s+(?:(?:down|up)\s+)?to(?=\s+@?[\"'])|(?:blender|photoshop|aftereffects|python)\.run|remember|read|plan|check|do(?=\s+\"))\b", re.I)
         def is_direct(ln):
             return isinstance(ln, forms.Typed) or _direct.match(ln) or drags.is_until(ln) or seek.is_seek(ln) or steppers.is_until(ln) or steppers.is_run(ln) or nextup.is_next(self, ln)
 
+        await old_cards_leave(self, lines)
         if local is None and source is None:
             lines = steppers.group(self, lines)
         if any(is_direct(ln) for ln in lines):
@@ -5679,6 +5730,12 @@ class LiveAgent:
                             return {"ok": True, "done": done_all, "replan": True,
                                     "replan_note": f"{ln.strip()[:40]} did not work here: do it on screen instead"}
                         done_all.append(f"{ln.strip()[:40]} -> {said}")
+                        continue
+                    if re.match(r"\s*screen\.draw\b", ln, re.I):
+                        ok, msg = await self._exec_draw_line(ln)
+                        if not ok:
+                            return {"ok": True, "done": done_all, "replan": True, "replan_note": msg}
+                        done_all.append(msg)
                         continue
                     ok, msg = await self._exec_note_line(ln)
                     if not ok:

@@ -1142,7 +1142,7 @@ impl<T: Transport> Client<T> {
 
     fn legacy_ink(&mut self, data: &Value) -> Result<(), String> {
         let p = &data["params"];
-        if let Some(shape @ ("note" | "note_hide")) = data["shape"].as_str() {
+        if let Some(shape @ ("note" | "note_hide" | "sketch")) = data["shape"].as_str() {
             if self.stopped || !matches!(self.cfg.mode, Mode::Drive | Mode::Guide) {
                 return Err("drawing disabled".into());
             }
@@ -1162,7 +1162,12 @@ impl<T: Transport> Client<T> {
                 return Ok(());
             }
             let text = p["text"].as_str().map(str::trim).unwrap_or("");
-            if text.is_empty() || text.chars().count() > 2000 {
+            if shape == "sketch" {
+                // Echo: a drawing (`screen.draw`): outlines and words in units of its own, no text to check here.
+                if !p["shapes"].as_array().is_some_and(|s| (1..=200).contains(&s.len())) {
+                    return Err("invalid drawing".into());
+                }
+            } else if text.is_empty() || text.chars().count() > 2000 {
                 return Err("invalid note text".into());
             }
             if let Some(target) = self.table_target() {
@@ -1174,13 +1179,13 @@ impl<T: Transport> Client<T> {
                 }
             }
             let mut args = p.clone();
-            if let Some(obj) = args.as_object_mut() {
+            if let Some(obj) = args.as_object_mut().filter(|_| shape == "note") {
                 obj.entry("keep").or_insert(serde_json::json!(true));
             }
             let ttl_ms = data["ttl_ms"].as_u64().unwrap_or(600_000).clamp(500, 3_600_000);
             if let Some(o) = self.overlay.as_mut() {
                 let _ = o.draw(crate::overlay::Ink {
-                    shape: "note".into(),
+                    shape: shape.into(),
                     args,
                     mapping,
                     ttl_ms,

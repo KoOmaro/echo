@@ -98,6 +98,7 @@ CWD_CONFIG_UNTRUSTED = frozenset(
         "risk_timeout_s",
         "risk_fast_path",
         "confirmations",
+        "ask_first",
         "drive_allowed",
         "pointer",
         "dexter_url",
@@ -234,6 +235,10 @@ class Config:
     # that started this brain can turn it off per session (session.create
     # `confirmations: false`); other clients can only turn it on.
     confirmations: bool = True
+    # Echo (Windows): what it asks about. "risky": sending, paying, deleting and passwords.
+    # "more": closing a tab, a window or an app too. "": what the user's file says now
+    # (asks_first), so a change in Echo's menu counts from the next step on.
+    ask_first: str = ""
     # Providers and deciders an MCP caller (freefall_run_task) or the client's
     # live.start may choose besides `provider`, `decider` and `live_provider`
     # (safety/egress.py). Local ones are always allowed. An entry without a
@@ -556,6 +561,20 @@ def _app_provider(cfg: Config, app: str, user_named: bool) -> None:
     cfg.provider = app
 
 
+ASK_FIRST = ("risky", "more")
+
+
+def asks_first(cfg: Config) -> str:
+    """Echo: the user's choice of what to ask about, read anew each time."""
+    said = cfg.ask_first or os.environ.get("FREEFALL_ASK_FIRST", "")
+    if not said:
+        try:
+            said = tomllib.loads(CONFIG_PATHS[0].read_bytes().decode("utf-8-sig")).get("ask_first", "")
+        except (OSError, ValueError):
+            said = ""
+    return said if said in ASK_FIRST else "risky"
+
+
 def load_config(
     path: str | Path | None = None,
     overrides: dict[str, Any] | None = None,
@@ -626,6 +645,7 @@ def load_config(
         )
     if cfg.frames_per_turn < 1:
         raise ConfigError("frames_per_turn must be at least 1 (check FREEFALL_FRAMES_PER_TURN or the config file)")
+    cfg.ask_first = ""  # never the value of this moment: see asks_first
     early = str(cfg.stt_early or "auto").strip().lower()
     if early not in ("auto", "on", "off"):
         raise ConfigError(

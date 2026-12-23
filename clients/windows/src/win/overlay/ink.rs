@@ -2,9 +2,13 @@
 //! only when the list changes or an annotation is fading.
 use super::*;
 
+const FADE: f64 = 0.35;
+
 #[derive(Default)]
 pub(super) struct Layer {
-    entries: Vec<(Ink, f64)>,
+    /// (what, when it goes, since when it is there)
+    entries: Vec<(Ink, f64, f64)>,
+    drawn_at: f64,
     window: Option<(HWND, Surface)>,
     dirty: bool,
 }
@@ -24,26 +28,38 @@ impl Layer {
             && self
             .entries
             .first()
-            .is_some_and(|(i, _)| i.mapping.region != ink.mapping.region)
+            .is_some_and(|(i, ..)| i.mapping.region != ink.mapping.region)
         {
             self.clear();
         }
         let a = &ink.args;
         self.dirty = true;
+        let mut born = now;
         if let Some(id) = a["id"].as_str() {
-            self.entries.retain(|(i, _)| i.args["id"] != id);
+            if ink.shape == "erase" {
+                // A drawing fades away.
+                for (i, end, _) in &mut self.entries {
+                    if i.shape == "sketch" && (i.args["id"] == id || id.eq_ignore_ascii_case("all")) {
+                        *end = end.min(now + FADE);
+                    }
+                }
+            } else if self.entries.iter().any(|(i, ..)| i.shape == "sketch" && i.args["id"] == id) {
+                born = now - 60.; // changed: shown at once, not drawn from the start again
+            }
+            let gone = ink.shape == "erase";
+            self.entries.retain(|(i, ..)| i.args["id"] != id || gone && i.shape == "sketch");
         }
         if ink.shape == "erase" {
             if a["id"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("all"))
                 || (a["id"].is_null() && !a["x"].is_number())
             {
-                self.entries.clear();
+                self.entries.retain(|(i, end, _)| i.shape == "sketch" && *end <= now + FADE);
                 return;
             }
             if a["x"].is_number() {
                 let x = num(a, "x");
                 let y = num(a, "y");
-                self.entries.retain(|(i, _)| {
+                self.entries.retain(|(i, ..)| {
                     let b = &i.args;
                     let (u, v) = if b["x2"].is_number() {
                         (num(b, "x2"), num(b, "y2"))
@@ -63,16 +79,18 @@ impl Layer {
         } else {
             now + ink.ttl_ms as f64 / 1000.
         };
-        self.entries.push((ink, end));
+        self.entries.push((ink, end, born));
     }
 
     pub fn tick(&mut self, now: f64) {
-        if !self.dirty && !self.entries.iter().any(|(_, end)| *end - now < 0.35) {
+        let moving = |(i, end, born): &(Ink, f64, f64)| *end - now < FADE || i.shape == "sketch" && now - born < drawing_s(i) + 0.1;
+        if !self.dirty && (!self.entries.iter().any(moving) || now - self.drawn_at < 0.03) {
             return;
         }
+        self.drawn_at = now;
         self.dirty = false;
-        self.entries.retain(|(_, end)| *end > now);
-        let Some((ink, _)) = self.entries.first() else {
+        self.entries.retain(|(_, end, _)| *end > now);
+        let Some((ink, ..)) = self.entries.first() else {
             self.close();
             return;
         };
@@ -94,8 +112,13 @@ impl Layer {
         if let Some((hwnd, surface)) = &mut self.window {
             let result = surface
                 .draw(|pen| {
-                    for (i, end) in &self.entries {
-                        render_ink(pen, i, ((*end - now) / 0.35).clamp(0., 1.) as f32)?;
+                    for (i, end, born) in &self.entries {
+                        let alpha = ((*end - now) / FADE).clamp(0., 1.) as f32;
+                        if i.shape == "sketch" {
+                            render_sketch(pen, i, alpha, now - born)?;
+                        } else {
+                            render_ink(pen, i, alpha)?;
+                        }
                     }
                     Ok(())
                 })
@@ -154,6 +177,122 @@ fn canvas(w: i32, h: i32) -> Result<(HWND, Surface), String> {
         }
         Ok((hwnd, surface))
     }
+}
+
+/// How long a drawing takes to appear, shape by shape.
+fn drawing_s(i: &Ink) -> f64 {
+    let n = i.args["shapes"].as_array().map_or(0, Vec::len) as f64;
+    (0.35 + 0.11 * n).min(2.6)
+}
+
+/// Echo's own drawing (`screen.draw`): outlines are traced, fills come in after them, and a white edge around it all
+/// keeps it readable on any window. Its units are 1280 across the screen.
+fn render_sketch(p: &Pen, i: &Ink, alpha: f32, age: f64) -> Result<(), String> {
+    use windows::Win32::Graphics::Direct2D::Common::{
+        D2D1_FIGURE_BEGIN_FILLED, D2D1_FIGURE_BEGIN_HOLLOW, D2D1_FIGURE_END_CLOSED, D2D1_FIGURE_END_OPEN,
+    };
+    let empty = Vec::new();
+    let shapes = i.args["shapes"].as_array().unwrap_or(&empty);
+    let k = i.mapping.region[2] as f32 / 1280.;
+    let f = |v: &serde_json::Value| v.as_f64().unwrap_or_default() as f32;
+    let paint = |v: &serde_json::Value, a: f32| v[0].as_u64().map(|c| Rgba::hex(c as u32, f(&v[1]) * a));
+    let step = drawing_s(i) / (shapes.len() as f64 + 2.);
+    let done = |n: usize| ((age - n as f64 * step) / (3. * step)).clamp(0., 1.) as f32;
+    for edge in [true, false] {
+        for (n, s) in shapes.iter().enumerate() {
+            let part = done(n);
+            if part <= 0. {
+                break;
+            }
+            if let Some(words) = s["text"].as_str() {
+                let size = f(&s["size"]) * k;
+                let weight = if s["bold"] == true { 700 } else { 500 };
+                let t = paint::text(words, size, weight, 4000., false)?;
+                let x = f(&s["at"][0]) * k
+                    - match s["anchor"].as_str() {
+                        Some("middle") => t.width / 2.,
+                        Some("end") => t.width,
+                        _ => 0.,
+                    };
+                let y = f(&s["at"][1]) * k - t.height * 0.78; // SVG says where the letters stand
+                let ink = paint(&s["fill"], alpha * part).unwrap_or(Rgba::hex(0xffffff, alpha));
+                if edge {
+                    let light = 0.3 * ink.0 + 0.59 * ink.1 + 0.11 * ink.2 > 0.6;
+                    let c = Rgba::hex(if light { 0x14151c } else { 0xffffff }, 0.8 * alpha * part);
+                    let d = 1.6 * k;
+                    for (u, w) in [(-d, 0.), (d, 0.), (0., -d), (0., d), (-d, -d), (d, d), (-d, d), (d, -d)] {
+                        p.text(&t, x + u, y + w, p.solid(c));
+                    }
+                } else {
+                    p.text(&t, x, y, p.solid(ink));
+                }
+                continue;
+            }
+            let width = f(&s["width"]) * k;
+            let lines = s["parts"].as_array().unwrap_or(&empty);
+            let at = |q: &serde_json::Value| v(f(&q[0]) * k, f(&q[1]) * k);
+            let whole = p.path(|g| {
+                for l in lines {
+                    let Some(pts) = l[0].as_array().filter(|q| q.len() > 1) else { continue };
+                    // SAFETY: a sink this pass owns, begun and ended once a figure.
+                    unsafe {
+                        g.BeginFigure(at(&pts[0]), if s["fill"].is_null() { D2D1_FIGURE_BEGIN_HOLLOW } else { D2D1_FIGURE_BEGIN_FILLED });
+                        for q in &pts[1..] {
+                            g.AddLine(at(q));
+                        }
+                        g.EndFigure(if l[1] == true { D2D1_FIGURE_END_CLOSED } else { D2D1_FIGURE_END_OPEN });
+                    }
+                }
+            });
+            let line = paint(&s["line"], alpha);
+            let filled = paint(&s["fill"], alpha * ((part - 0.4) / 0.6).clamp(0., 1.));
+            // The part of the outline that is traced by now.
+            let traced = if part >= 1. {
+                None
+            } else {
+                p.path(|g| {
+                    for l in lines {
+                        let Some(pts) = l[0].as_array().filter(|q| q.len() > 1) else { continue };
+                        let mut q: Vec<_> = pts.iter().map(at).collect();
+                        if l[1] == true {
+                            q.push(q[0]);
+                        }
+                        let far: f32 = q.windows(2).map(|w| (w[1].X - w[0].X).hypot(w[1].Y - w[0].Y)).sum();
+                        let mut left = far * part;
+                        // SAFETY: as above.
+                        unsafe {
+                            g.BeginFigure(q[0], D2D1_FIGURE_BEGIN_HOLLOW);
+                            for w in q.windows(2) {
+                                let d = (w[1].X - w[0].X).hypot(w[1].Y - w[0].Y);
+                                let t = if d > 0. { (left / d).min(1.) } else { 1. };
+                                g.AddLine(v(w[0].X + (w[1].X - w[0].X) * t, w[0].Y + (w[1].Y - w[0].Y) * t));
+                                left -= d;
+                                if left <= 0. {
+                                    break;
+                                }
+                            }
+                            g.EndFigure(D2D1_FIGURE_END_OPEN);
+                        }
+                    }
+                })
+            };
+            let Some(whole) = whole else { continue };
+            let outline = traced.as_ref().unwrap_or(&whole);
+            if edge {
+                let solid = line.map_or(0., |c| c.3).max(filled.map_or(0., |c| c.3));
+                let extra = if line.is_some() { width } else { 0. } + 7. * k;
+                p.stroke(outline, p.solid(Rgba::hex(0xffffff, 0.92 * solid)), extra);
+            } else {
+                if let Some(c) = filled {
+                    p.fill(&whole, p.solid(c));
+                }
+                if let Some(c) = line {
+                    p.stroke(outline, p.solid(c), width);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 fn num(a: &serde_json::Value, k: &str) -> f32 {
@@ -302,6 +441,44 @@ mod tests {
             s.draw(|pen| render_ink(pen, &ink, 1.)).unwrap();
             assert!(s.pixels().iter().any(|b| *b != 0), "{shape}");
         }
+    }
+
+    #[test]
+    fn a_drawing_is_traced_and_fades_when_rubbed_out() {
+        let _ = super::super::super::init();
+        let ink = Ink {
+            shape: "sketch".into(),
+            args: serde_json::json!({"id":"sun","shapes":[
+                {"parts":[[[[400,200],[800,200],[800,500],[400,500]],true]],"fill":[0xffc83d,1.0],"line":[0,1.0],"width":6},
+                {"text":"Hi","at":[640,600],"size":40,"bold":true,"anchor":"middle","fill":[0xff0000,1.0]}]}),
+            mapping: freefall_client_core::plan::Mapping { frame: [960, 540], region: [0., 0., 640., 360.] },
+            ttl_ms: 5000,
+        };
+        let mut s = Surface::new_software(640, 360).unwrap();
+        let mut seen = |age: f64| {
+            s.draw(|pen| render_sketch(pen, &ink, 1., age)).unwrap();
+            s.pixels().chunks(4).filter(|p| p[3] > 0).count()
+        };
+        let (none, some, all) = (seen(0.), seen(0.1), seen(9.));
+        assert!(none == 0 && some > 0 && all > 2 * some, "{none} {some} {all}");
+        // ECHO_SKETCH=file.json (the brain's params) draws that one, to look at.
+        if let Ok(file) = std::env::var("ECHO_SKETCH") {
+            let mut ink = ink.clone();
+            ink.args = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+            ink.mapping.region = [0., 0., 1280., 720.];
+            let mut s = Surface::new_software(1280, 720).unwrap();
+            let age = std::env::var("ECHO_SKETCH_AGE").ok().and_then(|a| a.parse().ok()).unwrap_or(9.);
+            s.draw(|pen| render_sketch(pen, &ink, 1., age)).unwrap();
+            paint::save_png(&s, &std::path::Path::new(&file).with_extension("png")).unwrap();
+        }
+        let mut layer = Layer::default();
+        layer.add(ink.clone(), 0.);
+        layer.add(ink, 1.);
+        assert!(layer.entries.len() == 1 && layer.entries[0].2 < 0., "changed: not drawn from the start again");
+        layer.add(Ink { shape: "erase".into(), args: serde_json::json!({"id":"all"}), ..layer.entries[0].0.clone() }, 2.);
+        assert!(layer.active() && layer.entries[0].1 <= 2. + FADE);
+        layer.entries.retain(|(_, end, _)| *end > 3.);
+        assert!(!layer.active());
     }
 
     #[test]

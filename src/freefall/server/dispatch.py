@@ -21,7 +21,8 @@ from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Co
 from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
-from ..safety.gate import MODIFIER_KEYS, SafetyGate, Verdict, _unside, presses_return
+from ..config import asks_first
+from ..safety.gate import CLOSE_REASON, MODIFIER_KEYS, SYSTEM_REASON, SafetyGate, Verdict, _unside, presses_return
 from ..tasks.routines import Recording
 
 
@@ -237,6 +238,14 @@ def harmless_aim(aim: str) -> bool:
     return bool(aim) and not risky(aim) and not _AGREES.search(aim)
 
 
+# The button of an app's own "Save your changes?" that throws them away, and the words of a user who wants that.
+_DROPS = re.compile(r"(?:do ?n[o'’]?t save|close without saving|discard(?: (?:all )?(?:changes|draft))?|no guardar|descartar(?: (?:los )?cambios)?|"
+                    r"nicht speichern|verwerfen|ne pas enregistrer|n[aã]o (?:salvar|guardar))(?: \(\w\))?", re.I)
+_SAID_DROP = re.compile(r"without saving|do ?n[o'’]?t (?:need to )?save|not? sav|discard|throw (?:it|them) away|sin guardar|no (?:lo |la |los )?guard|descart|"
+                        r"ohne (?:zu )?speichern|nicht speichern|sans enregistrer|sem (?:salvar|guardar)", re.I)
+_SIGN_IN = re.compile(r"(?:sign|log)[ -]?in|iniciar sesi[oó]n|anmelden|einloggen|se connecter|entrar|fazer login", re.I)
+
+
 _ICON_AIM = re.compile(r"\b(?:icon|button|symbol)\b", re.I)
 
 
@@ -318,7 +327,30 @@ class WireGate(SafetyGate):
         v = await super().assess(cmd, frame, context, **kw)
         under, targets = kw.get("under", ""), kw.get("targets", ())
         v = self._relaxed_by_target(cmd, self._aimed_at(cmd, v, under, targets), targets)
-        return self._relaxed_in_editors(cmd, v)
+        return self._as_chosen(cmd, self._relaxed_in_editors(cmd, v), under, targets)
+
+    def _as_chosen(self, cmd, v, under="", targets=()):
+        """Echo (user, 2026-12-23: "closing a tab or an app is not risky at all"): closing, locking and opening a sign-in
+        page do not ask unless the menu says so. What is lost for good does: an app's own "Don't save", if the user did not say it."""
+        if not self.echo_windows or v is None or v.action == "deny" or asks_first(self.s.cfg) != "risky":
+            return v
+        names = [n.replace("&", "").strip() for el in self._elements(cmd, targets) for n in element_names(el)]
+        if v.action == "allow":
+            aim = getattr(self.s, "aimed_name", "") if cmd.verb in ("click", "double") else ""
+            drop = next((n for n in (*names, aim) if _DROPS.fullmatch(n)), "")
+            if drop and self.confirmations and not _SAID_DROP.search(getattr(getattr(self.s, "live", None), "request_text", "") or ""):
+                return Verdict("confirm", f'target is "{drop}"', v.risk, v.decision_ms, v.backend)
+            return v
+        reason, keys = v.reason or "", self.keys_down(cmd)
+        if reason.startswith(CLOSE_REASON):
+            # Alt+F4 with nothing open is Windows' own "Shut down".
+            why = "" if "f4" in keys and self._front_title() == "Program Manager" else "closes a tab, window or app"
+        elif reason.startswith(SYSTEM_REASON):
+            why = "locks the PC" if "l" in keys else ""  # Run can start anything
+        else:
+            said = bool(names) and all(_DROPS.fullmatch(n) for n in names) and _SAID_DROP.search(getattr(getattr(self.s, "live", None), "request_text", "") or "")
+            why = "the user said not to save" if said else "opens a sign-in" if cmd.verb in ("click", "move") and " in dialog " not in reason and names and all(_SIGN_IN.fullmatch(n) for n in names) else ""
+        return Verdict("allow", why, v.risk, v.decision_ms, v.backend) if why else v
 
     def _relaxed_by_target(self, cmd, v, targets):
         """Echo: what the name on the button alone cannot tell. Only here, where all that Windows says about it is known."""
@@ -380,7 +412,7 @@ class WireGate(SafetyGate):
                    "mspaint", "paint", "calculator", "settings", "notepad++", "gimp", "krita", "audacity")
 
     def ordered_verdict(self, cmd, v):
-        return self._relaxed_in_editors(cmd, super().ordered_verdict(cmd, v))
+        return self._as_chosen(cmd, self._relaxed_in_editors(cmd, super().ordered_verdict(cmd, v)))
 
     async def risk(self, cmd, frame, context, under, targets):
         # Echo: in an editor app a click or typed text costs a risk-model call

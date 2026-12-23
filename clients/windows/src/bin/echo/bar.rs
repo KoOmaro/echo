@@ -164,6 +164,8 @@ struct Bar {
     model: String,
     /// Saved API keys, one bit per menu::KEYS row (names only; keys never reach the bar).
     keys: u8,
+    /// Ask before closing things too (the menu's "Ask me before").
+    ask_more: bool,
     flash: Option<String>,
     caption: Option<String>,
     /// When the caption opened, and when it started to close (it stretches open
@@ -1402,6 +1404,7 @@ fn menu_state(b: &Bar) -> menu::State {
         },
         local: tour::has_local(),
         keys: b.keys,
+        ask_more: b.ask_more,
         autostart: store::autostart(),
         hotkey: b.hotkey,
         update: !b.update.is_empty(),
@@ -1436,6 +1439,10 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
                 note(b, &format!("Planner: {name}"));
             }
         }
+        Act::AskRisky | Act::AskMore => {
+            b.ask_more = act == Act::AskMore;
+            send(b, json!({"type": "settings.set", "ask_first": if b.ask_more { "more" } else { "risky" }}));
+        }
         Act::KeySave => {
             if let Some((env, key)) = menu::take_key() {
                 send(b, json!({"type": "key.set", "name": env, "key": key}));
@@ -1443,7 +1450,7 @@ fn menu_choice(b: &mut Bar, act: menu::Act) {
             }
         }
         Act::KeyAnthropic | Act::KeyOpenai | Act::KeyDeepseek | Act::KeyGemini => {}
-        Act::OpenPlanner | Act::OpenKeys => {}
+        Act::OpenPlanner | Act::OpenKeys | Act::OpenAsk => {}
         Act::Autostart => store::set_autostart(!store::autostart()),
         Act::Hide => show(b, false),
         Act::Local => {
@@ -1540,6 +1547,7 @@ fn on_message(b: &mut Bar, v: &Value) {
         }
         "settings" => {
             b.model = s("model");
+            b.ask_more = v["ask_first"] == "more";
             if let Some(u) = v["update"].as_str() {
                 b.update = u.to_string();
             }

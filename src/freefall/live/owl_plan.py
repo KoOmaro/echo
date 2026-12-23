@@ -54,9 +54,10 @@ drag @"the slider handle" until 37   a slider: Echo drags until the number besid
 drag @"the globe" until "Japan" is in front   to turn a cube, globe or 3D view, or move a map: Echo watches it and turns until that part is in front. Better than guessing distances
 scroll down 10 | scroll up 10 | scroll @"an item in the list" down 10   turn the mouse wheel 10 notches (5 is about half a page, 10 a whole one) over the page, or over that list or panel: name an item INSIDE it, never the page's title or tab. scroll to @"name" brings that item into view. Far down a long list, also one that loads more: scroll down until "May 2026 | Ana" (or scroll @"an item in the list" down until ...) goes on until one of them shows
 select "first words" to "last words"   mark exactly this part of a page, note, mail or document (a short one: select "the words"; the second place they stand: select "the words" 2), then work on it: press ctrl+b, press ctrl+c, type "new words". Never drag over text
-note.show {"id":"tips","text":"1. Fresh beans\\n2. Grind just before\\n3. Clean water"}   put text on the user's screen in a card of its own: when they ask to see, write or keep something on screen, or to be shown where something is. Few words a line. Write exactly these two fields: Echo gives it its look (black on white) and an empty spot. Several cards may stand (own id each). ONLY when the user names a look or a place, add that one field: "pos":"top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right|free" (free = look for another empty spot) or "x","y" (middle of the card, 0-100% of the screen); "size":"sm|md|lg|xl|bigger|smaller" or a number (md = 32); "color" (the letters) and "bg" (the card), a name or #RRGGBB; "font": any installed font, or handwritten|serif|mono; "bold", "italic": true|false; "align":"left|center|right"; "width": 0-100% of the screen; "opacity": 0-100 of the card; "minutes": how long it stays (10). "target":"Save button" draws an arrow to that thing
+note.show {"id":"tips","text":"1. Fresh beans\\n2. Grind just before\\n3. Clean water"}   put text on the user's screen in a card of its own: when they ask to see, write or keep something on screen, or to be shown where something is. Few words a line. Write exactly these two fields: Echo gives it its look (black on white) and an empty spot. Several cards may stand (own id each). ONLY when the user names a look or a place, add that one field: "pos":"top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right|free" (free = look for another empty spot) or "x","y" (middle of the card, 0-100% of the screen); "size":"sm|md|lg|xl|bigger|smaller" or a number (md = 32); "color" (the letters) and "bg" (the card), a name or #RRGGBB; "font": any installed font, or handwritten|serif|mono; "bold", "italic": true|false; "align":"left|center|right"; "width": 0-100% of the screen; "opacity": 0-100 of the card; "minutes":60 only when they want it to stay there (else it leaves by itself, or when the next task starts). "target":"Save button" draws an arrow to that thing
 note.update {"id":"tips","size":"bigger","color":"red"}   change a card on screen: name only what changes, the rest and its place stay. "dx","dy" move it by % of the screen ("a bit to the left" = "dx":-8). Without id: the last card. id "answer" is what you said last
-note.hide {"id":"tips"}   take a card away; {"id":"all"} takes all. After note lines alone: done "Done."
+note.hide {"id":"tips"}   take a card away; {"id":"all"} takes all, drawings too. After note lines alone: done "Done."
+screen.draw "cat" "<ellipse cx='640' cy='420' rx='110' ry='90' fill='orange' stroke='#333' stroke-width='5'/><path d='M560 330 L575 250 L625 305 Z' fill='orange'/>..."   draw on the user's screen itself, on top of everything. ALWAYS this when they ask you to draw, sketch, circle, underline or mark something and name no app: never open Paint for it. A small SVG in ONE line, single quotes inside, plain colours (no gradients, no script): circle, ellipse, rect, line, polyline, polygon, path, text, g. The screen is 1280 wide and about 720 high, x and y from its top left; put a picture where there is room, big enough to see (300-450 high), a mark right around the thing in the picture. Make it recognisable at a glance and pretty: 10-30 shapes, the big parts first, both sides alike, parts that belong together overlapping (ears start inside the head), rounded forms, a dark outline, details last (eyes, shadow, highlights). To change it write it again with the same id; to add to it draw only the new part with another id. The line ends with the last quote and the drawing leaves by itself: right for nearly every request. Only when the request itself says to leave it there, one more word after that quote: keep. note.hide {"id":"cat"} rubs it out. After it alone: done "Done."
 file.mkdir "Desktop\\Echo Test"                 make a folder (parents too; several names in quotes = several folders)
 file.write "Documents\\Trip\\list.txt" "milk\\neggs"   make a NEW text file with this text (\\n = new line); never overwrites
 file.move "C:\\Trip\\*.jpg" "C:\\Trip\\Photos"        move a file, a folder or, with *, many at once (*.jpg;*.png = both kinds); the folder is made for you. Sorting a folder = ONE reply with one line for each kind
@@ -135,7 +136,7 @@ def _menu(line: str) -> list[str]:
     return [f'click @"{p.strip()}"' for p in re.split(r"\s*(?:>|→|»)\s*", m[1]) if p.strip()] if m else [line]
 
 
-LINE = re.compile(r'^\s*(next(?=\s+click\b)|open|(?:turn|rotate|spin)(?=\s+@?"[^"]+".*\buntil\b)|type|paste|select(?=\s+[@"])|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|web\.read|pc\.info|media(?=\s+(?:pause|play|toggle|next|back|previous)\b)|sound(?=\s+(?:\d{1,3}|up|down|mute|unmute)\b)|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|echo\.update|remember|read|plan|check|do(?=\s+")|done|fail|ask|wait)\b.*$', re.I)
+LINE = re.compile(r'^\s*(next(?=\s+click\b)|open|(?:turn|rotate|spin)(?=\s+@?"[^"]+".*\buntil\b)|type|paste|select(?=\s+[@"])|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|screen\.draw|file\.[a-z]+|web\.read|pc\.info|media(?=\s+(?:pause|play|toggle|next|back|previous)\b)|sound(?=\s+(?:\d{1,3}|up|down|mute|unmute)\b)|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|echo\.update|remember|read|plan|check|do(?=\s+")|done|fail|ask|wait)\b.*$', re.I)
 
 
 def shrink_cloud_frame(frame: Frame, max_width: int = CLOUD_WIDTH, quality: int = CLOUD_JPEG_QUALITY) -> Frame:
@@ -240,7 +241,7 @@ def _ends(s: str, n: int) -> str:
     return s if len(s) <= n else f"{s[:n * 3 // 5].rstrip()} ... {s[-(n * 2 // 5):].lstrip()}"
 
 
-_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|paste|select|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|file\.[a-z]+|web\.read|pc\.info|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|remember|read|plan|check|done|fail|ask)\b)", re.I)
+_RUN_TOGETHER = re.compile(r"\s{2,}(?=(?:open|type|paste|select|fill|press|click|double|drag|scroll|move|note\.show|note\.update|note\.hide|screen\.draw|file\.[a-z]+|web\.read|pc\.info|premiere\.timeline|(?:blender|photoshop|aftereffects|python)\.run|remember|read|plan|check|done|fail|ask)\b)", re.I)
 
 
 def parse(text: str) -> tuple[list[str], str | None, str]:
@@ -305,7 +306,7 @@ def parse(text: str) -> tuple[list[str], str | None, str]:
     return lines, end, said
 
 
-_BY_SCRIPT = re.compile(r"blender|\b3d\b|photoshop|after ?effects|sheet|excel|xlsx|csv|docx?\b|word\b|power ?point|pptx?|slides|pdf|report|document", re.I)  # a script needs room to be written
+_BY_SCRIPT = re.compile(r"blender|\b(?:draw|sketch|doodle|dibuj|pinta|zeichn|dessin|desenh)|\b3d\b|photoshop|after ?effects|sheet|excel|xlsx|csv|docx?\b|word\b|power ?point|pptx?|slides|pdf|report|document", re.I)  # a script needs room to be written
 
 # Echo: parts of SYSTEM that only some requests need. A request gets them only
 # when its words call for them, so everyday tasks are not padded with the
@@ -315,6 +316,12 @@ _SECTIONS = (
      re.compile(r"show me|where|how (?:do|can|to)|point|arrow|circle|highlight|\bnotes?\b|mark|explain|teach|guide|"
                 r"tutorial|step by step|remind|\bcards?\b|on (?:the |my )?screen|bigger|smaller|larger|colou?rs?\b|\bfonts?\b|\btext\b|\bbold\b|italic|handwrit|"
                 r"(?:move|make|put|turn|change|hide|clear|close|remove|take) (?:it|that|this|them|those|these)\b|get rid|pantalla|tarjeta|letra|texto|m[aá]s (?:grande|peque)|mu[eé]strame|d[oó]nde|c[oó]mo|ense[nñ]a|se[nñ]ala|nota", re.I)),
+    (lambda ln: ln.startswith("screen.draw"),
+     # not when a program to draw in is named ("open Paint and draw a square")
+     re.compile(r"(?s)^(?!.*\b(?:open|launch|start|use|using|in|into|on|with|abre|abrir|usa|usando|en|con|mit|[oö]ffne|dans|avec|ouvre|no|com)\s+(?:the\s+|el\s+|le\s+|ms\s+|microsoft\s+|adobe\s+)*"
+                r"(?:paint|photoshop|illustrator|gimp|krita|inkscape|blender|figma|canva|excalidraw|whiteboard|onenote|autocad|word|powerpoint)\b)"
+                r".*\b(?:draw\w*|sketch\w*|doodl\w*|scribbl\w*|paint(?:ing)?(?= (?:me|us|an?|the|some)\b)|circle|underline|annotate|arrow|dib[uú]j\w*|pint[ae]\w*|garabat\w*|rode[ae]\w*|subray\w*|"
+                r"zeichn\w*|mal(?:e|en)|dessin\w*|desenh\w*)\b", re.I)),
     (lambda ln: ln.startswith(("file.", "  (file.* lines", "- Folders and files:")),
      re.compile(r"file|folder|director|\.(?:txt|md|csv|json|png|jpe?g|gif|pdf|docx?|xlsx?|pptx?|zip|mp[34])\b|"
                 r"desktop|documents|downloads|pictures|photos|music|videos|copy|move|rename|save|zip|list|sort|organi[sz]e|tidy|undo|put (?:it|them|that) back|"
@@ -361,11 +368,11 @@ def offered(line: str, goal: str) -> bool:
     return not any(is_part(line) and not want.search(goal or "") for is_part, want in _SECTIONS)
 
 
-def system_for(goal: str, cards: bool = False) -> str:
+def system_for(goal: str, cards: bool | str = False) -> str:
     """SYSTEM without the sections this request does not need. `cards`: the user has asked
-    for text on the screen, and it is still there."""
+    for text on the screen, and it is still there ("drawing": a drawing)."""
     if cards:
-        goal = f"{goal or ''} note"
+        goal = f"{goal or ''} note{' draw' if cards == 'drawing' else ''}"
     keep = []
     for ln in SYSTEM.split("\n"):
         if any(is_part(ln) and not want.search(goal or "") for is_part, want in _SECTIONS):

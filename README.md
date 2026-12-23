@@ -7,7 +7,7 @@
 <p align="center"><img src="assets/demo.gif" alt="Echo demo" width="720"></p>
 
 - **Talk or type.** Echo turns your voice into text on your own PC. With an API key, that text and a screenshot go to the AI provider you chose, not the recording.
-- **You stay in control.** Touch your mouse and Echo pauses. Press `Esc` twice and everything stops. It asks before it sends, submits or deletes something.
+- **You stay in control.** Touch your mouse and Echo pauses. Press `Esc` twice and everything stops. It asks before it pays, sends, submits or deletes something, not before harmless things like closing a tab. You can make it ask more in its menu.
 - **Two ways to run it.** With an API key (we recommend Claude Haiku 5.5), or fully on your PC with a graphics card of 12 GB or more (free and private, less exact, experimental).
 - **Free and open source** (MIT). Echo is built on [Freefall](https://github.com/walidboulanouar/freefall)'s code.
 
@@ -78,7 +78,8 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 - **Click by name, and warnings**: say "click Export" or "File, then Save As" and Echo clicks straight away when that name is on screen, in any app. When a warning pops up, it reads it, fixes the cause and carries on.
 - **Menus, scrolling, switches**: goes through a whole menu path (File > Export > ...) in one step, scrolls pages and lists, and reads what a field holds and whether a switch is on. If a button ignores a click, Echo presses it another way once.
 - **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
-- **Text cards**: what Echo says shows in a card on a free part of the screen. Ask it to write something there, then to make it bigger, change its colour or font, or move it. Drag a card or close it with the X; it also leaves by itself.
+- **Text cards**: what Echo says shows in a card on a free part of the screen. Ask it to write something there, then to make it bigger, change its colour or font, or move it. Drag a card or close it with the X; it also leaves by itself, or when the next task starts.
+- **Draws on your screen**: "draw a cat", "circle the Save button" or "underline that sentence" draws right on the screen, over whatever is open. It opens Paint only when you say Paint.
 - **Companion Cursor & Top Orb**:
   - Minimal floating top orb with smooth mic-reactive breathing and zero screen-clutter text underneath.
   - Gradient companion cursor with a playful *Thinking* animation, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.

@@ -53,6 +53,10 @@ pub enum Act {
     KeySave,
     /// Plan with a model on this PC: opens the setup step that picks it.
     Local,
+    /// What Echo asks about before it does it.
+    OpenAsk,
+    AskRisky,
+    AskMore,
 }
 
 /// A key typed into the menu, waiting for the bar to send it (env name, key).
@@ -89,7 +93,7 @@ impl Act {
         use Act::*;
         [
             Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Hide, Quit, OpenPlanner, OpenKeys,
-            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Local,
+            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Local, OpenAsk, AskRisky, AskMore,
         ]
             .into_iter()
             .find(|a| *a as usize == n)
@@ -108,6 +112,8 @@ pub struct State {
     pub local: bool,
     /// Saved keys, one bit per KEYS row.
     pub keys: u8,
+    /// Echo also asks before it closes a tab, a window or an app.
+    pub ask_more: bool,
     pub autostart: bool,
     pub hotkey: bool,
     /// A newer Echo is out (the bridge checks GitHub on start and every few hours).
@@ -176,6 +182,9 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Quit => ("Quit Echo", None),
         Act::OpenPlanner => ("Planner", Some(PLANNERS.get(s.model as usize).map_or(ON_PC, |p| p.1))),
         Act::OpenKeys => ("API keys", None),
+        Act::OpenAsk => ("Ask me before", Some(if s.ask_more { "More things" } else { "Risky things" })),
+        Act::AskRisky => ("Risky things", Some("pay, send, delete")),
+        Act::AskMore => ("More things", Some("also closing apps")),
         Act::KeySave => ("Save", None),
         Act::Local => (ON_PC, None),
         Act::Haiku => (PLANNERS[0].1, None),
@@ -242,6 +251,10 @@ fn build(state: &State, open: Option<Act>, editing: Option<Act>) -> Vec<Row> {
                 rows.push(Row::Edit(k.0));
             }
         }
+    }
+    rows.push(Row::Expand(Act::OpenAsk));
+    if open == Some(Act::OpenAsk) {
+        rows.extend([Row::Sub(Act::AskRisky), Row::Sub(Act::AskMore)]);
     }
     rows.extend([Row::Line, Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
     rows
@@ -520,6 +533,14 @@ fn draw(m: &Menu, pen: &Pen) -> Result<Vec<(Hot, (f32, f32, f32, f32))>, String>
                 let ht = paint::text("experimental", 11.5 * k, 400, rw, false)?;
                 pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(white(0.45)));
             }
+            Row::Sub(a @ (Act::AskRisky | Act::AskMore)) => {
+                if (*a == Act::AskMore) == m.state.ask_more {
+                    let (dx, dy) = (x + 16.0 * k, y + rh / 2.0);
+                    pen.circle(dx, dy, 4.0 * k, accent(pen, &p, dx - 4.0 * k, dx + 4.0 * k));
+                }
+                let ht = paint::text(hint.unwrap_or(""), 11.5 * k, 400, rw, false)?;
+                pen.text(&ht, right - ht.width, y + (rh - ht.height) / 2.0, pen.solid(white(0.45)));
+            }
             Row::Sub(a) => {
                 let pick = PLANNERS.iter().position(|pl| match a {
                     Act::Haiku => pl.0 == "haiku",
@@ -610,7 +631,7 @@ fn choose(hot: Hot) {
                 m.state.autostart = !m.state.autostart;
                 (true, true)
             }
-            Act::OpenPlanner | Act::OpenKeys => {
+            Act::OpenPlanner | Act::OpenKeys | Act::OpenAsk => {
                 m.open = if m.open == Some(act) { None } else { Some(act) };
                 m.editing = None;
                 m.rows = build(&m.state, m.open, None);
@@ -642,6 +663,10 @@ fn choose(hot: Hot) {
                 m.editing = None;
                 m.rows = build(&m.state, m.open, None);
                 m.hover = None;
+                (true, true)
+            }
+            Act::AskRisky | Act::AskMore => {
+                m.state.ask_more = act == Act::AskMore;
                 (true, true)
             }
             Act::Haiku | Act::Luna | Act::Deep => {
@@ -860,5 +885,49 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         // SAFETY: default handling for everything else.
         _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The menu with one section open, drawn off screen (ECHO_MENU_PNG=folder saves the pictures).
+    #[test]
+    fn every_section_opens_and_shows_its_choice() {
+        let _ = freefall_windows::win::init();
+        for (name, open, more) in [("closed", None, false), ("ask-risky", Some(Act::OpenAsk), false), ("ask-more", Some(Act::OpenAsk), true)] {
+            let state = State { model: 0, keys: 1, ask_more: more, ..Default::default() };
+            let k = 2.0;
+            let m = Menu {
+                rows: build(&state, open, None),
+                state,
+                open,
+                k,
+                hwnd: HWND::default(),
+                owner: HWND::default(),
+                front: HWND::default(),
+                hover: None,
+                pos: (0, 0),
+                hits: Vec::new(),
+                surface: None,
+                tracking: false,
+                editing: None,
+                buf: Vec::new(),
+            };
+            let (w, h) = size(&m.rows, k);
+            let mut s = Surface::new_software(w.ceil() as i32, h.ceil() as i32).unwrap();
+            let mut hits = Vec::new();
+            s.draw(|pen| {
+                hits = draw(&m, pen)?;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(hits.len(), m.rows.iter().filter(|r| **r != Row::Line).count());
+            if let Ok(dir) = std::env::var("ECHO_MENU_PNG") {
+                paint::save_png(&s, &std::path::Path::new(&dir).join(format!("menu-{name}.png"))).unwrap();
+            }
+        }
+        assert_eq!(Act::from(Act::AskMore as usize), Some(Act::AskMore));
     }
 }

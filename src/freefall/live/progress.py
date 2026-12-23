@@ -126,7 +126,7 @@ class Try:
 
 
 _MOVES_ON = re.compile(r"press\s+(?:left|right|up|down|page\s?up|page\s?down)$", re.I)
-_LOOKS = re.compile(r"\s*(?:wait|read|remember|plan|check|note\.|inspect|file\.(?:list|read|find)|web\.read|pc\.info)\b", re.I)
+_LOOKS = re.compile(r"\s*(?:wait|read|remember|plan|check|note\.|screen\.|inspect|file\.(?:list|read|find)|web\.read|pc\.info)\b", re.I)
 
 
 class Progress:

@@ -812,7 +812,8 @@ impl Cards {
         args["id"] = ANSWER.into();
         args["text"] = text.chars().take(2000).collect::<String>().into();
         let question = text.ends_with(['?', '？']);
-        let end = if question { f64::INFINITY } else { now + (30. + 0.2 * text.chars().count() as f64).min(180.) };
+        // Time to read it, more to answer it; nobody should have to close it (user, 2026-12-23).
+        let end = now + if question { 120. } else { (14. + 0.1 * text.chars().count() as f64).min(90.) };
         self.list.retain(|c| c.id != ANSWER);
         self.put(&args, WorkArea::for_point(pointer), None, None, end, true, now);
         if let Some(c) = self.list.iter_mut().find(|c| c.id == ANSWER) {
@@ -1202,12 +1203,12 @@ mod tests {
         c.say("Paris is the capital of France.", 0., (10., 10.));
         c.say("Paris is the capital of France", 1., (10., 10.));
         assert_eq!((c.list.len(), c.list[0].born), (1, 0.), "the same words are not written twice");
-        assert!(c.list[0].end > 20. && c.list[0].end < 200.);
+        assert!(c.list[0].end > 12. && c.list[0].end < 30.);
         c.acting(10.);
         assert!(c.list[0].end <= 10.2);
         c.say("Which file do you mean?", 11., (10., 10.));
         assert_eq!(c.list.len(), 1);
-        assert_eq!(c.list[0].end, f64::INFINITY);
+        assert_eq!(c.list[0].end, 131.);
         c.acting(12.);
         assert_eq!(c.list[0].closing, None);
         c.answered(13.);

@@ -56,13 +56,13 @@ PLAN_FIRST = ('\n\nFirst write one line, plan "...", at most 15 words: what the 
               "Then write the next lines.")
 PLAN_LINE = r'''root ::= first (line "\n"){0,39} (line | stop) "\n"? END
 first ::= "plan \"" [^"\\\n]{3,140} "\"\n"'''
-_COMMAND = re.compile(r"\s*(?:(?:turn|rotate|spin)(?=\s+@)|click|double|drag|scroll|type|press|open|wait|read|plan|check|remember|fill|paste|select(?=\s+[\x22@])|do(?=\s+\x22)|done|ask|fail|pc\.info|web\.read|media|sound|\w+\.run|file\.)\b", re.I)
+_COMMAND = re.compile(r"\s*(?:(?:turn|rotate|spin)(?=\s+@)|click|double|drag|scroll|type|press|open|wait|read|plan|check|remember|fill|paste|select(?=\s+[\x22@])|do(?=\s+\x22)|done|ask|fail|pc\.info|web\.read|screen\.draw|media|sound|\w+\.run|file\.)\b", re.I)
 
 # What a planner's reply may look like (llama.cpp grammar): command lines and nothing else. Without it Inkling often
 # wrote what it was about to do instead of doing it, a lost step each time (long_contacts, 2026-12-22: 10 of 24).
 LINES = r"""root ::= (line "\n"){0,39} (line | stop) "\n"? END
 stop ::= ("done" | "ask" | "fail") " " str
-line ::= one | "fill" (" each" (" " str){3,60} | (" " str " " str){1,24}) | "press " [^"\n]{1,40} | ("click" | "double") " " at | "drag " at " " (at | way (" " way)? | "until " ("-"? num ("." num)? | str " is in front")) | scroll | "next click " at | wait | read | "check " num | file | "web.read" (" " str){1,9} | script | "pc.info" | "echo.update" | ("note." ("show" | "update" | "hide") " {" | "premiere.timeline ") [^\n]+
+line ::= one | "fill" (" each" (" " str){3,60} | (" " str " " str){1,24}) | "press " [^"\n]{1,40} | ("click" | "double") " " at | "drag " at " " (at | way (" " way)? | "until " ("-"? num ("." num)? | str " is in front")) | scroll | "next click " at | wait | read | "check " num | file | "web.read" (" " str){1,9} | script | "pc.info" | "echo.update" | "screen.draw " str " " str " keep"? | ("note." ("show" | "update" | "hide") " {" | "premiere.timeline ") [^\n]+
 one ::= ("open" | "type" | "paste" | "plan" | "remember" | "menu") " " str | "select " str (" to " str)? (" " [2-9])? | "click " at (" x" num | " until " str)
 scroll ::= "scroll " ("to " at | (at " ")? ("up" | "down" | "left" | "right") (" " num | " until " str)?)
 wait ::= "wait" (" for " str | " gone " str)? (" " num)?
