@@ -86,7 +86,7 @@ PARTS = (
     ("paste ", 'paste "Name\\tPrice\\nLamp\\t12"   many cells or lines at once into the sheet or document (\\t next cell, \\n next row); click the first cell before it'),
     ("select ", 'select "first words" to "last words"   marks exactly this part of a text (a short one: select "the words"); then press ctrl+b, press ctrl+c or type "new words"'),
     ("plan ", ""), ("check ", ""),
-    ("note.show", 'note.show {"id":"n1","text":"1. Open\\n2. Save","x":78,"y":20,"size":"md","color":"echo","target":"Button"}   a card on the screen for the user, x and y in %, target draws an arrow to it   note.update {"id":"n1","x":82}   note.hide {"id":"all"}'),
+    ("note.show", 'note.show {"id":"n1","text":"1. Open\\n2. Save"}   text on the user\'s screen in a card, few words a line; Echo gives it its look and a free spot. Add one of these only when the user names it: "pos":"top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right|free", "size":"bigger|smaller" or a number (32), "color" (letters), "bg" (card), "font":"handwritten", "bold":true, "align":"center", "minutes":10, "target":"Button" (an arrow to it)   note.update {"id":"n1","color":"red"} changes only what it names, "dx":-8 moves it left   note.hide {"id":"all"}   After note lines alone: done "Done."'),
     ("note.", ""),
     ("echo.update", "echo.update   updates Echo itself, alone in the reply: only when the user asks for an update and neither the request nor the screen points to something else (an app, a game, a driver, Windows)"),
     ("- Spreadsheets:", "- Sheets: numbers plain, units only in the header, one currency in a column; in a Spanish or other European sheet the decimal mark is a comma. Select the table with its header before a chart."),

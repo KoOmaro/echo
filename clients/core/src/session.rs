@@ -1070,16 +1070,14 @@ impl<T: Transport> Client<T> {
             if shape == "note_hide" {
                 let id = p["id"].as_str().unwrap_or("all");
                 if let Some(o) = self.overlay.as_mut() {
-                    if id.is_empty() || id.eq_ignore_ascii_case("all") {
-                        o.clear();
-                    } else {
-                        let _ = o.draw(crate::overlay::Ink {
-                            shape: "erase".into(),
-                            args: serde_json::json!({ "id": id }),
-                            mapping,
-                            ttl_ms: 100,
-                        });
-                    }
+                    // Text cards and drawings: `clear` alone would leave the cards.
+                    let id = if id.is_empty() { "all" } else { id };
+                    let _ = o.draw(crate::overlay::Ink {
+                        shape: "erase".into(),
+                        args: serde_json::json!({ "id": id }),
+                        mapping,
+                        ttl_ms: 100,
+                    });
                 }
                 return Ok(());
             }

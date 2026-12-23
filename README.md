@@ -78,9 +78,10 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 - **Click by name, and warnings**: say "click Export" or "File, then Save As" and Echo clicks straight away when that name is on screen, in any app. When a warning pops up, it reads it, fixes the cause and carries on.
 - **Menus, scrolling, switches**: goes through a whole menu path (File > Export > ...) in one step, scrolls pages and lists, and reads what a field holds and whether a switch is on. If a button ignores a click, Echo presses it another way once.
 - **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
+- **Text cards**: what Echo says shows in a card on a free part of the screen. Ask it to write something there, then to make it bigger, change its colour or font, or move it. Drag a card or close it with the X; it also leaves by itself.
 - **Companion Cursor & Top Orb**:
   - Minimal floating top orb with smooth mic-reactive breathing and zero screen-clutter text underneath.
-  - Gradient companion cursor with a single contextual bubble or playful *Thinking* pill, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.
+  - Gradient companion cursor with a playful *Thinking* animation, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.
   - Agent-controlled **on-screen floating note cards** (`note.show` / `note.update` / `note.hide`) for checklists, reminders, and visual callouts.
 - **Natural On-Device Voice**: Local CPU speech recognition (**Parakeet v3**) with Adaptive End-of-Turn detection + local 24 kHz neural voice (**Kokoro-82M ONNX** with GPL-free `misaki[en]` dictionary G2P).
 - **Self-Control Commands**: Say *"hide yourself"*, *"show yourself"* (or *"unhide"*, *"come back"*), *"stop listening"*, *"be quiet"*, *"unmute"*, or *"clear notes"* (English or Spanish) to control Echo directly without touching your active app.
@@ -99,12 +100,14 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 
 | | Passed, of 65 | | Median time | Average time |
 | :--- | ---: | ---: | ---: | ---: |
-| Skydive, build 1002552 | 63 | 96.9% | 5.3 s | 6.3 s |
-| **Echo 1.0.5, Claude Haiku 5.5** | 58 | 89.2% | 4.5 s | 9.2 s |
-| Freefall 9f629e4, GPT-6 Luna | 50 | 76.9% | 2.7 s | 6.5 s |
-| Echo 1.0.5, Qwen4 (experimental, on your PC) | 47 | 72.3% | 3.6 s | 6.1 s |
+| Skydive, build 1002552 (cloud) | 63 | 96.9% | 5.3 s | 6.3 s |
+| **Echo 1.0.5, Claude Haiku 5.5 (API key)** | 58 | 89.2% | 4.5 s | 9.2 s |
+| Freefall 9f629e4, GPT-6 Luna (API key) | 50 | 76.9% | 2.7 s | 6.5 s |
+| Echo 1.0.5, Qwen4 (fully local, no API key, experimental) | 47 | 72.3% | 3.6 s | 6.1 s |
 
 **Skydive is ahead, by 5 tasks.** Echo passed 8 more than Freefall, but on tasks Echo was improved on, so that doesn't show Echo is better in general.
+
+**Fully local, Echo comes close to Freefall on an API key:** 47 against 50. LiveStage ran Freefall with GPT-6 Luna, a cloud model.
 
 **Echo isn't the quick one here.** Times are for passed tasks only. Echo's median with Claude Haiku 5.5 is 4.5 s, but its average is 9.2 s, worse than Skydive's 6.3 s and Freefall's 6.5 s: a few tasks took Echo very long. The clocks also start at different moments in our test and in LiveStage's, so take the times as a rough guide, not as a ranking.
 

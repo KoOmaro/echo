@@ -50,9 +50,9 @@ drag @"the slider handle" until 37   a slider: Echo drags until the number besid
 drag @"the globe" until "Japan" is in front   to turn a cube, globe or 3D view, or move a map: Echo watches it and turns until that part is in front. Better than guessing distances
 scroll down 10 | scroll up 10 | scroll @"an item in the list" down 10   turn the mouse wheel 10 notches (5 is about half a page, 10 a whole one) over the page, or over that list or panel: name an item INSIDE it, never the page's title or tab. scroll to @"name" brings that item into view
 select "first words" to "last words"   mark exactly this part of a page, note, mail or document (a short one: select "the words"; the second place they stand: select "the words" 2), then work on it: press ctrl+b, press ctrl+c, type "new words". Never drag over text
-note.show {"id":"n1","text":"1. Step one\\n2. Step two","x":78,"y":20,"size":"md","color":"echo"}   place a dark-glass floating text card on screen (x/y are 0-100% screen coords; size: sm|md|lg|xl or 12-48; color: echo|pink|purple|peach|red|orange|yellow|green|blue|cyan|white|#RRGGBB; optional "target":"Button" or "arrow_x"/"arrow_y" draws a pointer arrow to that spot; multiple notes allowed with distinct ids)
-note.update {"id":"n1","size":"lg","x":82,"y":15,"color":"red"}   move, resize, recolor, or edit an existing on-screen note (only specify fields to change; omit id to update the most recent note)
-note.hide {"id":"n1"}      remove one on-screen note by id, or {"id":"all"} to clear all notes
+note.show {"id":"tips","text":"1. Fresh beans\\n2. Grind just before\\n3. Clean water"}   put text on the user's screen in a card of its own: when they ask to see, write or keep something on screen, or to be shown where something is. Few words a line. Write exactly these two fields: Echo gives it its look (black on white) and an empty spot. Several cards may stand (own id each). ONLY when the user names a look or a place, add that one field: "pos":"top-left|top|top-right|left|center|right|bottom-left|bottom|bottom-right|free" (free = look for another empty spot) or "x","y" (middle of the card, 0-100% of the screen); "size":"sm|md|lg|xl|bigger|smaller" or a number (md = 32); "color" (the letters) and "bg" (the card), a name or #RRGGBB; "font": any installed font, or handwritten|serif|mono; "bold", "italic": true|false; "align":"left|center|right"; "width": 0-100% of the screen; "opacity": 0-100 of the card; "minutes": how long it stays (10). "target":"Save button" draws an arrow to that thing
+note.update {"id":"tips","size":"bigger","color":"red"}   change a card on screen: name only what changes, the rest and its place stay. "dx","dy" move it by % of the screen ("a bit to the left" = "dx":-8). Without id: the last card. id "answer" is what you said last
+note.hide {"id":"tips"}   take a card away; {"id":"all"} takes all. After note lines alone: done "Done."
 file.mkdir "Desktop\\Echo Test"                 make a folder (parents too; several names in quotes = several folders)
 file.write "Documents\\Trip\\list.txt" "milk\\neggs"   make a NEW text file with this text (\\n = new line); never overwrites
 file.move "C:\\Trip\\*.jpg" "C:\\Trip\\Photos"        move a file, a folder or, with *, many at once (*.jpg;*.png = both kinds); the folder is made for you. Sorting a folder = ONE reply with one line for each kind
@@ -299,7 +299,8 @@ _BY_SCRIPT = re.compile(r"blender|\b3d\b|photoshop|after ?effects|sheet|excel|xl
 _SECTIONS = (
     (lambda ln: ln.startswith("note."),
      re.compile(r"show me|where|how (?:do|can|to)|point|arrow|circle|highlight|\bnotes?\b|mark|explain|teach|guide|"
-                r"tutorial|step by step|remind|mu[eé]strame|d[oó]nde|c[oó]mo|ense[nñ]a|se[nñ]ala|nota", re.I)),
+                r"tutorial|step by step|remind|\bcards?\b|on (?:the |my )?screen|bigger|smaller|larger|colou?rs?\b|\bfonts?\b|\btext\b|\bbold\b|italic|handwrit|"
+                r"(?:move|make|put|turn|change|hide|clear|close|remove|take) (?:it|that|this|them|those|these)\b|get rid|pantalla|tarjeta|letra|texto|m[aá]s (?:grande|peque)|mu[eé]strame|d[oó]nde|c[oó]mo|ense[nñ]a|se[nñ]ala|nota", re.I)),
     (lambda ln: ln.startswith(("file.", "  (file.* lines", "- Folders and files:")),
      re.compile(r"file|folder|director|\.(?:txt|md|csv|json|png|jpe?g|gif|pdf|docx?|xlsx?|pptx?|zip|mp[34])\b|"
                 r"desktop|documents|downloads|pictures|photos|music|videos|copy|move|rename|save|zip|list|sort|organi[sz]e|tidy|undo|put (?:it|them|that) back|"
@@ -346,8 +347,11 @@ def offered(line: str, goal: str) -> bool:
     return not any(is_part(line) and not want.search(goal or "") for is_part, want in _SECTIONS)
 
 
-def system_for(goal: str) -> str:
-    """SYSTEM without the sections this request does not need."""
+def system_for(goal: str, cards: bool = False) -> str:
+    """SYSTEM without the sections this request does not need. `cards`: the user has asked
+    for text on the screen, and it is still there."""
+    if cards:
+        goal = f"{goal or ''} note"
     keep = []
     for ln in SYSTEM.split("\n"):
         if any(is_part(ln) and not want.search(goal or "") for is_part, want in _SECTIONS):
@@ -417,6 +421,7 @@ class Planner:
         self.goal = goal.strip()
         self.tips = tips or []
         self.notes_context: str = ""
+        self.cards = False  # text the user asked for stands on the screen
         self.history: list[str] = []
         self.dead: list[str] = []  # the last lines that changed nothing on screen
         self.tried = ""  # a way that is used up, or a round that leads nowhere (progress.py)
@@ -537,7 +542,7 @@ class Planner:
         parts.append("Write the next lines. " + GO_ON)
         parts = in_prompt(parts, self.map_log, self.map_now, self.map_ready)
         return [
-            {"role": "system", "content": system_for(self.goal)},
+            {"role": "system", "content": system_for(self.goal, self.cards)},
             {"role": "user", "content": [
                 {"type": "image_url", "image_url": {"url": url}},
                 {"type": "text", "text": "\n\n".join(parts)},

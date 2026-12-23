@@ -916,6 +916,8 @@ class LocalLiveBackend:
                     pass
             if getattr(self.host, "_screen_notes", None):
                 self.host._screen_notes.clear()
+            if action == "clear_ui":
+                await self._q.put(LiveEvent("transcript_out", text="Done."))  # else the request never ends
             await self._q.put(LiveEvent("turn_complete"))
             return
         if action == "update_echo":
@@ -936,7 +938,11 @@ class LocalLiveBackend:
         if done:
             self._busy = False
         await self._q.put(LiveEvent("transcript_out", text=text))
-        if self.tts is not None and not getattr(self, "_muted", False):
+        if (said := getattr(self.host, "said_on_screen", None)) is not None:
+            said(text)
+        # A bare "Done." is never spoken ("that's annoying", 2026-12-23): the check by the arrow is enough.
+        bare = text.strip().rstrip(".!").lower() in ("done", "all done", "hecho", "listo")
+        if self.tts is not None and not bare and not getattr(self, "_muted", False):
             try:
                 pcm = await self.tts(text)
                 for i in range(0, len(pcm), 9600):  # 200 ms chunks at 24 kHz
@@ -1022,7 +1028,10 @@ class LocalLiveBackend:
                 await self._say(f"I couldn't finish that: {summary[:200].rstrip('.') or 'it did not work'}.")
         elif phase == "done":
             if result.get("ok") and not result.get("unverified"):
-                await self._say(_short_done_reply(getattr(self, "_summary", ""), self._goal))
+                said = getattr(self, "_summary", "").strip()
+                # Only talked (a greeting, a remark): the answer stays as it is. "Sorry you had such a long
+                # day." was followed by "Done." (2026-12-23).
+                await self._say("Done." if result.get("cards") else said if said and result.get("talk") else _short_done_reply(said, self._goal))
             elif result.get("ok"):
                 await self._say("I couldn't confirm whether it worked.")
             elif self._tries < (POPUP_RETRIES if result.get("popup") else RETRIES):

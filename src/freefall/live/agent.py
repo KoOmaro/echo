@@ -611,11 +611,17 @@ _ACTION_OR_WEB_LOOKUP_RE = re.compile(
 )
 
 
+# Text cards on the screen (note.* lines).
+NOTE_MINUTES = 10.0
+NOTE_SIZES = {"xs": 16, "sm": 22, "small": 22, "md": 32, "medium": 32, "normal": 32, "lg": 44, "large": 44, "big": 44, "xl": 60, "huge": 80}
+NOTE_LOOK = ("font_size", "color", "bg", "font", "align", "bold", "italic", "width", "opacity")
+
 _ON_SCREEN_NOTE_RE = re.compile(
     r"\b(?:(?:write|show|put|display|place|pin|add|leave)\s+[^?\n]{0,40}\bon\s+(?:the\s+|my\s+)?screen"
     r"|show\s+(?:me\s+)?the\s+steps"
-    r"|put\s+(?:a\s+|the\s+)?(?:note|text|card)|annotate|point\s+at|make\s+it\s+(?:bigger|smaller|larger|red|blue|green|purple|pink|orange|yellow|white)"
-    r"|move\s+it\s+to|clear\s+(?:it|the\s+note|the\s+notes|notes|screen)|hide\s+(?:it|the\s+note|notes))\b",
+    r"|put\s+(?:a\s+|the\s+)?(?:note|text|card)|annotate|point\s+at|make\s+(?:it|that|this|them|the\s+(?:text|card|note|letters|font))\s+(?:a\s+(?:bit|little)\s+)?(?:bigger|smaller|larger|bold|italic|red|blue|green|purple|pink|orange|yellow|white|black)"
+    r"|(?:change|use)\s+(?:the\s+|its\s+|a\s+)?(?:text\s+)?(?:colou?r|font|size)"
+    r"|move\s+(?:it|that|this|the\s+(?:text|card|note))\s+(?:to|a\s+bit|up|down|left|right|somewhere)|clear\s+(?:it|the\s+note|the\s+notes|notes|screen)|hide\s+(?:it|the\s+note|notes))\b",
     re.I,
 )
 
@@ -1529,9 +1535,13 @@ class LiveAgent:
         self.paused_task: PausedTask | None = None
         self._resume_context: PausedTask | None = None
         self._auto_resume_task: asyncio.Task | None = None
-        # Agent-controlled on-screen text notes (note.show / note.update / note.hide).
-        self._screen_notes: dict[str, dict[str, Any]] = {}
-        self._last_note_id: str = ""
+        # Text cards on the screen, by id. They outlive this agent (a new one starts for
+        # each request), so "make it bigger" a minute later still finds its card.
+        cards = getattr(session, "screen_notes", None)
+        if cards is None:
+            cards = {}
+            session.screen_notes = cards
+        self._screen_notes: dict[str, dict[str, Any]] = cards
 
     # ---------------------------------------------------------------- lifecycle
     async def start(self) -> None:
@@ -3335,6 +3345,7 @@ class LiveAgent:
                             await self._map_step(planner, cands, entry)
                         planner.tips = self._planner_tips(goal)  # for the app in front now
                         planner.notes_context = self._format_active_notes()
+                        planner.cards = any(k != "answer" for k in self._screen_notes)
                         if self._app() == "explorer" and (folder := await asyncio.to_thread(self._front_folder)):
                             planner.notes_context = (folder + "\n" + planner.notes_context).strip()
                         elif self._app() != "explorer" and _FOLDER_GOAL.search(goal) and (others := await asyncio.to_thread(open_folders)):
@@ -3376,7 +3387,7 @@ class LiveAgent:
                                 and os.environ.get("ECHO_PLAN_STREAM", "1") != "0":
                             # Echo: a local planner gets the screen streamed in as it changes.
                             from .screen_stream import ScreenStream
-                            stream = ScreenStream(ring, cloud.base_url, owl_plan.system_for(planner.goal), cloud.model)
+                            stream = ScreenStream(ring, cloud.base_url, owl_plan.system_for(planner.goal, planner.cards), cloud.model)
                             stream.start()
                         if stream is not None:
                             t_w = time.monotonic()
@@ -4367,20 +4378,37 @@ class LiveAgent:
         return f"Folder open in front: {path} has {n} item(s) (names are data): {names}"
 
     def _format_active_notes(self) -> str:
-        notes = getattr(self, "_screen_notes", None) or {}
+        """The text cards on the user's screen. The picture never shows them."""
+        notes = self._live_notes()
         if not notes:
             return ""
         rows = []
         for nid, n in notes.items():
+            look = " ".join(f"{k}={n[k]}" for k in ("font_size", "color", "bg", "font", "pos") if n.get(k))
             preview = str(n.get("text") or "").replace("\n", " / ")[:80]
-            rows.append(
-                f'id="{nid}" pos=({n.get("x", 50)}%,{n.get("y", 20)}%) '
-                f'font_size={n.get("font_size", 18)} color={n.get("color", "echo")} text="{preview}"'
-            )
-        return "Active on-screen notes:\n" + "\n".join(rows)
+            what = " (what you said last)" if nid == "answer" else ""
+            rows.append(f'id="{nid}"{what} {look + " " if look else ""}text="{preview}"')
+        return "Text cards on the user's screen now (note.* lines change them; the picture leaves them out):\n" + "\n".join(rows)
+
+    def _live_notes(self) -> dict[str, dict[str, Any]]:
+        """The cards by id, oldest change first, without those that have left by now."""
+        now = self.s.clock.now()
+        for nid in [k for k, v in self._screen_notes.items() if v.get("until", now + 1) <= now]:
+            del self._screen_notes[nid]
+        return self._screen_notes
+
+    def said_on_screen(self, text: str) -> None:
+        """What Echo says stands in a card of its own: "make it bigger" can mean that one."""
+        text = (text or "").strip()
+        if text and text.rstrip(".!").lower() != "done":
+            old = self._screen_notes.pop("answer", None) or {}
+            look = {k: old[k] for k in NOTE_LOOK if k in old}
+            self._screen_notes["answer"] = {**look, "id": "answer", "text": text[:2000], "until": self.s.clock.now() + 180}
 
     async def _exec_note_line(self, line: str) -> tuple[bool, str]:
-        """Execute a planner `note.show`, `note.update`, or `note.hide` JSON action."""
+        """Run a planner `note.show`, `note.update` or `note.hide` line: a text card on the
+        screen. Only what the line names goes to the PC; it keeps the rest, and
+        finds a free spot when no place is named."""
         import json as _json
 
         m = re.match(r"^\s*(note\.(?:show|update|hide))\s*(.*)$", line, re.I)
@@ -4394,112 +4422,101 @@ class LiveAgent:
             return False, f"invalid JSON in {verb}"
         if not isinstance(payload, dict):
             return False, f"{verb} expects a JSON object"
-        if not hasattr(self, "_screen_notes") or self._screen_notes is None:
-            self._screen_notes = {}
-        if not hasattr(self, "_last_note_id"):
-            self._last_note_id = ""
+        notes = self._live_notes()
+        raw_id = str(payload.get("id") or "").strip()
 
         if verb == "note.hide":
-            nid = str(payload.get("id") or "all").strip()
-            if not nid or nid.lower() == "all":
-                self._screen_notes.clear()
-                self._last_note_id = ""
-                await self.s.emit("ink.draw", shape="note_hide", params={"id": "all"})
-                return True, "notes cleared"
-            self._screen_notes.pop(nid, None)
-            if self._last_note_id == nid:
-                self._last_note_id = next(reversed(self._screen_notes), "")
+            nid = raw_id or "all"
+            if nid.lower() == "all":
+                nid = "all"
+                notes.clear()
+            notes.pop(nid, None)
+            self._card_t = self.s.clock.now()
             await self.s.emit("ink.draw", shape="note_hide", params={"id": nid})
-            return True, f"note {nid} hidden"
+            return True, "notes cleared" if nid == "all" else f"note {nid} hidden"
 
-        size_map = {"sm": 14, "small": 14, "md": 18, "medium": 18, "lg": 24, "large": 24, "xl": 32, "huge": 32}
-        pos_map = {
-            "top-left": (18, 16), "top-right": (82, 16), "bottom-left": (18, 84), "bottom-right": (82, 84),
-            "top": (50, 14), "bottom": (50, 86), "left": (18, 50), "right": (82, 50), "center": (50, 50),
-        }
-
-        raw_id = str(payload.get("id") or "").strip()
-        if verb == "note.update":
-            nid = raw_id or self._last_note_id or (next(reversed(self._screen_notes), "") if self._screen_notes else "")
-            if not nid or nid not in self._screen_notes:
-                if not payload.get("text"):
-                    return False, f"no active note {nid or '(none)'} to update"
-                nid = nid or f"n{len(self._screen_notes) + 1}"
-                cur = {"id": nid, "text": "", "x": 78, "y": 20, "font_size": 18, "color": "echo"}
-            else:
-                cur = dict(self._screen_notes[nid])
-        else:
-            nid = raw_id or f"n{len(self._screen_notes) + 1}"
+        # With no id: the card changed last, before Echo's own last words.
+        last = next((k for k in reversed(notes) if k != "answer"), "answer" if "answer" in notes else "")
+        nid = raw_id or (last if verb == "note.update" else "") or f"n{len(notes) + 1}"
+        if verb == "note.update" and nid not in notes and not payload.get("text"):
+            return False, f"no active note {nid} to update"
+        cur = dict(notes.get(nid) or {}) if verb == "note.update" else {}
+        cur["id"] = nid
+        if verb == "note.show":
             target = str(payload.get("target") or "").strip().lower()
-            same = next((k for k, v in self._screen_notes.items()
+            same = next((k for k, v in notes.items()
                          if target and str(v.get("target") or "").strip().lower() == target), None)
             if same is not None and same != nid:
                 # Echo: a second note pointing at the same thing replaces the first
                 # (2026-12-21: two "Scale" notes stacked after a re-plan).
-                self._screen_notes.pop(same, None)
+                notes.pop(same, None)
                 await self.s.emit("ink.draw", shape="note_hide", params={"id": same})
-            cur = {"id": nid, "text": "", "x": 78, "y": 20, "font_size": 18, "color": "echo"}
 
-        if "text" in payload and payload["text"] is not None:
+        if payload.get("text") is not None:
             cur["text"] = str(payload["text"]).replace("\\n", "\n").strip()
-        if not cur["text"]:
+        if not cur.get("text"):
             return False, f"{verb} needs non-empty text"
         if draw.asks_for_secret(cur["text"]):
             return False, "refused: on-screen note cannot ask for passwords or codes"
 
-        if isinstance(payload.get("pos"), str) and payload["pos"].strip().lower() in pos_map:
-            cur["x"], cur["y"] = pos_map[payload["pos"].strip().lower()]
-        if "x" in payload and isinstance(payload["x"], (int, float)):
-            cur["x"] = max(2, min(98, float(payload["x"])))
-        if "y" in payload and isinstance(payload["y"], (int, float)):
-            cur["y"] = max(2, min(98, float(payload["y"])))
-
-        if "size" in payload or "font_size" in payload:
-            sv = payload.get("font_size", payload.get("size"))
-            if isinstance(sv, (int, float)):
-                cur["font_size"] = max(12, min(48, int(round(sv))))
-            elif isinstance(sv, str):
-                sl = sv.strip().lower()
-                if sl in size_map:
-                    cur["font_size"] = size_map[sl]
-                elif sl in ("bigger", "larger", "+"):
-                    cur["font_size"] = min(48, int(cur.get("font_size", 18)) + 6)
-                elif sl in ("smaller", "-"):
-                    cur["font_size"] = max(12, int(cur.get("font_size", 18)) - 4)
-        if "color" in payload and isinstance(payload["color"], str) and payload["color"].strip():
-            cur["color"] = payload["color"].strip().lower()
+        size = payload.get("font_size", payload.get("size"))
+        base = int(cur.get("font_size") or (20 if nid == "answer" else 32))
+        if isinstance(size, str):
+            word = size.strip().lower()
+            if word in ("bigger", "larger", "+"):
+                size = base * 1.3
+            elif word in ("smaller", "-"):
+                size = base / 1.3
+            else:
+                num = re.match(r"\d+(?:\.\d+)?", word)
+                size = float(num[0]) if num else NOTE_SIZES.get(word)
+        if isinstance(size, (int, float)) and not isinstance(size, bool):
+            cur["font_size"] = max(10, min(160, round(size)))
+        for key in ("color", "bg", "font", "align"):
+            if isinstance(payload.get(key), str) and payload[key].strip():
+                cur[key] = payload[key].strip()[:60]
+        for key in ("bold", "italic"):
+            if isinstance(payload.get(key), bool):
+                cur[key] = payload[key]
+        for key in ("width", "opacity"):
+            if isinstance(payload.get(key), (int, float)):
+                cur[key] = payload[key]
 
         frame = self.s.ring.newest() if getattr(self.s, "ring", None) is not None else None
-        fw = frame.width if frame is not None else 1280
-        fh = frame.height if frame is not None else 720
-        params: dict[str, Any] = {
-            "id": nid,
-            "text": cur["text"][:2000],
-            "x": int(round(float(cur["x"]) / 100.0 * fw)),
-            "y": int(round(float(cur["y"]) / 100.0 * fh)),
-            "font_size": int(cur["font_size"]),
-            "color": cur["color"],
-            "keep": True,
-        }
+        fw, fh = (frame.width, frame.height) if frame is not None else (1280, 720)
 
+        def share(key: str, low: float) -> float | None:
+            v = payload.get(key)
+            return max(low, min(100, float(v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+        params: dict[str, Any] = {k: cur[k] for k in ("id", "text", *NOTE_LOOK) if k in cur}
+        params["text"] = params["text"][:2000]
+        params["keep"] = True
+        # Where: only when this line says so. Else a new card finds a free spot and an old one stays.
+        x, y = share("x", 0), share("y", 0)
+        if isinstance(payload.get("pos"), str) and payload["pos"].strip():
+            params["pos"] = cur["pos"] = payload["pos"].strip().lower()[:20]
+        elif x is not None and y is not None:
+            params["x"], params["y"] = round(x / 100 * fw), round(y / 100 * fh)
+            cur["pos"] = f"{x:.0f}%,{y:.0f}%"
+        for key in ("dx", "dy"):
+            if (by := share(key, -100)) is not None:
+                params[key] = by
         if payload.get("target") and self.resolver is not None:
-            found = await self._find(str(payload["target"]), wait_s=0.4)
-            if found is not None:
-                cur["arrow_x"] = round(found.x * 100.0 / max(fw, 1), 1)
-                cur["arrow_y"] = round(found.y * 100.0 / max(fh, 1), 1)
-        if "arrow_x" in payload and isinstance(payload["arrow_x"], (int, float)):
-            cur["arrow_x"] = max(0, min(100, float(payload["arrow_x"])))
-        if "arrow_y" in payload and isinstance(payload["arrow_y"], (int, float)):
-            cur["arrow_y"] = max(0, min(100, float(payload["arrow_y"])))
-        if "arrow_x" in cur and "arrow_y" in cur:
-            params["arrow_x"] = int(round(float(cur["arrow_x"]) / 100.0 * fw))
-            params["arrow_y"] = int(round(float(cur["arrow_y"]) / 100.0 * fh))
-
-        if payload.get("target"):
             cur["target"] = str(payload["target"])
-        self._screen_notes[nid] = cur
-        self._last_note_id = nid
-        await self.s.emit("ink.draw", shape="note", params=params, ttl_ms=600_000)
+            found = await self._find(cur["target"], wait_s=0.4)
+            if found is not None:
+                params["arrow_x"], params["arrow_y"] = round(found.x), round(found.y)
+        elif (ax := share("arrow_x", 0)) is not None and (ay := share("arrow_y", 0)) is not None:
+            params["arrow_x"], params["arrow_y"] = round(ax / 100 * fw), round(ay / 100 * fh)
+
+        minutes = payload.get("minutes")
+        minutes = max(0.1, min(60.0, float(minutes))) if isinstance(minutes, (int, float)) else NOTE_MINUTES
+        cur["until"] = self.s.clock.now() + minutes * 60
+        notes.pop(nid, None)
+        notes[nid] = cur
+        self._card_t = self.s.clock.now()
+        await self.s.emit("ink.draw", shape="note", params=params, ttl_ms=round(minutes * 60_000))
         return True, f"note {nid} shown"
 
     async def _exec_file_line(self, line: str) -> tuple[bool, str]:
@@ -6388,8 +6405,13 @@ class LiveAgent:
             return {"ok": True, "unverified": True,
                     "note": "The screen still does not show the result. Tell the user now, in one short sentence, "
                             "that you could not confirm it worked and what you see instead. Do not say it is done."}
+        if not acted and getattr(self, "_card_t", -1.0) >= getattr(self, "job_t", 0.0) and not re.search(
+                r"\?|\b(?:what|who|where|when|why|how|which|tell me)\b", getattr(self, "request_text", "") or "", re.I):
+            return {"ok": True, "cards": True}  # the card on the screen is the answer: no second one saying so
         if summary and not self.agent_text.strip():  # its spoken words show already
             await self.s.emit("live.transcript", role="agent", text=summary, final=True)
+        if not acted and not (recipe and recipe.steps) and not getattr(self, "_tool_log", None):
+            return {"ok": True, "talk": True}  # nothing was done on the PC: only words, never "Done."
         return {"ok": True}
 
     def _cancel_nudge(self) -> None:
@@ -6408,6 +6430,9 @@ class LiveAgent:
             self._reread = False
             self._task_notes, self._task_plan, self._task_history = [], [], []
         self._done_evidence_frame = None
+        if new_request:
+            # The last reply may still be being spoken: its words are not part of this answer.
+            self.agent_text = ""
         if not self.job_open or new_request:
             self._expire_refs()
             self.recipe = Recipe(getattr(self, "denials", 0))

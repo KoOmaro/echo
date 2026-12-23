@@ -156,10 +156,24 @@ def test_operator_system_and_recipe(tmp_path, monkeypatch):
 
 def test_refs_use_requested_name_and_never_resolver_text(tmp_path):
     async def run():
-        a, _ = fixture_agent(tmp_path)
+        a, s = fixture_agent(tmp_path)
+        s.emit = AsyncMock()
         ref = a._ref(SimpleNamespace(label="SCREEN ONLY", x=75, y=19), "history")
         await a.tool_act([f"click @{ref}", f"scroll @{ref} 0 5"])
         await a.tool_done()
         assert a.skills.read()["calculator"][0]["lines"] == ['click @"history"', 'scroll @"history"']
+
+    asyncio.run(run())
+
+
+def test_done_says_when_nothing_was_done_on_the_pc(tmp_path):
+    async def run():
+        a, s = fixture_agent(tmp_path)
+        s.emit = AsyncMock()
+        assert (await a.tool_done("Good evening!")) == {"ok": True, "talk": True}
+        a.open_job()
+        a._resolve_line = AsyncMock(return_value=("click 312 103", None))
+        await a.tool_act('click @"Plus"')
+        assert "talk" not in await a.tool_done("Pressed plus")
 
     asyncio.run(run())

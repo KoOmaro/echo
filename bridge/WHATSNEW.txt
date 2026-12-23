@@ -1,7 +1,6 @@
 New in 1.0.5
-•  I sort files in seconds
-•  I make spreadsheets and slides
+•  I handle longer, more complex tasks
+•  I write on your screen: resize, recolour or move it
+•  I sort files, make sheets and slides
 •  I click and drag more exactly
-•  I leave a page by mistake less often
-•  "Echo, stop" stops me now
 •  One API key is enough: Anthropic, OpenAI or DeepSeek

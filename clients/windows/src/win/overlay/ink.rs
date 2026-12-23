@@ -20,7 +20,8 @@ impl Layer {
     }
 
     pub fn add(&mut self, ink: Ink, now: f64) {
-        if self
+        if ink.shape != "erase"
+            && self
             .entries
             .first()
             .is_some_and(|(i, _)| i.mapping.region != ink.mapping.region)
@@ -145,7 +146,7 @@ fn canvas(w: i32, h: i32) -> Result<(HWND, Surface), String> {
             None,
         )
         .map_err(|e| e.to_string())?;
-        // Demo recordings only (ECHO_SHOW_OVERLAY_IN_CAPTURE=1): notes show in captures.
+        // Demo recordings only (ECHO_SHOW_OVERLAY_IN_CAPTURE=1): drawings show in captures.
         if crate::win::overlay::show_overlay_in_capture() {
         } else if let Err(e) = SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE) {
             let _ = DestroyWindow(hwnd);
@@ -169,7 +170,6 @@ fn render_ink(p: &Pen, i: &Ink, alpha: f32) -> Result<(), String> {
     let mut x = (num(a, "x") + 0.5) * sx;
     let mut y = (num(a, "y") + 0.5) * sy;
     let color_name = a["color"].as_str().unwrap_or("").trim().to_ascii_lowercase();
-    let use_echo_gradient = color_name.is_empty() || color_name == "echo" || color_name == "gradient";
     let color = match color_name.as_str() {
         "red" => 0xe5484d,
         "green" => 0x20cf81,
@@ -192,99 +192,6 @@ fn render_ink(p: &Pen, i: &Ink, alpha: f32) -> Result<(), String> {
     let white = Rgba::hex(0xffffff, alpha);
     let weight = if a["width"].is_number() { num(a, "width") } else { 3. } * k;
     let label = a["label"].as_str().or(a["text"].as_str()).unwrap_or("").to_string();
-    if i.shape == "note" {
-        if label.is_empty() {
-            return Ok(());
-        }
-        let font_pt = if a["font_size"].is_number() {
-            num(a, "font_size").clamp(12., 48.)
-        } else {
-            18.
-        };
-        let max_w = ((font_pt / 18.) * 440. * k).clamp(240. * k, (w * 0.72).max(240. * k));
-        let text = paint::text(&label, font_pt * k, 600, max_w, true)?;
-        let pad_x = (16. + (font_pt - 18.).max(0.) * 0.35) * k;
-        let pad_y = (12. + (font_pt - 18.).max(0.) * 0.25) * k;
-        let bar_w = 4.5 * k;
-        let radius = 14. * k;
-        let tw = (text.width + pad_x * 2. + bar_w + 6. * k).min(w - 24. * k);
-        let th = (text.height + pad_y * 2.).min(h - 24. * k);
-        // Anchor x,y as the card's center (or top-left clamped nicely inside the screen).
-        let margin = 18. * k;
-        let left = (x - tw / 2.).clamp(margin, (w - tw - margin).max(margin));
-        let top = (y - th / 2.).clamp(margin, (h - th - margin).max(margin));
-
-        // Optional pointer arrow from nearest card edge to (arrow_x, arrow_y).
-        if a["arrow_x"].is_number() && a["arrow_y"].is_number() {
-            let ax = (num(a, "arrow_x") + 0.5) * sx;
-            let ay = (num(a, "arrow_y") + 0.5) * sy;
-            let sx0 = ax.clamp(left + radius, left + tw - radius);
-            let sy0 = ay.clamp(top + radius, top + th - radius);
-            // Push start point to the nearest border of the card.
-            let (px, py) = if ax < left {
-                (left, sy0)
-            } else if ax > left + tw {
-                (left + tw, sy0)
-            } else if ay < top {
-                (sx0, top)
-            } else if ay > top + th {
-                (sx0, top + th)
-            } else {
-                (sx0, sy0)
-            };
-            let dist = (ax - px).hypot(ay - py);
-            if dist > 12. * k {
-                let angle = (ay - py).atan2(ax - px);
-                let head = 14. * k;
-                for (c, sw) in [(Rgba::hex(0x000000, 0.45 * alpha), 6. * k), (ink, 3. * k)] {
-                    p.line(v(px, py), v(ax, ay), c, sw);
-                    for d in [-0.48_f32, 0.48_f32] {
-                        p.line(
-                            v(ax, ay),
-                            v(ax - head * (angle + d).cos(), ay - head * (angle + d).sin()),
-                            c,
-                            sw,
-                        );
-                    }
-                }
-                p.circle(ax, ay, 5. * k, p.solid(ink));
-            }
-        }
-
-        // Skydive-inspired dark glass card in Echo's style.
-        p.shadow(left, top, tw, th, radius, k);
-        p.round_rect(left, top, tw, th, radius, p.solid(dark));
-        p.round_rect_line(left, top, tw, th, radius, Rgba::hex(0xffffff, 0.14 * alpha), 1.2 * k);
-
-        // Left vertical accent bar (Echo peach->pink->purple gradient by default, or chosen color).
-        let bx = left + 8. * k;
-        let by = top + 9. * k;
-        let bh = (th - 18. * k).max(12. * k);
-        if use_echo_gradient {
-            let pal = paint::Palette::new(true);
-            p.round_rect(
-                bx,
-                by,
-                bar_w,
-                bh,
-                bar_w / 2.,
-                p.linear(
-                    v(bx, by),
-                    v(bx, by + bh),
-                    &[
-                        (0.0, pal.canopy_hi.alpha(alpha)),
-                        (0.5, pal.canopy.alpha(alpha)),
-                        (1.0, pal.canopy_deep.alpha(alpha)),
-                    ],
-                ),
-            );
-        } else {
-            p.round_rect(bx, by, bar_w, bh, bar_w / 2., p.solid(ink));
-        }
-
-        p.text(&text, left + pad_x + bar_w + 2. * k, top + pad_y, p.solid(white));
-        return Ok(());
-    }
     match i.shape.as_str() {
         "circle" => {
             let r = num(a, "r") * sx;
@@ -395,69 +302,6 @@ mod tests {
             s.draw(|pen| render_ink(pen, &ink, 1.)).unwrap();
             assert!(s.pixels().iter().any(|b| *b != 0), "{shape}");
         }
-    }
-
-    #[test]
-    fn render_multiple_agent_notes_and_arrow_offscreen() {
-        let _ = super::super::super::init();
-        let mut s = Surface::new_software(640, 360).unwrap();
-        let mapping = freefall_client_core::plan::Mapping {
-            frame: [640, 360],
-            region: [0., 0., 640., 360.],
-        };
-        let n1 = Ink {
-            shape: "note".into(),
-            args: serde_json::json!({
-                "id": "steps",
-                "text": "1. Open Settings\n2. Click Display\n3. Pick 100%",
-                "x": 470, "y": 110, "font_size": 18, "color": "echo",
-                "arrow_x": 180, "arrow_y": 140, "keep": true
-            }),
-            mapping,
-            ttl_ms: 60000,
-        };
-        let n2 = Ink {
-            shape: "note".into(),
-            args: serde_json::json!({
-                "id": "warn",
-                "text": "Click Save when ready",
-                "x": 200, "y": 290, "font_size": 24, "color": "red", "keep": true
-            }),
-            mapping,
-            ttl_ms: 60000,
-        };
-        s.draw(|pen| {
-            render_ink(pen, &n1, 1.)?;
-            render_ink(pen, &n2, 1.)
-        })
-        .unwrap();
-        assert!(s.pixels().iter().any(|b| *b != 0));
-        let mut layer = Layer::default();
-        layer.add(n1, 0.0);
-        layer.add(n2, 0.0);
-        assert_eq!(layer.entries.len(), 2);
-        // Hide one by id
-        layer.add(
-            Ink {
-                shape: "erase".into(),
-                args: serde_json::json!({"id": "warn"}),
-                mapping,
-                ttl_ms: 100,
-            },
-            0.1,
-        );
-        assert_eq!(layer.entries.len(), 1);
-        // Hide all
-        layer.add(
-            Ink {
-                shape: "erase".into(),
-                args: serde_json::json!({"id": "all"}),
-                mapping,
-                ttl_ms: 100,
-            },
-            0.2,
-        );
-        assert_eq!(layer.entries.len(), 0);
     }
 
     #[test]
