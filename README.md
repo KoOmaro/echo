@@ -2,11 +2,16 @@
 
 <p align="center"><b>Free and open source Skydive alternative for Windows</b><br><a href="https://github.com/deegolol/echo/releases/latest/download/EchoSetup.exe">Download</a> · <a href="https://huggingface.co/deegoo/echo-vision-1">Echo Vision 1 model</a> · <a href="https://x.com/deegolol/status/2134782265939075219">Launch post</a></p>
 
-**A fast, voice-first Windows desktop agent that sees your screen, clicks natively through Windows UI Automation + a local vision model, and yields control the instant you touch your mouse.**
+**Say what you want, and Echo does it on your Windows PC.** It clicks, types and drags in your apps and on websites, sorts your files, fills in forms, and makes Excel, Word and PowerPoint files.
 
 <p align="center"><img src="assets/demo.gif" alt="Echo demo" width="720"></p>
 
-Echo combines a lightweight Rust Windows desktop companion (floating top orb + companion cursor + on-screen notes) with a streaming hybrid planner (Windows UI Automation first, local **Echo Vision 1** Vulkan grounding fallback, and cloud multimodal planning) plus fully local speech-to-text (**Parakeet v3**) and neural text-to-speech (**Kokoro-82M ONNX**).
+- **Talk or type.** Echo turns your voice into text on your own PC. With an API key, that text and a screenshot go to the AI provider you chose, not the recording.
+- **You stay in control.** Touch your mouse and Echo pauses. Press `Esc` twice and everything stops. It asks before it sends, submits or deletes something.
+- **Two ways to run it.** With an API key (we recommend Claude Haiku 5.5), or fully on your PC with a graphics card of 12 GB or more (free and private, less exact, experimental).
+- **Free and open source** (MIT). Echo is built on [Freefall](https://github.com/walidboulanouar/freefall)'s code.
+
+[Install it](#install-windows-11-x64) · [How it compares with Skydive and Freefall](#benchmarks) · [What it costs](#what-it-costs) · [Privacy](#privacy--security)
 
 ---
 
@@ -19,7 +24,7 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
    - **NVIDIA**: llama.cpp's CUDA build is downloaded too (new and not tested on our own hardware yet; Echo goes back to Vulkan if it doesn't start)
    - **Voice (CPU)**: Parakeet v3 speech recognition + Kokoro-82M voice
 3. Add the API key for your planner in the tour, or later: right-click the cloud and open **API keys**. If you ask for something before adding one, Echo tells you and opens that field. Keys are encrypted with Windows DPAPI (`%APPDATA%\Echo\keys.dpapi`) and never logged.
-4. Click the cloud or press **Ctrl+Alt+Space** and say what you need. (The tour is under **How to use Echo** in the menu too.) While Echo works, **Stop** ends the task.
+4. Click the cloud or press **Ctrl+Alt+Space** and say what you need. While Echo works, **Stop** ends the task.
 5. Updates: Echo checks for new versions by itself and tells you. Say "update yourself" or right-click and pick **Install the update**. On 1.0.2 or older, pick **Check for updates** once to get there.
 
 ### Planners
@@ -32,16 +37,20 @@ Echo combines a lightweight Rust Windows desktop companion (floating top orb + c
 
 One key is enough. With an Anthropic and an OpenAI key, GPT-6 Luna answers Echo's small "is this step done?" questions; with only an Anthropic key, Claude Haiku 5.5 does.
 
-#### Without an API key (experimental)
+#### Without an API key (experimental: free and private, less exact than with an API key)
 
-On a card with about 16 GB or more, setup also offers **Inkling 2 Mini** as the planner, next to Echo Vision 1 Light on the same card. Setup only shows it when both fit, and tells you how much goes into normal RAM and how long a step takes.
+We recommend Claude Haiku 5.5. If you'd rather keep everything on your PC, Echo can plan with **Qwen4-35B-A3B** instead, an open model by Qwen that Ora Computing made small enough for a normal graphics card. It is less exact than Claude Haiku 5.5, so use it for short, simple jobs, and an API key for anything harder.
 
-- On our RX 7800 XT (16 GB): about 7 GB on the card and 3 GB in RAM for the planner, about 5 s a step (Claude Haiku 5.5: about 2.5 s). The download is about 16 GB.
-- It did 13 of our 15 test tasks. Two of those only worked after we fixed Echo for it, so this was not one clean run. It failed the two longest website jobs, a four-page form and a shop order, which Claude Haiku 5.5 did.
-- Good for short jobs. For long ones, use an API key for now. NVIDIA cards are not tested yet.
-- Inkling 2 Mini is by Thinking Machines (Apache-2.0, with their [Model Acceptable Use Policy](https://thinkingmachines.ai/model-acceptable-use-policy/)), made smaller by ISTA-DASLab. Echo downloads it from Hugging Face only if you pick it.
+- It needs a graphics card with 12 GB or more, and 32 GB of RAM.
+- A step takes about 1.5 s on a 16 GB card. On a 12 GB card, part of the model sits in normal RAM and a step takes about 2.8 s. We measured that on a 16 GB card with the same amount moved to RAM, and have not tried a real 12 GB card yet.
+- With an API key, Echo's own small vision model (Echo Vision 1) finds the clicks on your card. With Qwen4, one model does everything.
+<!-- local-result -->
+- On the 65 LiveStage tasks under [Benchmarks](#benchmarks), Echo passed 47 with Qwen4 and 58 with Claude Haiku 5.5. The tasks it passed took 3.6 s (median) and 6.1 s (average), against 4.5 s and 9.2 s.
+<!-- /local-result -->
+- Nothing you ask is sent to an AI provider: planning, clicking, listening and speaking all run on your PC.
+- The download is 24.3 GB, from [Ora Computing on Hugging Face](https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF) (the 2.6-bit version, Apache-2.0), and only if you pick it. NVIDIA cards are not tested yet.
 
-Thinking is kept at its lowest: off on routine steps, `low` only to recover from a mistake (DeepSeek: always off).
+Thinking is set to `low` on every step, because Claude Haiku 5.5 got clearly fewer steps right without it (DeepSeek: always off).
 
 ### Hardware & Requirements
 
@@ -50,20 +59,22 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 | **OS** | Windows 11 (64-bit) | Windows 10/11 (64-bit) |
 | **GPU (Local Vision)** | 12+ GB Vulkan GPU (`Echo Vision 1 Q8_0`) | 8 GB Vulkan GPU (`IQ4_XS`) or CPU-only UIA mode |
 | **RAM** | 16 GB+ | 16 GB |
-| **Planner** | Anthropic key (Claude Haiku 5.5) | Anthropic, OpenAI or DeepSeek key, or none with a local planner (experimental, 16 GB card) |
+| **Planner** | Anthropic key (Claude Haiku 5.5) | Anthropic, OpenAI or DeepSeek key, or none with Qwen4 on your PC (experimental, graphics card with 12 GB or more and 32 GB of RAM) |
 
 ---
 
 ## Highlights
 
+Under the hood, Echo is a small Rust app for Windows (the cloud at the top of the screen and its own pointer) and a Python brain that plans each step. It clicks through Windows UI Automation first, and finds the rest on the screen with a local vision model.
+
 - **UIA-First + Local Vision Grounding**: Resolves **88–96%** of real desktop clicks directly through Windows UI Automation (`~172 ms` average, 0 GPU) and falls back to single-file **Echo Vision 1** running locally on Vulkan (`345 ms` single-pass with Best, `81.9–83.3%` with zoom).
 - **Streaming Whole-Task Execution**: Executes safe action batches as tokens arrive from the planner, cutting cloud planner calls by **52%** (`1.69` calls/task average) and reaching **0 planner calls** for instant commands and Experience Replay workflows.
-- **Live screen stream, one local model**: Echo Vision 1 also watches the screen as a stream of about one frame a second, to check that an app or page opened cleanly before Echo types into it. The same loaded copy does the clicks and the stream (`~9.5 GB` VRAM for Best, `~5.6 GB` for Light).
+- **Live screen stream, one local model**: Echo Vision 1 also watches the screen as a stream of about one frame a second, to check that an app or page opened cleanly before Echo types into it. The same loaded copy does the clicks and the stream (`~9.5 GB` VRAM for Best, `~5.6 GB` for Light). With Qwen4 on your PC it is not loaded.
 - **Files and Office, without clicking**: sorts, renames, zips and searches files, and reads and makes Excel, Word, PowerPoint and PDF files directly, also with charts. The scripts for this run in a closed box: only your own folders, no internet. They can't delete your files, and until you close Echo you can ask it to undo its last file changes.
 - **Whole forms and long tasks**: fills in a form by its field names in one go, opens and reads several items of a web list in one step, and looks for missing parts before it says it's done.
 - **Creative apps by script**: Blender, Photoshop and After Effects are worked with a script instead of clicking through their menus. The script is checked first: it can only change the scene or document, only use your own folders, and never overwrites your files. After Effects is new and only lightly tested.
 - **Ready-made timeline for Premiere Pro and DaVinci Resolve**: Echo puts your clips in order, already cut, in a timeline file that both programs import. New and only lightly tested.
-- **Knows popular apps**: shortcuts and tips for more than 30 apps (Office, Google Docs and Sheets, browsers, chat, Spotify, Figma, CapCut and more). Only the ones that fit your request are used.
+- **Knows popular apps**: shortcuts and tips for more than 30 apps (Office, Google Docs and Sheets, browsers, chat, Spotify, Figma, CapCut and more). Only the ones that fit your request are used. Echo also has built-in facts about 27 apps and Windows tools, like Excel, Word, Photoshop and Paint, that help it plan.
 - **Click by name, and warnings**: say "click Export" or "File, then Save As" and Echo clicks straight away when that name is on screen, in any app. When a warning pops up, it reads it, fixes the cause and carries on.
 - **Menus, scrolling, switches**: goes through a whole menu path (File > Export > ...) in one step, scrolls pages and lists, and reads what a field holds and whether a switch is on. If a button ignores a click, Echo presses it another way once.
 - **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
@@ -79,7 +90,58 @@ Thinking is kept at its lowest: off on routine steps, `low` only to recover from
 
 ## Benchmarks
 
-All Echo measurements below were recorded end-to-end on real **Windows 11** desktop apps (AMD RX 7800 XT 16 GB Vulkan) with independent file/OS/window verification checks.
+<!-- livestage -->
+### 1.0.5 on a public test, next to Skydive and Freefall
+
+![58 of 65 web tasks passed by Echo 1.0.5 with Claude Haiku 5.5, 63 by Skydive, 50 by Freefall](charts/echo-1.0.5-livestage.png)
+
+[LiveStage](https://github.com/lexmount/livestage) is a public benchmark made by Lexmount, not by us. Its browser part (MiniWoB++) has small tasks on test pages: click the right thing, fill in a form, pick a date, answer a mail. A task counts only when the page itself says it was done fully right, within 65 seconds. We ran half of it, 65 tasks.
+
+| | Passed, of 65 | | Median time | Average time |
+| :--- | ---: | ---: | ---: | ---: |
+| Skydive, build 1002552 | 63 | 96.9% | 5.3 s | 6.3 s |
+| **Echo 1.0.5, Claude Haiku 5.5** | 58 | 89.2% | 4.5 s | 9.2 s |
+| Freefall 9f629e4, GPT-6 Luna | 50 | 76.9% | 2.7 s | 6.5 s |
+| Echo 1.0.5, Qwen4 (experimental, on your PC) | 47 | 72.3% | 3.6 s | 6.1 s |
+
+**Skydive is ahead, by 5 tasks.** Echo passed 8 more than Freefall, but on tasks Echo was improved on, so that doesn't show Echo is better in general.
+
+**Echo isn't the quick one here.** Times are for passed tasks only. Echo's median with Claude Haiku 5.5 is 4.5 s, but its average is 9.2 s, worse than Skydive's 6.3 s and Freefall's 6.5 s: a few tasks took Echo very long. The clocks also start at different moments in our test and in LiveStage's, so take the times as a rough guide, not as a ranking.
+
+How to read this:
+
+- **These are the 65 tasks Echo was improved on.** We ran them, fixed what went wrong and ran them again. The first full run, before most of the fixes, passed 45. Expect less on something new.
+- **The Skydive and Freefall rows are LiveStage's published results** for the same 65 tasks (typed requests), not measured by us.
+- **Not the same values.** The pages are the same, but each run fills them with other names and numbers. LiveStage used seed 1, we used seed 10.
+- **Different computers.** Echo ran on Windows 11 with the real mouse and keyboard. LiveStage ran Skydive and Freefall on a Mac, Freefall on a simulated desktop in a browser without a window.
+- **Questions were answered yes automatically.** Echo asks before risky steps. On these offline test pages the test said yes by itself (34 of the 65 tasks with Haiku, 38 with Qwen4). In normal use you decide.
+- **One extra sentence.** Every request to Echo ended with a line telling it to stay on the test page.
+- One page (`ascending-numbers`) is drawn wrong at this zoom: after the first click, the other squares sit outside the box. It counts as a fail for Echo. Freefall failed it too, Skydive passed it.
+- One run each. Echo with Claude Haiku 5.5 ran on build bae9fdc of 22 December. Qwen4 ran later, on build 2c2f6a8.
+- Qwen4 ran on a 16 GB graphics card (RX 7800 XT). On a 12 GB card each step takes longer, so expect longer times than these.
+
+Echo is built on Freefall's code (MIT License).
+<!-- /livestage -->
+
+The measurements from here on are our own tests, recorded end-to-end on real **Windows 11** desktop apps (AMD RX 7800 XT 16 GB Vulkan) with independent file/OS/window verification checks.
+
+### Our own 15 tasks: 1.0.5, the first release and Freefall's Windows preview
+
+<img src="charts/echo-1.0.5.png" width="520" alt="Our own 15 tasks: Echo 1.0.0 finished 8, Freefall's Windows preview 1, Echo 1.0.5 finished 14">
+
+This is our own test, not a public one: the same 15 tasks on the same PC, all with Claude Haiku 5.5 only, one run each. The Freefall row covers only its Windows preview. Echo 1.0.5 was a build from earlier that day; its clicking was improved afterwards. Six are longer jobs, like a web shop order up to the last step or a report made from a folder of files.
+
+| | Finished | AI cost of all 15 |
+| :--- | ---: | ---: |
+| Echo 1.0.5 | 14 | 2.6 cents |
+| Echo 1.0.0, the first release | 8 | 5.0 cents |
+| Freefall 0.3.0, Windows preview | 1 | 20.3 cents |
+
+The task 1.0.5 missed is the shop order: it put a cable in the cart twice, and asked before removing it, which our test does not answer. It did finish it in earlier runs the same day.
+
+What to keep in mind: we picked the tasks and improved Echo on many of them, so expect less on something completely new. On the 8 short tasks both finished, 1.0.0 was a little faster (33 s against 41 s in all). Freefall's Windows version is a preview: it blocks shortcuts like Ctrl+L, it ran without its recommended helper model, and its Mac app was not tested.
+
+### 1.0.4 against 1.0.3
 
 ![Echo 1.0.4 against 1.0.3: average 25 s before, 10 s now](charts/echo-1.0.4.png)
 
@@ -99,22 +161,6 @@ All Echo measurements below were recorded end-to-end on real **Windows 11** desk
 
 On these 9 tasks 1.0.4 finished 27 of 27 runs, 1.0.3 finished 20 of 26. These are tasks we worked on while building 1.0.4, so expect less on something completely new. Fixing a failing test in VS Code was not run again on the final build: 1.0.3 and an earlier 1.0.4 build both failed it 2 times out of 3.
 
-### 1.0.5 against the first release and Freefall
-
-![15 tasks: Echo 1.0.0 finished 8, Freefall's Windows preview 1, Echo 1.0.5 finished 14](charts/echo-1.0.5.png)
-
-The same 15 tasks on the same PC, all with Claude Haiku 5.5 only, one run each. Six are longer jobs, like a web shop order up to the last step or a report made from a folder of files.
-
-| | Finished | AI cost of all 15 |
-| :--- | ---: | ---: |
-| Echo 1.0.5 | 14 | 2.6 cents |
-| Echo 1.0.0, the first release | 8 | 5.0 cents |
-| Freefall 0.3.0, Windows preview | 1 | 20.3 cents |
-
-The task 1.0.5 missed is the shop order: it put a cable in the cart twice, and asked before removing it, which our test does not answer. It did finish it in earlier runs the same day.
-
-What to keep in mind: we picked the tasks and improved Echo on many of them, so expect less on something completely new. On the 8 short tasks both finished, 1.0.0 was a little faster (33 s against 41 s in all). Freefall's Windows version is a preview: it blocks shortcuts like Ctrl+L, it ran without its recommended helper model, and its Mac app was not tested.
-
 ### What it costs
 
 Echo itself is free. You pay your own AI provider, and only when a task needs planning. Measured on 15 real desktop and web tasks with Claude Haiku 5.5:
@@ -130,7 +176,7 @@ Listening, speaking and watching the screen run on your PC, so leaving Echo on c
 
 ### It remembers what worked
 
-Echo keeps what it learns on your PC: tasks that worked, and the names of buttons and menus in the apps you use. When you ask for the same thing again, it can reuse that instead of working it out from scratch. It stays on your PC and is never uploaded.
+Echo keeps what it learns on your PC: tasks that worked, and the names of buttons and menus in the apps you use. When you ask for the same thing again, it can reuse that instead of working it out from scratch. The list itself stays on your PC. If you use a cloud model, the few parts that help with your request are sent to it together with the request. With the local model, none of it is sent anywhere.
 
 ### Earlier measurements
 
@@ -215,6 +261,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_installer.ps
 
 **Using Echo in your own project?** You're welcome to, also commercially. The MIT License asks one thing: keep the copyright lines and the license text from [`LICENSE`](LICENSE) in your copy, including Echo's. A visible "Based on [Echo](https://github.com/deegolol/echo) by deegolol" in your README is very welcome too.
 
-Echo is licensed under the **MIT License** (see [`LICENSE`](LICENSE)). It builds on **[Freefall](https://github.com/walidboulanouar/freefall)** (`MIT License`) and integrates open-source runtimes and models including **llama.cpp** (MIT), **MiniCPM-o 4.5** (Apache-2.0; **Echo Vision 1**, our fine-tune of it, is Apache-2.0 too — see [`MODEL-CARD.md`](MODEL-CARD.md)), **Parakeet v3** (CC-BY-4.0), **Kokoro-82M** (Apache-2.0), and **Misaki** (Apache-2.0).
+Echo is licensed under the **MIT License** (see [`LICENSE`](LICENSE)). It builds on **[Freefall](https://github.com/walidboulanouar/freefall)** (`MIT License`) and integrates open-source runtimes and models including **llama.cpp** (MIT), **MiniCPM-o 4.5** (Apache-2.0; **Echo Vision 1**, our fine-tune of it, is Apache-2.0 too — see [`MODEL-CARD.md`](MODEL-CARD.md)), **Qwen4-35B-A3B** by Qwen, made smaller by Ora Computing (Apache-2.0, optional), **Parakeet v3** (CC-BY-4.0), **Kokoro-82M** (Apache-2.0), and **Misaki** (Apache-2.0).
 
 **Zero GPL-licensed code is vendored in this repository.** Full attributions, dataset audits, and optional external fallback notices are documented in [`CREDITS.md`](CREDITS.md).

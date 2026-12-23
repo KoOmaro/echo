@@ -395,6 +395,42 @@ def find(words: str, where: str = "") -> str:
     return f"{len(hits)} found, newest first: " + ", ".join(_short(p) + ("\\" if p.is_dir() else "") for p in hits[:25])
 
 
+_PLACE = re.compile(r"(?:\b(?:desktop|documents|downloads|pictures|music|videos)|%userprofile%|\b[a-z]:)[\\/](?=[^\s\\/])", re.I)
+_PLAIN = (".txt", ".md", ".csv", ".tsv", ".json", ".log", ".ini", ".yaml", ".yml", ".py", ".js", ".html", ".css", ".xml")
+# What is only moved, opened or handed on is not read first, and neither is a file the answer goes to.
+_NOT_READ = re.compile(r"\b(?:move|copy|rename|delete|remove|zip|open|show|send|attach|upload|print|share|save|write|make|create|export|put|"
+                       r"mueve|copia|renombra|borra|elimina|abre|muestra|env[ií]a|adjunta|sube|imprime|comparte|guarda|escribe|haz|crea|exporta|pon)\b", re.I)
+
+
+def named_look(request: str) -> str:
+    """The look every plan for this request begins with: the one folder or small text file it names by its path. "" when
+    there is none, or more than one. On 2026-12-21 and 22 every tenth task spent its first planner call on asking for that."""
+    found: dict[str, Path] = {}
+    rest = request or ""
+    starts = [m.start() for m in _PLACE.finditer(rest)]
+    for a, b in reversed(list(zip(starts, [*starts[1:], len(rest)]))):
+        words = whole = re.split(r'[\n"<>|*?]|\s(?=https?:)', rest[a:b], maxsplit=1)[0][:200].replace("/", "\\")
+        # "Documents\Trip\me.txt. No news": the longest part that is there, but never just the folder above it.
+        while words and "\\" not in whole[len(words):].rstrip("\\ .,;:!?)'"):
+            words = words.rstrip(" .,;:!?)'\\")
+            try:
+                p = resolve(words)
+                if p.exists():
+                    found[str(p).lower()] = p
+                    rest = rest[:a] + rest[a + len(words):]
+                    break
+            except (FileToolError, OSError, ValueError):
+                pass
+            words = words[:max(words.rfind(c) for c in " .,;:\\")] if re.search(r"[ .,;:\\]", words) else ""
+    if len(found) != 1 or len(starts) != 1:
+        return ""
+    p = next(iter(found.values()))
+    if p.is_dir():
+        return f'file.list "{_short(p)}"'
+    small = p.suffix.lower() in _PLAIN and p.stat().st_size <= 6000
+    return f'file.read "{_short(p)}"' if small and not _NOT_READ.search(rest[:starts[0] + 25]) else ""
+
+
 def listing(p: Path, limit: int = MAX_LIST) -> tuple[int, str]:
     """(how many items, their names with folders first)."""
     items = sorted(p.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))

@@ -1,18 +1,23 @@
 # Echo: the text of the document in the foreground window (a browser page, a PDF,
 # a Word document) through UI Automation, the way a screen reader gets it.
-param([int]$Max = 400000)
+# With -Serve it stays (pagetext.py, PageWorker): one line in, a number, reads the window then in front; one line out,
+# "number window errors text", the text as base64. It ends when its input does. Both ways are the same Read-Front.
+# "number job" (base64 of JSON) does what pageact.ps1 can do in that window instead, and answers in the same form.
+param([int]$Max = 400000, [switch]$Serve)
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Runtime.InteropServices;
-public static class EchoFG { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow(); }
+public static class EchoFG { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window); }
 "@
 $A = [System.Windows.Automation.AutomationElement]
-$win = $A::FromHandle([EchoFG]::GetForegroundWindow())
+function Read-Front([IntPtr]$Front) {
+$win = $A::FromHandle($Front)
 $cond = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
 $doc = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
 "TITLE: " + $win.Current.Name
-if (-not $doc) { "NO_DOCUMENT"; exit 0 }
+if (-not $doc) { "NO_DOCUMENT"; return }
 $tp = $null
 if ($doc.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, [ref]$tp)) {
   $text = $tp.DocumentRange.GetText($Max)
@@ -45,3 +50,20 @@ if ($doc.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, 
     }
   }
 } else { "NO_TEXT" }
+}
+if (-not $Serve) { Read-Front ([EchoFG]::GetForegroundWindow()); exit 0 }
+$out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), (New-Object System.Text.UTF8Encoding($false)))
+$out.AutoFlush = $true
+$in = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), (New-Object System.Text.UTF8Encoding($false)))
+$out.WriteLine("ready")
+while ($null -ne ($line = $in.ReadLine())) {
+  $id, $job = $line -split ' ', 2
+  $Error.Clear()
+  $front = [EchoFG]::GetForegroundWindow()
+  if ($job) {
+    if (-not (Test-Path Function:\Invoke-Act)) { . (Join-Path $PSScriptRoot 'pageact.ps1') }
+    $text = @(Invoke-Act $front $job) -join "`n"
+    $Error.Clear()  # it says itself what went wrong
+  } else { $text = @(Read-Front $front) -join "`n" }
+  $out.WriteLine("$id $front $($Error.Count) " + [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($text)))
+}

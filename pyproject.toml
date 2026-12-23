@@ -113,7 +113,7 @@ where = ["src"]
 [tool.setuptools.package-data]
 # tested_models.json: the providers catalog. update_keys.json: public keys that
 # sign the update manifest (design: src/freefall/update.py).
-freefall = ["tested_models.json", "update_keys.json", "model_picks.json", "live/workflow_library.json", "live/app_maps_library.json"]
+freefall = ["tested_models.json", "update_keys.json", "model_picks.json", "live/workflow_library.json", "live/app_maps_library.json", "live/maps/*.json", "live/uimap_worker.ps1", "live/media.ps1", "live/pagetext.ps1", "live/pageact.ps1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

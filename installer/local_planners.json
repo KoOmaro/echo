@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "Planners that run on this PC (experimental). GB on the card and in RAM are GiB, as Windows shows them. An option is offered only when enabled is true and gb_card_all, gb_per_moved_layer and step_seconds are filled in; measured false marks its numbers as an estimate. The first option is the most accurate one.",
+  "note": "Planners that run on this PC (experimental). GB on the card and in RAM are GiB, as Windows shows them. An option is offered only when enabled is true and gb_card_all, step_seconds and either gb_per_moved_layer or ask.spot are filled in; measured false marks its numbers as an estimate. The first option is the most accurate one. ask.spot: the planner finds the clicks by itself, so it runs without Echo's vision model. ask.spot.answer: two numbers are a point, four a box (x1 y1 x2 y2), on a scale from 0 to ask.spot.scale. brain_env: settings of the brain with this model. ask.request: sampling and thinking. gb_ram: what stays in normal RAM by design (Qwen4's n-gram table, only looked up), whatever the card. needs_card_gb and needs_ram_gb are only for the sentence that says why nothing is offered. The role table is a file that has to lie beside the model.",
   "windows_gb": {
     "at_least": 2.0,
     "spare": 0.5
@@ -13,40 +13,38 @@
   },
   "options": [
     {
-      "id": "inkling-2-mini",
+      "id": "qwen4-35b-a3b",
       "enabled": true,
       "measured": true,
-      "name": "Inkling 2 Mini",
-      "note": "Good for short jobs; long ones need a key for now.",
-      "model": "inkling-2-mini",
-      "licence": "Apache-2.0, with Thinking Machines' Model Acceptable Use Policy (https://thinkingmachines.ai/model-acceptable-use-policy/). Shrunk by ISTA-DASLab. The chat template is the model's own plus three lines at the end that start the answer when reasoning_effort is none.",
+      "name": "Qwen4 35B A3B",
+      "note": "Experimental: free and private, but less exact than an API key. Echo's live vision model is off while you use it.",
+      "model": "qwen4-35b-a3b",
+      "licence": "Apache-2.0 (Qwen team, Alibaba Cloud). Shrunk by Ora Computing, the n-gram table by Unsloth, the picture reader from ISTA-DASLab's copy. The chat template is the model's own plus three lines that leave reasoning_effort out when thinking is off.",
       "files": [
         {
           "role": "model",
-          "url": "https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/f0da1097633dd7c2f5733e4077cff861be122245/Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf",
-          "bytes": 9792516224,
-          "sha256": "df264db473adf61660f1968726646a73599e295e882d6a120f675363bd8179e0",
-          "dest_rel": "local-ai/models/inkling-2-mini/Inkling-2-Mini-GSQ-RCO-Q2_K_XL.gguf"
+          "url": "https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF/resolve/9ec7eff2ded6ad0ed4b62ed43c0de63f1065e07b/Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf",
+          "bytes": 11868602656,
+          "sha256": "76d60580d7a213024e579e729b12a2d9405ed359b08aa3073ef8094617738558",
+          "dest_rel": "local-ai/models/qwen4-ora/Qwen4-35B-A3B-Ora-2.6bpw-00001-of-00002.gguf"
+        },
+        {
+          "role": "table",
+          "url": "https://huggingface.co/oracomputing/Qwen4-35B-A3B-Ora-GGUF/resolve/9ec7eff2ded6ad0ed4b62ed43c0de63f1065e07b/Qwen4-35B-A3B-Ora-2.6bpw-00002-of-00002.gguf",
+          "bytes": 11520258240,
+          "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+          "dest_rel": "local-ai/models/qwen4-ora/Qwen4-35B-A3B-Ora-2.6bpw-00002-of-00002.gguf"
         },
         {
           "role": "mmproj",
-          "url": "https://huggingface.co/ISTA-DASLab/Inkling-2-Mini-GSQ-RCO-GGUF/resolve/f0da1097633dd7c2f5733e4077cff861be122245/mmproj-Inkling-2-Mini-BF16.gguf",
-          "bytes": 641806176,
-          "sha256": "4f8608d079a581c585b502b456630d935066e2382c53aa4b2aef0a231505b4ba",
-          "dest_rel": "local-ai/models/inkling-2-mini/mmproj-Inkling-2-Mini-BF16.gguf"
+          "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5b8788d17dd22efd7ba0b78c05ac2d02ce35a121/mmproj-Qwen4-35B-A3B-BF16.gguf",
+          "bytes": 902822048,
+          "sha256": "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a",
+          "dest_rel": "local-ai/models/qwen4-ora/mmproj-Qwen4-35B-A3B-BF16.gguf"
         }
       ],
-      "chat_template": "inkling-2-mini-nothink.jinja",
-      "sampling_flags": [
-        "--temp",
-        "1.0",
-        "--top-p",
-        "1.0",
-        "--top-k",
-        "0",
-        "--presence-penalty",
-        "0"
-      ],
+      "chat_template": "qwen4-35b-a3b-nothink.jinja",
+      "sampling_flags": [],
       "server_flags": [
         "-ngl",
         "99",
@@ -59,18 +57,18 @@
         "-ctv",
         "q8_0",
         "-c",
-        "24576",
+        "32768",
+        "-np",
+        "2",
         "-b",
-        "1024",
+        "2048",
         "-ub",
         "1024",
-        "-np",
-        "1",
         "--image-max-tokens",
-        "768",
+        "2048",
         "--jinja"
       ],
-      "gb_card_all": 10.4,
+      "gb_card_all": 12.6,
       "movable_layers": {
         "layers": [
           0,
@@ -79,6 +77,18 @@
           3,
           4,
           5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
           18,
           19,
           20,
@@ -88,11 +98,49 @@
         ],
         "regex": "blk\\.({layers})\\.ffn_.*_exps.*=CPU"
       },
-      "gb_per_moved_layer": 0.26,
+      "gb_per_moved_layer": 0.21,
+      "gb_ram": 11.0,
+      "needs_card_gb": 12,
+      "needs_ram_gb": 32,
       "step_seconds": {
-        "12": 5.1
+        "0": 1.5,
+        "12": 2.5,
+        "16": 2.8,
+        "32": 4.4
       },
-      "tested_on": "AMD Radeon RX 7800 XT 16 GB"
+      "tested_on": "AMD Radeon RX 7800 XT 16 GB",
+      "brain_env": {
+        "ECHO_PLAN_LINE": "1",
+        "ECHO_SHORT_PROMPT": "1",
+        "ECHO_PLAN_CLOUD_WIDTH": "1008"
+      },
+      "ask": {
+        "request": {
+          "temperature": 0.7,
+          "top_p": 0.8,
+          "top_k": 20,
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        },
+        "end": "",
+        "spot": {
+          "system": "You find things on a screenshot of a computer. Positions go from 0 to 1000 across and 0 to 1000 down.",
+          "ask": "Locate this on the screenshot: {t}. Report its bbox coordinates in JSON format: {\"bbox_2d\": [x1, y1, x2, y2]}.",
+          "grammar": "root ::= \"{\\\"bbox_2d\\\": [\" [0-9]{1,4} \", \" [0-9]{1,4} \", \" [0-9]{1,4} \", \" [0-9]{1,4} \"]}\"",
+          "answer": "\\[(\\d+), (\\d+), (\\d+), (\\d+)\\]",
+          "scale": 1000,
+          "width": 1440,
+          "tokens": 90,
+          "slot": 1,
+          "second_look": false,
+          "request": {
+            "chat_template_kwargs": {
+              "enable_thinking": false
+            }
+          }
+        }
+      }
     }
   ]
 }

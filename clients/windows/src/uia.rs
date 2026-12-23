@@ -136,6 +136,10 @@ pub mod property {
     /// (`uia::is_dialog`), and an unknown one reads as "not a dialog".
     pub const DIALOG: [i32; 3] = [CLASS_NAME, WINDOW_IS_MODAL, IS_DIALOG];
 
+    /// Echo: read for text fields only (`field_marks`).
+    pub const ARIA_PROPERTIES: i32 = 30102;
+    pub const HAS_TEXT: i32 = 30040;
+
     pub const HAS_TOGGLE: i32 = 30041;
     pub const TOGGLE_STATE: i32 = 30086;
     pub const HAS_SELECTION_ITEM: i32 = 30036;
@@ -186,6 +190,30 @@ pub fn clip_value(v: &str) -> String {
     v.chars().take(MAX_VALUE_CHARS).collect()
 }
 
+/// Echo: a slider's number as people write it: 30, 0.25.
+pub fn number_value(v: f64) -> String {
+    format!("{}", (v * 1000.0).round() / 1000.0)
+}
+
+/// Echo: what a text field is known for before it is used (`AxElement::marks`).
+/// Pages tell a suggestion list by the class of the field (jQuery UI,
+/// typeahead.js, MUI, Algolia, Google Places) or as a combo box to type in.
+pub fn field_marks(e: &UiaElement) -> Option<String> {
+    if !matches!(e.control_type, control::EDIT | control::COMBO_BOX) {
+        return None;
+    }
+    let class = e.class_name.to_ascii_lowercase();
+    let listed = ["autocomplete", "auto-complete", "typeahead", "tt-input", "combobox", "suggest", "aa-input"];
+    // "no-autocomplete", "autocomplete-off": that is what it does not have.
+    let suggests = e.types
+        || class
+            .split_whitespace()
+            .any(|c| listed.iter().any(|w| c.contains(w)) && !c.split(['-', '_']).any(|p| matches!(p, "no" | "off" | "disabled" | "without")));
+    let invalid = e.aria.split(';').any(|p| p.trim() == "invalid=true"); // not "spelling"
+    let marks: Vec<&str> = [(suggests, "suggests"), (invalid, "invalid")].into_iter().filter(|m| m.0).map(|m| m.1).collect();
+    (!marks.is_empty()).then(|| marks.join(" "))
+}
+
 /// The control patterns an element supports, asked at act time.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Patterns {
@@ -228,6 +256,10 @@ pub struct UiaElement {
     pub is_dialog: bool,
     /// UIA_WindowIsModalPropertyId.
     pub is_modal: bool,
+    /// Echo: UIA AriaProperties of a text field or combo box (`invalid=true;...`).
+    pub aria: String,
+    /// Echo: a combo box that takes text, not a plain drop-down list.
+    pub types: bool,
     pub children: Vec<UiaElement>,
 }
 
@@ -256,6 +288,48 @@ pub fn focus_info(e: &UiaElement) -> FocusInfo {
     }
 }
 
+/// Echo: what a nameless icon of a web page is, from its class: "fa fa-reply" is a reply, "btn icon-trash" a trash.
+/// Chromium (browsers, and apps built on it) reports the class attribute as ClassName. Layout classes and
+/// generated ones ("css-1q2w3e") say nothing; when too much is left it is no name either.
+fn class_words(e: &UiaElement) -> Option<String> {
+    const PLAIN: &[&str] = &[
+        "fa", "fas", "far", "fab", "fal", "fad", "icon", "icons", "ico", "btn", "button", "buttons", "svg", "img", "image", "glyphicon", "glyph", "material",
+        "symbols", "outlined", "filled", "rounded", "sharp", "mdi", "bi", "ui", "lucide", "octicon", "anticon", "codicon", "sprite", "lg", "sm", "md",
+        "xs", "xl", "large", "small", "medium", "tiny", "big", "primary", "secondary", "tertiary", "default", "active", "inactive", "hover", "focus",
+        "focused", "selected", "disabled", "enabled", "hidden", "visible", "wrapper", "container", "inner", "outer", "root", "base", "link", "item",
+        "flex", "inline", "block", "grid", "relative", "absolute", "size", "color", "clickable", "pointer", "cursor", "action", "actions",
+        "scope", "the", "and", "fw", "solid", "regular", "light", "dark", "toolbar",
+    ];
+    if e.is_password
+        || !(e.name.trim().is_empty() && e.help_text.trim().is_empty())
+        || !matches!(e.control_type, control::BUTTON | control::HYPERLINK | control::IMAGE | control::MENU_ITEM)
+    {
+        return None;
+    }
+    let mut words: Vec<String> = Vec::new();
+    for token in e.class_name.split_whitespace().take(12) {
+        let kind = token.split(['-', '_']).next().unwrap_or("");
+        if matches!(kind, "css" | "sc" | "jss" | "ng" | "text" | "bg" | "p" | "m" | "w" | "h") || token.chars().any(|c| !(c.is_ascii_alphabetic() || c == '-' || c == '_')) {
+            continue;
+        }
+        let mut word = String::new();
+        let mut last_small = false;
+        for c in token.chars().chain(['-']) {
+            if c == '-' || c == '_' || (c.is_ascii_uppercase() && last_small) {
+                let w = std::mem::take(&mut word);
+                if w.len() >= 3 && w.len() <= 16 && !PLAIN.contains(&w.as_str()) && !words.contains(&w) {
+                    words.push(w);
+                }
+            }
+            if c.is_ascii_alphabetic() {
+                word.push(c.to_ascii_lowercase());
+            }
+            last_small = c.is_ascii_lowercase();
+        }
+    }
+    (1..=3).contains(&words.len()).then(|| words.join(" "))
+}
+
 /// `start_time` answers the start time of a pid (GetProcessTimes), so each
 /// node carries the app instance it belongs to and the core can drop nodes
 /// of any other process.
@@ -265,7 +339,7 @@ pub fn to_ax(e: &UiaElement, start_time: &dyn Fn(u32) -> Option<u64>) -> AxNode 
         title: non_empty(&e.name),
         label: non_empty(&e.help_text),
         placeholder: None,
-        id: non_empty(&e.automation_id),
+        id: non_empty(&e.automation_id).or_else(|| class_words(e)),
         value: if e.is_password { None } else { e.value.clone() },
         enabled: e.is_enabled,
         secure: e.is_password,
@@ -275,6 +349,7 @@ pub fn to_ax(e: &UiaElement, start_time: &dyn Fn(u32) -> Option<u64>) -> AxNode 
         }),
         rect: e.rect,
         dialog: !e.is_password && is_dialog(e),
+        marks: if e.is_password { None } else { field_marks(e) },
         children: if e.is_password {
             Vec::new()
         } else {
@@ -419,6 +494,29 @@ pub fn plan_act(e: &UiaElement, action: &AxAction, current: Option<&str>, backgr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_nameless_icon_is_called_by_its_class() {
+        let of = |control_type, name: &str, class: &str| {
+            class_words(&UiaElement { control_type, name: name.into(), class_name: class.into(), ..Default::default() })
+        };
+        for (class, words) in [
+            ("reply", Some("reply")),
+            ("fa fa-trash fa-lg", Some("trash")),
+            ("btn btn-primary icon-share", Some("share")),
+            ("glyphicon glyphicon-heart", Some("heart")),
+            ("closeButton", Some("close")),
+            ("fa fa-star ng-star-inserted", Some("star")),
+            ("css-1q2w3e", None),
+            ("flex w-4 hover:bg-gray-100 text-gray", None),
+            ("one two three four", None),
+            ("", None),
+        ] {
+            assert_eq!(of(control::IMAGE, "", class).as_deref(), words, "{class}");
+        }
+        assert_eq!(of(control::BUTTON, "Send", "fa fa-trash"), None, "it has a name");
+        assert_eq!(of(control::TEXT, "", "reply"), None);
+    }
+
     use super::*;
     use freefall_client_core::privacy::element_table;
 
@@ -443,6 +541,21 @@ mod tests {
         };
         assert_eq!(node_role(&not_a_doc), "button", "only a Document is promoted");
         assert_eq!(to_ax(&doc(true), &|_| Some(1)).role, "field");
+    }
+
+    #[test]
+    fn a_field_that_suggests_or_is_rejected_is_marked() {
+        let marks = |control_type, class: &str, aria: &str, types| {
+            field_marks(&UiaElement { control_type, class_name: class.into(), aria: aria.into(), types, ..Default::default() })
+        };
+        let edit = control::EDIT;
+        assert_eq!(marks(edit, "flight ui-autocomplete-input", "expanded=false;required=false", false).as_deref(), Some("suggests"));
+        assert_eq!(marks(edit, "form-control tt-input", "invalid=true;multiline=false", false).as_deref(), Some("suggests invalid"));
+        assert_eq!(marks(control::COMBO_BOX, "", "haspopup=listbox", true).as_deref(), Some("suggests"));
+        assert_eq!(marks(edit, "form-control", "expanded=false;invalid=spelling", false), None);
+        assert_eq!(marks(edit, "no-autocomplete autocomplete-off", "", false), None);
+        assert_eq!(marks(control::COMBO_BOX, "form-select", "haspopup=menu", false), None);
+        assert_eq!(marks(control::BUTTON, "ui-autocomplete-button", "invalid=true", false), None);
     }
 
     #[test]
@@ -751,6 +864,7 @@ mod tests {
     #[test]
     fn values_are_read_for_plain_fields_only() {
         assert!(reads_value(control::EDIT, false, false));
+        assert_eq!([number_value(30.0), number_value(0.1 + 0.2), number_value(-7.0)], ["30", "0.3", "-7"]);
         assert!(!reads_value(control::EDIT, true, false), "password field");
         assert!(!reads_value(control::EDIT, false, true), "under a password field");
         assert!(!reads_value(control::BUTTON, false, false));

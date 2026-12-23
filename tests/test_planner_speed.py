@@ -73,5 +73,6 @@ def test_shrink_cloud_frame_and_next_cloud_meta():
 def test_config_exposes_planner_switches():
     c = Config()
     assert c.plan_model == ""
-    assert c.plan_thinking == "adaptive_fast"
+    assert c.plan_thinking == "low"
+    assert _choose_plan_thinking(None, step=1) == _choose_plan_thinking("", step=1) == "low"
     assert c.plan_cloud_width == 960

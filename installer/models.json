@@ -86,13 +86,13 @@
     }
   ],
   "nvidia_cuda": {
-    "note": "llama.cpp's official CUDA build of the same release as the bundled Vulkan one (b13411); unzipped into local-ai/llama-cuda on NVIDIA GPUs. Echo falls back to Vulkan if it does not start.",
+    "note": "llama.cpp's official CUDA build of the same release as the bundled Vulkan one (b13593); unzipped into local-ai/llama-cuda on NVIDIA GPUs. Echo falls back to Vulkan if it does not start.",
     "dest_rel": "local-ai/llama-cuda",
     "zips": [
       {
-        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13411/llama-b13411-bin-win-cuda-12.4-x64.zip",
-        "bytes": 390102943,
-        "sha256": "09cb53ccf4bd28cbea9a078491e83f8d2857a80fe76e8c8b929e1498c9cf22d8"
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13593/llama-b13593-bin-win-cuda-12.4-x64.zip",
+        "bytes": 407692722,
+        "sha256": "e1132d1d26296ac021f380611bba1a674cff2036f240a9f6a4d0da695946ef6a"
       },
       {
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13411/cudart-llama-bin-win-cuda-12.4-x64.zip",

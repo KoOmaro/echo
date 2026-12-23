@@ -192,7 +192,8 @@ DRIVE_MAX_TURNS = 10
 class Config:
     provider: str = "openrouter:anthropic/claude-haiku-5.5"  # model_picks.json best overall
     plan_model: str = ""  # optional override for Live cloud planner (else uses provider)
-    plan_thinking: str = "adaptive_fast"  # adaptive_fast | off | low | medium | high
+    # "low": with thinking off on clean steps Haiku 5.5 got clearly fewer of the replayed steps right (2026-12-22).
+    plan_thinking: str = "low"  # adaptive_fast | off | low | medium | high
     plan_cloud_width: int = 960  # max image width sent to cloud planner (1280 kept for read lookups)
     decider: str = "openai:gpt-6-luna"
     dry_run: bool = True

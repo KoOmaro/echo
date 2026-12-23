@@ -51,7 +51,6 @@ pub enum Act {
     KeyGemini,
     /// The key typed in the menu is ready: the bar takes it with `take_key`.
     KeySave,
-    Tour,
     /// Plan with a model on this PC: opens the setup step that picks it.
     Local,
 }
@@ -72,7 +71,7 @@ pub const PLANNERS: [(&str, &str, Act); 3] = [
 ];
 /// `State::model` when Echo plans on this PC.
 pub const LOCAL: u8 = PLANNERS.len() as u8;
-const ON_PC: &str = "On this PC";
+const ON_PC: &str = "Qwen4 (on this PC)"; // the only one in installer/local_planners.json
 /// Key rows: (act, provider name, env name). Bit i of `State::keys` = saved.
 pub const KEYS: [(Act, &str, &str); 4] = [
     (Act::KeyAnthropic, "Anthropic", "ANTHROPIC_API_KEY"),
@@ -90,7 +89,7 @@ impl Act {
         use Act::*;
         [
             Stop, Live, Voice, Haiku, Luna, Deep, Autostart, Update, Hide, Quit, OpenPlanner, OpenKeys,
-            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Tour, Local,
+            KeyAnthropic, KeyOpenai, KeyDeepseek, KeyGemini, KeySave, Local,
         ]
             .into_iter()
             .find(|a| *a as usize == n)
@@ -175,7 +174,6 @@ fn label(a: Act, s: &State) -> (&'static str, Option<&'static str>) {
         Act::Update => if s.update { ("Install the update", Some("New")) } else { ("Check for updates", None) },
         Act::Hide => ("Hide", None),
         Act::Quit => ("Quit Echo", None),
-        Act::Tour => ("How to use Echo", None),
         Act::OpenPlanner => ("Planner", Some(PLANNERS.get(s.model as usize).map_or(ON_PC, |p| p.1))),
         Act::OpenKeys => ("API keys", None),
         Act::KeySave => ("Save", None),
@@ -245,7 +243,7 @@ fn build(state: &State, open: Option<Act>, editing: Option<Act>) -> Vec<Row> {
             }
         }
     }
-    rows.extend([Row::Line, Row::Plain(Act::Tour), Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
+    rows.extend([Row::Line, Row::Plain(Act::Update), Row::Plain(Act::Hide), Row::Plain(Act::Quit)]);
     rows
 }
 

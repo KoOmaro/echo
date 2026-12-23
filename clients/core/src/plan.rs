@@ -180,9 +180,31 @@ impl Held {
     }
 }
 
-const DRAG_STEPS: u32 = 8;
 const DRAG_STEP_MS: u64 = 12;
 const DRAG_HOLD_MS: u64 = 50;
+/// The stop at the end of a drag, before and after its last pixel. A thing with
+/// momentum takes its speed from the last moves (often those of the last 100 ms):
+/// let go sooner, or after a big last step, and it flies on. A 3D cube that
+/// smooths its speed still turned 15 to 25 degrees by itself after a stop of
+/// 160 ms and none after 360 ms (2026-12-22).
+const DRAG_STOP_MS: [u64; 2] = [60, 300];
+
+/// The moves of a drag after the press, in screen pixels: slow, fast, slow, one
+/// pixel short of the end.
+fn drag_path(from: (f64, f64), to: (f64, f64)) -> Vec<(f64, f64)> {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let far = dx.hypot(dy);
+    let steps = (far / 6.0).ceil().clamp(20.0, 60.0) as u32;
+    let most = if far > 4.0 { 1.0 - 1.0 / far } else { 1.0 };
+    (1..=steps)
+        .map(|i| {
+            let t = f64::from(i) / f64::from(steps);
+            let part = t * t * (3.0 - 2.0 * t) * most;
+            (from.0 + dx * part, from.1 + dy * part)
+        })
+        .collect()
+}
+
 /// Screenshot pixels per scroll line: the macOS client's
 /// `EventPlan.scrollPxPerLine` and the Python planner's `SCROLL_PX_PER_LINE`.
 pub const SCROLL_PX_PER_LINE: i64 = 40;
@@ -198,6 +220,10 @@ pub fn scroll_lines(pixels: i64) -> i64 {
     if lines == 0 { -pixels.signum() } else { -lines }
 }
 
+/// Between arriving and pressing. An icon that swaps its picture under the pointer is not there for a moment: pressed at
+/// once, 0 of 12 clicks counted in Chrome, after 20 ms 12 of 12 (2026-12-22).
+const HOVER_MS: u64 = 40;
+
 /// Events for a pixel line. Element lines go through accessibility instead.
 pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
     use PlannedEvent::*;
@@ -205,21 +231,25 @@ pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
     let click = |button: Button, n: u32| (0..n).flat_map(move |_| [MouseDown { button }, MouseUp { button }]);
     Ok(match line {
         Line::Move { x, y } => vec![at(*x, *y)?],
-        Line::Click { x, y, button, count } => std::iter::once(at(*x, *y)?).chain(click(*button, *count)).collect(),
-        Line::Double { x, y } => std::iter::once(at(*x, *y)?).chain(click(Button::Left, 2)).collect(),
+        Line::Click { x, y, button, count } => [at(*x, *y)?, Sleep { ms: HOVER_MS }].into_iter().chain(click(*button, *count)).collect(),
+        Line::Double { x, y } => [at(*x, *y)?, Sleep { ms: HOVER_MS }].into_iter().chain(click(Button::Left, 2)).collect(),
         // Echo: a drag moves through the way, with short pauses after the
         // press and before the release. A pointer that jumps from start to
         // end in one event is missed by many apps (timelines, sliders, OS
         // drag-and-drop need a few moves past the drag threshold).
         Line::Drag { x1, y1, x2, y2 } => {
-            let mut events = vec![at(*x1, *y1)?, MouseDown { button: Button::Left }, Sleep { ms: DRAG_HOLD_MS }];
-            for i in 1..DRAG_STEPS {
-                let x = x1 + (x2 - x1) * i as i64 / DRAG_STEPS as i64;
-                let y = y1 + (y2 - y1) * i as i64 / DRAG_STEPS as i64;
-                events.push(at(x, y)?);
-                events.push(Sleep { ms: DRAG_STEP_MS });
+            let (from, to) = (map.to_global(*x1, *y1)?, map.to_global(*x2, *y2)?);
+            let point = |(x, y)| MouseMove { x, y };
+            let mut events = vec![point(from), Sleep { ms: HOVER_MS }, MouseDown { button: Button::Left }, Sleep { ms: DRAG_HOLD_MS }];
+            for p in drag_path(from, to) {
+                events.extend([point(p), Sleep { ms: DRAG_STEP_MS }]);
             }
-            events.extend([at(*x2, *y2)?, Sleep { ms: DRAG_HOLD_MS }, MouseUp { button: Button::Left }]);
+            events.extend([
+                Sleep { ms: DRAG_STOP_MS[0] },
+                point(to),
+                Sleep { ms: DRAG_STOP_MS[1] },
+                MouseUp { button: Button::Left },
+            ]);
             events
         }
         Line::Scroll { x, y, dx, dy } => vec![
@@ -267,18 +297,30 @@ mod tests {
     #[test]
     fn a_drag_moves_through_the_way_and_pauses_at_both_ends() {
         let e = plan(&parse("drag 0 0 800 400").unwrap(), &MAP).unwrap();
-        let moves: Vec<_> = e.iter().filter(|e| matches!(e, PlannedEvent::MouseMove { .. })).collect();
-        assert_eq!(moves.len(), DRAG_STEPS as usize + 1);
-        assert!(matches!(e[1], PlannedEvent::MouseDown { .. }));
-        assert!(matches!(e[2], PlannedEvent::Sleep { ms: DRAG_HOLD_MS }));
-        assert!(matches!(e[e.len() - 2], PlannedEvent::Sleep { ms: DRAG_HOLD_MS }));
+        let (from, to) = (MAP.to_global(0, 0).unwrap(), MAP.to_global(800, 400).unwrap());
+        let moves: Vec<_> = e
+            .iter()
+            .filter_map(|e| if let PlannedEvent::MouseMove { x, y } = e { Some((*x, *y)) } else { None })
+            .collect();
+        assert_eq!((moves[0], moves[moves.len() - 1], moves.len()), (from, to, 60 + 2));
+        assert!(matches!(e[1], PlannedEvent::Sleep { ms: HOVER_MS }));
+        assert!(matches!(e[2], PlannedEvent::MouseDown { .. }));
+        assert!(matches!(e[3], PlannedEvent::Sleep { ms: DRAG_HOLD_MS }));
+        // It comes to rest: the last moves are small, and it stands still before it lets go.
+        let last: Vec<_> = moves.windows(2).rev().take(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).collect();
+        assert!((last[0] - 1.0).abs() < 0.01 && last[1] < 4.0, "{last:?}");
+        assert!(matches!(e[e.len() - 2], PlannedEvent::Sleep { ms: 300 }));
         assert!(matches!(e[e.len() - 1], PlannedEvent::MouseUp { .. }));
-        assert_eq!(e[e.len() - 3].to_string(), PlannedEvent::MouseMove { x: MAP.to_global(800, 400).unwrap().0, y: MAP.to_global(800, 400).unwrap().1 }.to_string());
         let mut h = Held::default();
         for ev in &e {
             h.apply(ev);
         }
         assert!(h.buttons.is_empty());
+        for far in [0.0, 1.0, 5.0, 90.0, 5000.0] {
+            let path = drag_path((10.0, 10.0), (10.0 + far, 10.0));
+            assert!((20..=60).contains(&path.len()) && path.is_sorted_by(|a, b| a.0 <= b.0));
+            assert!(path[path.len() - 1].0 <= 10.0 + far && path[0].0 >= 10.0);
+        }
     }
 
     #[test]
@@ -345,7 +387,7 @@ mod tests {
         let click = plan(&parse("click 640 360").unwrap(), &MAP).unwrap();
         assert_eq!(
             click.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["mouse_move 420.2 230.2", "mouse_down left", "mouse_up left"]
+            ["mouse_move 420.2 230.2", "sleep 40", "mouse_down left", "mouse_up left"]
         );
         let combo = plan(&parse("press cmd+shift+t").unwrap(), &MAP).unwrap();
         assert_eq!(

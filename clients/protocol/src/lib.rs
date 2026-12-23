@@ -333,6 +333,10 @@ pub struct AxElement {
     /// safety gate; omitted outside a dialog.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialog: Option<String>,
+    /// Echo: what is special about a text field: `suggests` (it opens a list
+    /// of entries to choose from), `invalid` (the page rejects what is in it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
     pub x: i64,
     pub y: i64,
     pub w: i64,
@@ -384,6 +388,10 @@ pub struct AxFill {
     /// it agrees to nothing: set it. Without it one comes back as `choice`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub choice: bool,
+    /// Its centre in frame pixels, for a field that has no name of its own (the
+    /// brain found it by the words beside it). Never used for a `choice`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<[i64; 2]>,
 }
 
 // ------------------------------------------------------------------ brain -> client

@@ -138,6 +138,9 @@ class BrainJob:
             self.handle = None
 
 
+VISION_WANTED = "echo: the vision model is wanted"  # what the brain writes when a click has to be found by sight (live/resolve.py)
+
+
 class FreefallService:
     def __init__(self, on_event: OnEvent, mode: str = "drive"):
         self.on_event = on_event
@@ -156,6 +159,7 @@ class FreefallService:
         self._token = ""
         self._runner: asyncio.Task | None = None
         self.local_planner: Callable[[], bool] = lambda: False  # the planner runs on this PC (bridge.py sets it)
+        self.planner_env: Callable[[], dict] = lambda: {}  # it finds the clicks too: how it is asked (first_run.PlannerSetup.brain_env)
 
     # --- lifecycle ---------------------------------------------------------
     async def start(self) -> None:
@@ -230,6 +234,9 @@ class FreefallService:
     async def _start_brain(self, job: BrainJob) -> None:
         env = user_env()
         env.update(FREEFALL_OWNER_TOKEN=self._token, PYTHONIOENCODING="utf-8")
+        own_eyes = self.planner_env()
+        for name, value in own_eyes.items():
+            env.setdefault(name, value)
         # Voice commands: local Parakeet speech-to-text, loaded on first use
         # and freed after 5 idle minutes; Live mode may still be turned on.
         env.update(FREEFALL_STT=os.environ.get("ECHO_STT", "parakeet:v3"), FREEFALL_SPEECH_PRELOAD="0",
@@ -244,7 +251,7 @@ class FreefallService:
             from local_model import STREAM_URL
         except Exception:
             STREAM_URL = ""
-        if STREAM_URL:
+        if STREAM_URL and not own_eyes:  # the vision model is not there all the time then
             env.setdefault("ECHO_STREAM_URL", STREAM_URL)
         # 2026-12-21 (user: accuracy over speed; a flight search could not read prices):
         # the planner sees 1280 px screenshots, not 960, and thinks a little on every step.
@@ -280,7 +287,10 @@ class FreefallService:
     async def _drain_brain(self, brain) -> None:
         assert brain is not None and brain.stdout is not None
         while line := await brain.stdout.readline():
-            log.debug("brain: %s", line.decode("utf-8", "replace").rstrip())
+            text = line.decode("utf-8", "replace").rstrip()
+            if text == VISION_WANTED:
+                await self.on_event({"ev": "vision.wanted"})
+            log.debug("brain: %s", text)
         if not self.closing and brain is self.brain and self.client and self.client.returncode is None:
             log.error("the Freefall brain exited (%s)", brain.returncode)
             await self.on_event({"ev": "error", "message": "the Freefall brain stopped"})

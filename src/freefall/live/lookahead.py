@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from contextlib import suppress
 
 from ..types import Frame
-from . import owl_plan
+from . import owl_plan, shapes
 from .pending import foreground, same_patch
 from .resolve import Found
 from .screen_stream import ClickPrewarm
@@ -265,7 +265,7 @@ class PlannerLookahead:
             if m:
                 next_desc = m.group(1) or m.group(2)
                 break
-        if not next_desc or next_desc in self._pregrounded:
+        if not next_desc or next_desc in self._pregrounded or shapes.exact(next_desc):
             return
         if self._preground_task is not None and not self._preground_task.done():
             return

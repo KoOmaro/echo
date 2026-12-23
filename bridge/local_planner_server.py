@@ -4,6 +4,12 @@ The options and all their numbers are in installer/local_planners.json. The serv
 beside the click model (local_model.py), on 127.0.0.1:8095. It runs while Live or a task needs it and stops
 after IDLE_STOP_S. When the card is too small for all of it, the experts of a few layers go to normal RAM
 (-ot): slower, same answers. Only the layers the option lists may move.
+
+An option with "ask": {"spot": ...} finds the clicks by itself (freefall live/swoop.py planner_locate), so it needs no
+click model beside it. Its "with_vision" is the same planner with Echo's vision
+model as well, for bigger cards: loaded when a click has to be found by sight, and unloaded after a rest.
+All that differs from model to model stands in its row: files, flags, template, "brain_env" (settings of the brain)
+and "ask" (sampling, end mark, how it is asked for a spot).
 """
 from __future__ import annotations
 
@@ -34,9 +40,19 @@ def load(install_dir: Path | None) -> dict:
         data = json.loads((install_dir / "local_planners.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError):
         return {"options": []}
-    data["options"] = [o for o in data.get("options", []) if o.get("enabled") and o.get("step_seconds")
-                       and o.get("gb_card_all") and o.get("gb_per_moved_layer")]
+    rows = [o for o in data.get("options", []) if o.get("enabled") and o.get("step_seconds")
+            and o.get("gb_card_all") and (o.get("gb_per_moved_layer") or finds_clicks(o))]
+    data["options"] = []
+    for o in rows:
+        if finds_clicks(o) and o.get("with_vision"):
+            data["options"].append({**o, **o["with_vision"], "vision": True})
+        data["options"].append(o)
     return data
+
+
+def finds_clicks(option: dict | None) -> bool:
+    """The planner finds what to click by itself."""
+    return bool(((option or {}).get("ask") or {}).get("spot"))
 
 
 # ---- what fits ---------------------------------------------------------------
@@ -44,13 +60,16 @@ def fit(option: dict, vram_gb: float, used_by_windows_gb: float, ram_gb: float, 
         card: str = "") -> dict | None:
     """How to run it beside the click model, or None when it does not fit. `ram_gb`: what it may use of the RAM."""
     room = vram_gb - used_by_windows_gb - click_model_gb
-    per_layer = option["gb_per_moved_layer"]
-    layers = max(0, math.ceil((option["gb_card_all"] - room) / per_layer - 1e-6))
-    if layers > len(option["movable_layers"]["layers"]) or layers * per_layer > ram_gb:
+    per_layer = option.get("gb_per_moved_layer") or 0
+    if not per_layer and option["gb_card_all"] > room + 1e-6:
+        return None  # all of it on the card or not at all
+    layers = max(0, math.ceil((option["gb_card_all"] - room) / per_layer - 1e-6)) if per_layer else 0
+    in_ram = layers * per_layer + option.get("gb_ram", 0)
+    if layers > len(option.get("movable_layers", {}).get("layers", [])) or in_ram > ram_gb:
         return None
     same = " ".join(card.split()).lower()
     return {"layers": layers, "card_gb": round(option["gb_card_all"] - layers * per_layer, 1),
-            "ram_gb": round(layers * per_layer, 1), "step_s": round(seconds(option["step_seconds"], layers), 1),
+            "ram_gb": round(in_ram, 1), "step_s": round(seconds(option["step_seconds"], layers), 1),
             "estimate": not (option.get("measured") and same and same in option.get("tested_on", "").lower())}
 
 

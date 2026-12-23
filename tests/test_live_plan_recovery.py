@@ -211,7 +211,7 @@ def test_stale_step_waits_for_fresh_frame_before_next_plan(monkeypatch):
     agent._need_frame_after = ring.seq  # simulate stale screen after unconfirmed step
 
     async def push_fresh_soon():
-        await asyncio.sleep(0.05)
+        await asyncio.sleep(0.4)  # later than all that is read before the first line (a real Explorer window in front takes 0.1 s)
         ring.push(_frame("white", rect=(10, 10, 50, 50), seq_t=1.5))
 
     cloud = _ScriptedCloud([

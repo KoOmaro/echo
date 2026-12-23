@@ -3,7 +3,8 @@
 - models: Echo Vision 1 + its vision encoder + the Kokoro voice, listed in installer/models.json,
   downloaded with resume in the background on first start. The welcome tour (tour.rs) offers Best (Q8)
   or Light (Q4), with the one that fits the GPU already chosen; the shared files come first, so there
-  is time to pick.
+  is time to pick. Where a planner on this PC finds the clicks by itself, Echo Vision waits for the choice of how
+  Echo plans (`_wanted`): with that planner alone it is never downloaded.
 - NVIDIA: llama.cpp's official CUDA build too (Echo goes back to Vulkan if it does not start).
 - keys: pasted into Echo's menu (from the tour, or when Echo first needs one), saved with Windows
   DPAPI (installer/echo_keys.py). Never logged.
@@ -104,7 +105,10 @@ class FirstRun:
                       "quality": "", "recommended": "", "vram": 0, "choose": False}
         self.cancel = threading.Event()
         self.lock = threading.Lock()
+        self.cuda_lock = threading.Lock()  # a second download may end while the first one still gets CUDA
         self.models: list[dict] = []
+        self.on_start: Callable[[], None] = lambda: None  # a download began after the first one was done
+        self.planner = None
         if self.setup is not None:
             try:
                 self.models = _models_needed(self.setup, self.install_dir, picked_quality())
@@ -114,20 +118,41 @@ class FirstRun:
                     self.state.update(vram=round(vram), recommended=rec, quality=picked_quality() or rec, choose=True)
             except Exception as exc:  # noqa: BLE001
                 log.warning("first run: could not read the model list: %s", exc)
-        self.state["phase"] = "downloading" if self.models else "ready"
         self.planner = PlannerSetup(self)
+        self.models = [m for m in self.models if self._now(m)]
+        self.state["phase"] = "downloading" if self.models else "ready"
 
     def message(self) -> dict:
         """For the welcome tour: which model to pick, and how far the download is."""
         st = self.state
         pct = int(st["done"] * 100 / st["total"]) if st["total"] else 0
-        return {"type": "setup", "choose": bool(st["choose"]), "quality": st["quality"], "recommended": st["recommended"],
+        return {"type": "setup", "choose": bool(st["choose"]) and self.planner.needs_vision() is not False, "quality": st["quality"], "recommended": st["recommended"],
                 "vram": st["vram"], "pct": min(pct, 99) if st["phase"] in ("downloading", "error") else None,
                 "local": self.planner.message()}
 
     def vision_missing(self) -> bool:
-        """Echo can't work yet: its vision model is still on the way."""
-        return self.state["phase"] != "ready" and any(str(m.get("id", "")).startswith("echo_vision_1") for m in self.models)
+        """Echo can't work yet: its vision model is not there, and the planner in use needs it."""
+        return bool(self.state["choose"]) and self.planner.sight(self.planner.active) != "planner"
+
+    def _now(self, m: dict) -> bool:
+        """Echo Vision only when it is needed for sure; all else at once."""
+        return not str(m.get("id", "")).startswith("echo_vision_1") or self.planner.needs_vision() is True
+
+    def follow(self) -> None:
+        """How Echo plans was chosen or changed: get Echo Vision now, or leave it out."""
+        if self.setup is None or not self.state["choose"]:
+            return
+        self.models, before = [m for m in _models_needed(self.setup, self.install_dir, self.state["quality"] or None) if self._now(m)], self.models
+        if self.state["phase"] == "downloading":
+            if [m["id"] for m in before] != [m["id"] for m in self.models]:
+                self.cancel.set()  # it goes on with the new list
+            return
+        was = self.state["phase"]
+        self.state.update(phase="downloading" if self.models else "ready", error="", done=0, total=0)
+        if self.models:
+            self.start_downloads()
+            if was == "ready":
+                self.on_start()
 
     # ---- downloads -------------------------------------------------------
     def start_downloads(self) -> None:
@@ -172,7 +197,7 @@ class FirstRun:
         base = 0
         self.cancel.clear()
         quality = self.state["quality"] or None
-        self.models = _models_needed(self.setup, self.install_dir, quality)
+        self.models = [m for m in _models_needed(self.setup, self.install_dir, quality) if self._now(m)]
         for m in self.models:  # the half-downloaded other model is no use any more
             if m.get("tier"):
                 for old in (APP_ROOT / m["dest_rel"]).parent.glob("*.gguf.part"):
@@ -200,7 +225,8 @@ class FirstRun:
         if self.cancel.is_set():
             raise RuntimeError("the other model was picked")
         self.models = []
-        self.state.update(phase="ready", done=self.state["total"], choose=False)
+        later = any(m.get("tier") for m in _models_needed(self.setup, self.install_dir, quality))  # Echo Vision, not wanted so far
+        self.state.update(phase="ready", done=self.state["total"], choose=later)
         log.info("first run: models downloaded")
         self.on_models_ready()
         self._cuda()  # used from the next start on
@@ -212,8 +238,9 @@ class FirstRun:
                 return
             self.state["name"] = "CUDA for your NVIDIA card"
             manifest = self.setup.load_manifest(self.install_dir / "models.json")
-            if self.setup.install_cuda_build(manifest, APP_ROOT):
-                log.info("first run: CUDA build installed")
+            with self.cuda_lock:
+                if self.setup.install_cuda_build(manifest, APP_ROOT):
+                    log.info("first run: CUDA build installed")
         except Exception as exc:  # noqa: BLE001
             log.warning("first run: no CUDA build (%s); Echo uses Vulkan", exc)
 
@@ -246,6 +273,7 @@ class FirstRun:
             self.keys.save_keys(cur)
         if name in PLANNER_KEY_NAMES:
             self.state["key"] = True
+            self.follow()
         log.info("first run: key saved (DPAPI)")
         self.on_key_saved()
         return True
@@ -281,6 +309,10 @@ class PlannerSetup:
             self.look()
         if self.saved["picked"] in self.options and self.saved["picked"] == self.saved["active"] and not self._missing(self.picked):
             self.state["state"] = "ready"
+
+    def offered(self, opt: dict) -> bool:
+        """An option that new installs are not offered any more stays for whoever has it."""
+        return opt.get("offered", True) or opt["id"] in (self.saved["picked"], self.saved["active"]) or not self._missing(opt)
 
     @property
     def picked(self) -> dict | None:
@@ -318,11 +350,15 @@ class PlannerSetup:
     def fit(self, opt: dict) -> tuple[dict | None, bool]:
         """How it fits beside the click model, and whether that one must be the Light one for it."""
         gb, windows = self.data["click_model_gb"], self.data["windows_gb"]
+        if lps.finds_clicks(opt) and not opt.get("vision"):
+            gb = dict.fromkeys(gb, 0)  # it is alone on the card
         used = max(self.used, windows["at_least"]) + windows["spare"]
         now = self._click_quant()
         for quant in dict.fromkeys((now, "IQ4_XS")):
             how = lps.fit(opt, self.vram, used, self.ram - self.data["ram_spare_gb"], gb[quant], self.card)
             if how and (quant == now or self.fr.state["choose"] or self._light_files()):
+                if opt.get("vision"):
+                    how["card_gb"] = round(how["card_gb"] + gb[quant], 1)
                 return how, quant != now
         return None, False
 
@@ -335,10 +371,11 @@ class PlannerSetup:
 
     def message(self) -> dict:
         rows = []
-        for i, o in enumerate(self.options.values()):
+        for i, o in enumerate(filter(self.offered, self.options.values())):
             how, light = self.fit(o)
             note = o.get("note", "") + (" Uses the Light vision model." if light else "")
-            rows.append(((how is None, bool(how and how["layers"]), i), {
+            old = not o.get("offered", True)
+            rows.append(((how is None, not (old and o is self.picked), bool(how and how["layers"]), i), {
                 "id": o["id"], "name": o["name"], "note": note.strip(), "fits": how is not None,
                 "card_gb": how["card_gb"] if how else o["gb_card_all"], "ram_gb": how["ram_gb"] if how else 0,
                 "step_s": how["step_s"] if how else 0, "estimate": how["estimate"] if how else True,
@@ -346,15 +383,55 @@ class PlannerSetup:
         rows = [r for _, r in sorted(rows, key=lambda x: x[0])]  # nothing in RAM first, then the more accurate one
         st = self.state
         fits = [r["id"] for r in rows if r["fits"]]
-        return {"offered": bool(fits), "options": rows, "recommended": fits[0] if fits else "",
+        fits.sort(key=lambda i: not self.options[i].get("offered", True))
+        return {"offered": bool(fits), "options": rows, "recommended": fits[0] if fits else "", **({} if fits else self._why()),
                 "picked": self.saved["picked"] if self.picked else "api", "state": st["state"], "error": st["error"],
                 "pct": min(99, st["done"] * 100 // (st["total"] or 1)) if st["state"] == "downloading" else None}
+
+    def _why(self) -> dict:
+        """Nothing fits: said plainly, instead of an option that would run from normal RAM."""
+        opt = min((o for o in self.options.values() if o.get("offered", True) and o.get("needs_card_gb")), key=lambda o: o["needs_card_gb"], default=None)
+        if opt is None or not self.vram:
+            return {}
+        if round(self.vram) < opt["needs_card_gb"]:
+            return {"why": f"A model on this PC is not recommended here: it needs a {opt['needs_card_gb']} GB graphics card, yours has {self.vram:.0f} GB."}
+        if opt.get("gb_ram", 0) > self.ram - self.data["ram_spare_gb"]:
+            return {"why": f"A model on this PC is not recommended here: it needs {opt['needs_ram_gb']} GB of RAM, this PC has {self.ram:.0f} GB."}
+        return {"why": "A model on this PC does not fit now: other programs use too much of your graphics card."}
+
+    # ---- who finds the clicks ---------------------------------------------
+    @staticmethod
+    def sight(opt: dict | None) -> str:
+        """local_model.LocalModel.mode while this option plans. None: an API plans."""
+        return "vision" if not lps.finds_clicks(opt) else "demand" if opt.get("vision") else "planner"
+
+    def needs_vision(self) -> bool | None:
+        """Echo's vision model has to be here. None: how Echo plans is not chosen yet, and a planner that does without it can be."""
+        if self.picked:
+            return self.sight(self.picked) != "planner"
+        if PLANNER_FILE.is_file() or has_key():
+            return True  # an API plans
+        alone = [o for o in self.options.values() if self.offered(o) and self.sight(o) == "planner"]
+        return None if any(round(self.vram) >= o.get("needs_card_gb", 0) and self.ram - self.data["ram_spare_gb"] >= o.get("gb_ram", 0) for o in alone) else True
+
+    def brain_env(self, opt: dict | None) -> dict:
+        """What the brain must know about a planner that finds the clicks itself. {}: nothing, all is as with an API."""
+        if not lps.finds_clicks(opt):
+            return {}
+        import local_model as lm
+        return {**opt.get("brain_env", {}), "ECHO_LOCAL_PLANNER_ASK": json.dumps(opt["ask"]),
+                "FREEFALL_GROUNDER": f"planner:http://127.0.0.1:{lps.PORT}/v1",
+                **({"ECHO_VISION_URL": f"http://127.0.0.1:{lm.PORT}/v1"} if opt.get("vision") else {})}
+
+    def room_for_vision(self) -> bool:
+        """Echo's vision model still fits beside the planner, with all that uses the card now."""
+        return self.vram - lps.card_used_gb() - self.data["windows_gb"]["spare"] >= self.data["click_model_gb"][self._click_quant()]
 
     # ---- the pick and its download ----------------------------------------
     def pick(self, option_id: str) -> bool:
         """Download it (what is there already is kept) and call on_files. False: no such choice on this PC."""
         opt = self.options.get(option_id)
-        if opt is None:
+        if opt is None or not self.offered(opt):
             return False
         how, light = self.fit(opt)
         if how is None:
@@ -366,6 +443,7 @@ class PlannerSetup:
         if light and self.fr.state["choose"]:  # the click model is still on its way: get the Light one at once
             self.keep_quality()
             self.fr.set_quality("light")
+        self.fr.follow()
         for f in (f for o in self.options.values() for f in o["files"]):  # half of another planner is no use any more
             if f["dest_rel"] not in [x["dest_rel"] for x in opt["files"]]:
                 try:
@@ -470,6 +548,7 @@ class PlannerSetup:
         self.save(picked="api", active="", before=None, quality=None)
         self.state = {"state": "off", "done": 0, "total": 0, "error": ""}
         self.server.stop()
+        self.fr.follow()
         if not quality or quality == was:
             return False
         if self.fr.state["choose"]:

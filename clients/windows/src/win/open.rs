@@ -10,19 +10,21 @@ use std::time::{Duration, Instant};
 
 use freefall_client_core::open::{self, OpenRequest, OpenResult};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_PublicDesktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
-    FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
-    SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW,
+    FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IEnumShellItems, IShellItem, IShellWindows, IWebBrowser2, KF_FLAG_DEFAULT,
+    PathCreateFromUrlW,
+    SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW, ShellWindows,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     ASFW_ANY, AllowSetForegroundWindow, BringWindowToTop, GetForegroundWindow, GetWindowTextW,
     GetWindowThreadProcessId, IsIconic, SHOW_WINDOW_CMD, SW_RESTORE, SW_SHOWNOACTIVATE, SW_SHOWNORMAL,
     SetForegroundWindow, ShowWindow,
 };
-use windows::core::{GUID, HSTRING, PCWSTR, PWSTR, w};
+use windows::core::{GUID, HSTRING, Interface, PCWSTR, PWSTR, w};
 
 use super::probe;
 
@@ -399,6 +401,31 @@ fn settle_web(before: HWND) {
     }
 }
 
+/// Echo: two spellings of one folder.
+fn same_folder(a: &str, b: &str) -> bool {
+    let plain = |p: &str| p.replace('/', "\\").trim_end_matches('\\').to_lowercase();
+    plain(a) == plain(b)
+}
+
+/// Echo: the File Explorer window that shows this folder now (in its front tab). Opening it again made
+/// a second window over the first, still empty when the result was checked (2026-12-23).
+fn explorer_showing(path: &str) -> Option<HWND> {
+    // SAFETY: COM calls with checked results (COM is initialized by win::init); the buffer outlives its call.
+    unsafe {
+        let all: IShellWindows = CoCreateInstance(&ShellWindows, None, CLSCTX_ALL).ok()?;
+        (0..all.Count().ok()?).find_map(|i| {
+            let one: IWebBrowser2 = all.Item(&VARIANT::from(i)).ok()?.cast().ok()?;
+            let mut buf = [0u16; 1024];
+            let mut n = buf.len() as u32;
+            PathCreateFromUrlW(&HSTRING::from(one.LocationURL().ok()?.to_string()), PWSTR(buf.as_mut_ptr()), &mut n, 0).ok()?;
+            let shown = String::from_utf16_lossy(&buf[..buf.iter().position(|&c| c == 0)?]);
+            let h = HWND(one.HWND().ok()?.0 as *mut _);
+            // Its tabs share one window; the title names the one in front.
+            (same_folder(&shown, path) && title_of(h).starts_with(&one.LocationName().ok()?.to_string())).then_some(h)
+        })
+    }
+}
+
 fn is_settings(h: HWND) -> bool {
     probe::image_path(probe::owner_of(h).0).is_some_and(|exe| exe.to_lowercase().ends_with("systemsettings.exe"))
 }
@@ -660,6 +687,10 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if !std::fs::metadata(&path).is_ok_and(|m| m.is_dir()) {
             return Err(open::NOT_FOUND.into());
         }
+        if let Some(h) = req.activate.then(|| explorer_showing(&path)).flatten() {
+            force_front(h);
+            return Ok(OpenResult { kind: "folder", opened_app: None });
+        }
         // Explorer with the folder as its argument: never the folder's own handler.
         let old = window_ids();
         shell_open("explorer.exe", Some(&format!("\"{path}\"")), req.activate)?;
@@ -784,6 +815,12 @@ fn open_link(url: &str, front: HWND, activate: bool) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_folder_is_known_however_it_is_written() {
+        assert!(super::same_folder("C:\\Trip Stuff\\", "c:/trip stuff"));
+        assert!(!super::same_folder("C:\\Trip Stuff", "C:\\Trip Stuff\\Photos"));
+    }
+
     #[test]
     fn app_stem_matches_known_windows_aliases() {
         assert!(super::app_stem_matches("obsstudio", "obs64"));

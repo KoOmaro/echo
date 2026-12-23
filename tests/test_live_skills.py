@@ -36,7 +36,7 @@ def test_verified_and_reused_once_per_request_and_app(tmp_path, monkeypatch):
         ]}
         a.open_job()
         tip = (await a.tool_act('click @"Plus"'))["tips"]
-        assert tip == ['Earlier, \'compute\' worked as: click @"Plus"']
+        assert tip == ['Earlier, a task like this worked as: click @"Plus"']
         assert "tips" not in await a.tool_act('click @"Plus"')
         s.state["front_program"] = "SystemSettings"
         assert "search" in (await a.tool_act('click @"Plus"'))["tips"][0]

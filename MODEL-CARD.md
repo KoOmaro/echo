@@ -37,7 +37,7 @@ Evaluated locally on an **AMD Radeon RX 7800 XT (16 GB VRAM)** using `llama.cpp`
 |---|---:|---:|---:|---:|---:|---:|---|
 | **Echo Vision 1 (`Q8_0`)** | 8.11 GB | 5.16 s | **56 / 72 (77.8%)** | 345 ms (p90 365 ms) | **60 / 72 (83.3%)** | 1,142 ms (p90 1,286 ms) | Preserved (coherent desktop VQA) |
 | **Echo Vision 1 (`Q4_K_M`)** | 4.68 GB | 5.23 s | 51 / 72 (70.8%) | **220 ms** (p90 236 ms) | 58 / 72 (80.6%) | **825 ms** (p90 965 ms) | Preserved (coherent desktop VQA) |
-| **Echo Vision 1 (`IQ4_XS` + `mmproj-Q8_0`)** | 4.25 GB | 3.8 s | — | — | 59 / 72 (81.9%) | **779 ms** | Preserved (28 / 32 screen questions) |
+| **Echo Vision 1 (`IQ4_XS` + `mmproj-Q8_0`, llama.cpp b13593)** | 4.25 GB | 3.8 s | 56 / 72 (77.8%) | 209 ms | 59 / 72 (81.9%) | **779 ms** | Preserved (28 / 32 screen questions) |
 | Reference: GUI-Owl-1.5-8B (`Q6_K`, zoom) | 7.34 GB | — | — | — | 57 / 72 (79.2%) | ~1,500 ms | — |
 
 **Key takeaway**: Merging into **`Q8_0`** preserves virtually 100% of the F16 LoRA precision (**+7.0 pp** single-pass over `Q4_K_M`, **+2.7 pp** with Echo's confidence-gated native crop zoom), matching the unmerged F16 LoRA (`83.3%`) while running locally in ~10.6 GB VRAM on consumer 12–16 GB GPUs. `Q4_K_M` remains an excellent compact option for 8 GB GPUs (`80.6%` zoom accuracy at `825 ms` median).

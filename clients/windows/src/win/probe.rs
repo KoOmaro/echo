@@ -14,7 +14,7 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, EnumWindows, GWL_EXSTYLE, GetClassNameW, GetWindowDisplayAffinity, GetWindowLongPtrW,
     GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, WDA_EXCLUDEFROMCAPTURE,
-    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
 };
 use windows::core::{BOOL, PWSTR};
 
@@ -191,7 +191,10 @@ fn raw_window(h: HWND) -> RawWindow {
             let mut affinity = 0u32;
             GetWindowDisplayAffinity(h, &mut affinity).is_ok() && affinity == WDA_EXCLUDEFROMCAPTURE.0
         } else {
-            false
+            // An app's own hint (Chrome's strip with the address of the link under the pointer, its tooltips):
+            // it takes no clicks and comes and goes with the pointer, so it covers nothing. The strip lay over the
+            // last row of a calendar and every click there was refused as "stale_target" (2026-12-22).
+            ex & WS_EX_TRANSPARENT.0 != 0 && ex & WS_EX_NOACTIVATE.0 != 0
         };
         let pid = pid_of(h);
         RawWindow {

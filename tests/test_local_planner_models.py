@@ -1,5 +1,6 @@
 """Each planner on this PC is asked the way its maker says: Muse thinks a little, Inkling not at all."""
 
+from freefall.live.owl_plan import Planner
 from freefall.providers import get_provider
 from freefall.providers.base import Message
 
@@ -93,3 +94,77 @@ def test_a_command_run_again_and_again_is_taken_away_for_that_turn():
     assert '("blender" |' in lines_without(said % "python.run")
     assert "| wait | file" not in LINES and "| read |" not in lines_without(said % "read")
     assert lines_without(said % "click") == LINES
+
+
+def test_echo_updates_itself_only_when_the_request_is_about_that():
+    def grammar(request):
+        system, *rest = Planner(request).messages("notepad", [])
+        text = system["content"] if isinstance(system["content"], str) else system["content"][0]["text"]
+        return get_provider("local-planner:inkling-2-mini").payload([Message("system", text), Message("user", "x")], [], 100)["grammar"]
+
+    assert "echo.update" in grammar("update yourself")
+    assert "echo.update" not in grammar("add these two contacts")
+
+
+def _plan_reply(monkeypatch, pieces, text):
+    import asyncio
+
+    from freefall.providers.local_planner import LocalPlannerProvider
+
+    async def fake(self, messages, **kw):
+        for piece in pieces:
+            yield piece
+
+    monkeypatch.setattr(LocalPlannerProvider, "_lines", fake)
+
+    async def go():
+        p = get_provider("local-planner:inkling-2-mini")
+        return "".join([x async for x in p.stream([Message(role="user", content=text)])])
+
+    return asyncio.run(go())
+
+
+def test_the_line_before_acting_never_replaces_the_tasks_plan(monkeypatch):
+    ask = "Request: x\n\nYour plan (already written):\n[x] 1. a\n\nWrite the next lines."
+    monkeypatch.setenv("ECHO_PLAN_LINE", "0")
+    reply = ['plan "saved | clo', 'se it"\nclick', ' @"Close"\ndone "ok"']
+    assert _plan_reply(monkeypatch, reply, ask).startswith("plan")  # off: nothing changes
+    monkeypatch.setenv("ECHO_PLAN_LINE", "1")
+    assert _plan_reply(monkeypatch, reply, ask) == 'click @"Close"\ndone "ok"'
+    fresh = "Request: x\n\nWrite the next lines."
+    assert _plan_reply(monkeypatch, reply, fresh).startswith('plan "saved | close it"\n')  # the first real plan is kept
+    assert _plan_reply(monkeypatch, ['plan "Paint is open"\nwait'], fresh) == "wait"
+    assert _plan_reply(monkeypatch, ['click @"A"\nwait'], ask) == 'click @"A"\nwait'
+
+
+def test_the_line_before_acting_is_asked_for_only_when_on(monkeypatch):
+    from freefall.providers import openai_compatible
+    from freefall.providers.local_planner import NEXT
+
+    def asked(model):
+        monkeypatch.setattr(openai_compatible.OpenAICompatibleProvider, "payload", lambda s, m, i, n: {"messages": [
+            {"role": "system", "content": 'x\ndone "y"'},
+            {"role": "user", "content": [{"type": "image_url", "image_url": {"url": "u"}}, {"type": "text", "text": "Request: a" + NEXT}]}]})
+        b = get_provider(f"local-planner:{model}").payload([], [], 800)
+        return b["messages"][-1]["content"][-1]["text"], b["grammar"].split("\n", 2)
+
+    monkeypatch.setenv("ECHO_PLAN_LINE", "0")
+    text, off = asked("inkling-2-mini")
+    assert text.endswith(NEXT) and "first" not in off[0]
+    monkeypatch.setenv("ECHO_PLAN_LINE", "1")
+    for model in ("inkling-2-mini", "gemma-4-26b"):
+        text, on = asked(model)
+        assert 'First write one line, plan "..."' in text and on[0].startswith("root ::= first ") and on[1].startswith("first ::= ")
+        assert "END" not in on[0] and ("<[200010]>?" in on[0]) == ("inkling" in model)
+
+
+def test_the_plan_line_and_the_short_prompt_are_on_where_they_were_measured(monkeypatch):
+    from freefall.providers.local_planner import switch
+
+    for name in ("ECHO_PLAN_LINE", "ECHO_SHORT_PROMPT"):
+        monkeypatch.delenv(name, raising=False)
+        assert switch(name, "inkling-2-mini") and not switch(name, "muse") and not switch(name, "gemma-4-26b")
+        monkeypatch.setenv(name, "0")
+        assert not switch(name, "inkling-2-mini")
+        monkeypatch.setenv(name, "1")
+        assert switch(name, "muse")

@@ -164,7 +164,7 @@ impl InputArbiter {
 
 /// Echo: a confirmation the user answers on screen (a dialog on Windows),
 /// as the macOS companion's Cancel / Now pill. Non-blocking: the session
-/// keeps pumping (Esc twice, frames, an answer from the phone) and sends
+/// keeps pumping (Esc twice, frames, an answer from elsewhere) and sends
 /// `confirm.reply` once [`PendingConfirm::answer`] has one.
 pub trait Confirmer {
     /// Show `summary` with a countdown of `seconds`; running out answers no.

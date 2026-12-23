@@ -164,6 +164,21 @@ impl WinAx {
                 && let Ok(v) = p.CurrentValue()
             {
                 out.value = Some(uia::clip_value(&v.to_string()));
+                // Echo: does the page reject it, and is a combo box one to type in (0.1 ms each)?
+                let now = |id: i32| e.GetCurrentPropertyValue(UIA_PROPERTY_ID(id)).ok();
+                out.aria = now(property::ARIA_PROPERTIES).and_then(|v| BSTR::try_from(&v).ok()).map(|s| s.to_string()).unwrap_or_default();
+                out.types = control_type == uia::control::COMBO_BOX
+                    && now(property::HAS_TEXT).and_then(|v| bool::try_from(&v).ok()).unwrap_or(false);
+            }
+            // Echo: where a slider or number box stands, so that setting it can be checked.
+            if !offscreen
+                && !is_password
+                && !under_password
+                && matches!(control_type, uia::control::SLIDER | uia::control::SPINNER)
+                && let Ok(p) = e.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId)
+                && let Ok(v) = p.CurrentValue()
+            {
+                out.value = Some(uia::number_value(v));
             }
             if out.value.is_none() && !offscreen && !is_password && !under_password {
                 let toggle = cached_bool(e, property::HAS_TOGGLE)
@@ -290,7 +305,7 @@ impl WinAx {
                 return None;
             }
             let hit = items.iter().find(|(n, _)| norm(n) == want).or_else(|| {
-                let mut near = items.iter().filter(|(n, _)| !want.is_empty() && norm(n).starts_with(&want));
+                let mut near = items.iter().filter(|(n, _)| entry_begins(&norm(n), &want));
                 near.next().filter(|_| near.next().is_none())
             });
             let picked = hit.is_some_and(|(_, e)| {
@@ -330,6 +345,29 @@ impl WinAx {
             let h = super::input::focus_window(target).ok()?;
             let e = self.uia.ElementFromHandle(h).ok()?;
             mine(&e).map(|_| e)
+        }
+    }
+}
+
+/// Echo: the short form of a list entry ("ger" for "germany", "12" for "12 months"). A number has to end where the
+/// entry's own ends and no other number may follow: "5" is not "50 or more", "5.5" or "5 to 10".
+fn entry_begins(entry: &str, want: &str) -> bool {
+    let Some(rest) = entry.strip_prefix(want).filter(|_| !want.is_empty()) else { return false };
+    !want.ends_with(|c: char| c.is_numeric())
+        || (!rest.starts_with(char::is_alphanumeric) && !rest.contains(char::is_numeric))
+}
+
+#[cfg(test)]
+mod entry_tests {
+    use super::entry_begins;
+
+    #[test]
+    fn a_number_is_not_the_start_of_a_larger_one() {
+        for (entry, want) in [("germany", "ger"), ("12 months", "12"), ("5 or more", "5"), ("room 5 (free)", "room 5")] {
+            assert!(entry_begins(entry, want), "{want} is short for {entry}");
+        }
+        for (entry, want) in [("50 or more", "5"), ("5.5 inches", "5"), ("5 to 10", "5"), ("room 51", "room 5"), ("1st", "1"), ("any", "")] {
+            assert!(!entry_begins(entry, want), "{want} is not {entry}");
         }
     }
 }

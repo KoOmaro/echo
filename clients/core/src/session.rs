@@ -441,7 +441,7 @@ impl<T: Transport> Client<T> {
         self.send(ev::LIVE_START, &json!({ "provider": provider, "speak": speak }))
     }
 
-    /// Echo: stop a task and keep the session (the phone's or tray's Stop).
+    /// Echo: stop a task and keep the session (the bar's or tray's Stop).
     pub fn dismiss_task(&mut self, task_id: &Value) -> Result<(), String> {
         self.send(ev::TASK_DISMISS, &json!({ "task_id": task_id }))
     }
@@ -698,7 +698,7 @@ impl<T: Transport> Client<T> {
             None => return self.run_queue().map(|_| None),
             Some(Incoming::Binary(b)) => {
                 // Echo: the agent's voice (Live with speak on) waits here for
-                // whoever plays it (the Echo service sends it to the phone).
+                // whoever plays it (the Echo service passes it on).
                 if let Ok((MediaKind::VoiceOut, _, _, pcm)) = media::decode(&b) {
                     if self.voice_out.len() >= VOICE_OUT_MAX {
                         self.voice_out.pop_front();
@@ -1243,7 +1243,7 @@ impl<T: Transport> Client<T> {
                         .rev()
                         .find(|e| matches!(e, plan::PlannedEvent::MouseMove { .. }))
                 {
-                    // The phone streams the primary display. Use the actual posted
+                    // The stream shows the primary display. Use the actual posted
                     // destination (drag endpoint), never a model or JPEG coordinate.
                     let [left, top, w, h] = mapping.region;
                     if left == 0.0 && top == 0.0 && self.cfg.mode == Mode::Drive {
@@ -1330,7 +1330,7 @@ impl<T: Transport> Client<T> {
         self.pending.iter().map(|(id, _)| id.clone()).collect()
     }
 
-    /// Echo: answer a confirmation from elsewhere (the phone). First answer
+    /// Echo: answer a confirmation from elsewhere. First answer
     /// wins: one already settled returns false and changes nothing; an open
     /// one is taken off the screen and answered.
     pub fn answer_confirm(&mut self, confirm_id: &str, approved: bool, by: &str) -> Result<bool, String> {
@@ -1463,7 +1463,10 @@ impl<T: Transport> Client<T> {
         fields
             .iter()
             .map(|f| {
-                let (how, role) = match field_named(&table, &f.name).or_else(|| choice_named(&table, &f.name, &f.text)) {
+                let (how, role) = match match f.at {
+                    Some(at) => field_at(&table, at),
+                    None => field_named(&table, &f.name).or_else(|| choice_named(&table, &f.name, &f.text)),
+                } {
                     None => ("missing", String::new()),
                     Some(e) if e.enabled == Some(false) => ("refused", e.role.clone()),
                     // Ticking "I agree to pay" is a decision, like clicking it: the brain sees the whole name first.
@@ -1743,6 +1746,16 @@ fn is_choice(e: &AxElement) -> bool {
         || e.role == "button" && matches!(e.value.as_deref(), Some("on" | "off"))
 }
 
+/// Echo: the field whose centre is `at`, for one without a name. A tick box or
+/// switch is never set this way: nobody has read what it agrees to.
+fn field_at(table: &[AxElement], at: [i64; 2]) -> Option<&AxElement> {
+    table.iter().find(|e| {
+        matches!(e.role.as_str(), "field" | "combobox" | "spinbutton" | "slider" | "searchfield")
+            && (e.x + e.w / 2 - at[0]).abs() <= 2
+            && (e.y + e.h / 2 - at[1]).abs() <= 2
+    })
+}
+
 /// Echo: the form field `name` means: the same words, else the one field whose
 /// name starts with them (`Phone` is `Phone *`). None when it is not clear.
 fn field_named<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
@@ -1786,6 +1799,16 @@ mod echo_fill_tests {
         assert_eq!(field_named(&t, "First name").unwrap().title.as_deref(), Some("First name"));
         assert!(field_named(&t, "Street").is_none());
         assert!(field_named(&t, "City").is_none());
+    }
+
+    #[test]
+    fn a_field_without_a_name_is_found_by_its_place_and_a_tick_box_never_is() {
+        let at = |role: &str, y: i64| -> AxElement {
+            serde_json::from_value(json!({"role": role, "x": 100, "y": y, "w": 40, "h": 20})).unwrap()
+        };
+        let t = [at("text", 10), at("field", 50), at("checkbox", 90)];
+        assert_eq!(field_at(&t, [121, 60]).unwrap().y, 50);
+        assert!(field_at(&t, [120, 20]).is_none() && field_at(&t, [120, 100]).is_none() && field_at(&t, [120, 70]).is_none());
     }
 
     #[test]

@@ -139,15 +139,18 @@ def test_what_fits():
 def test_the_shipped_list():
     data = json.loads((ROOT / "installer" / "local_planners.json").read_text(encoding="utf-8"))
     assert {o["id"] for o in lps.load(ROOT / "installer")["options"]} == {
-        o["id"] for o in data["options"] if o["enabled"] and o["step_seconds"] and o["gb_card_all"] and o["gb_per_moved_layer"]}
+        o["id"] for o in data["options"] if o["enabled"] and o["step_seconds"] and o["gb_card_all"] and (o.get("gb_per_moved_layer") or lps.finds_clicks(o))} | {
+        o["with_vision"]["id"] for o in data["options"] if o["enabled"] and o.get("with_vision")}
     for o in data["options"]:
-        assert (ROOT / "installer" / o["chat_template"]).is_file()
+        assert not o.get("chat_template") or (ROOT / "installer" / o["chat_template"]).is_file()
         assert all(f["url"].startswith("https://huggingface.co/") and len(f["sha256"]) == 64 and f["bytes"] > 0 for f in o["files"])
+        assert "-ot" not in lps.server_args(o, 0, ROOT / "installer")
+        if not o.get("movable_layers"):
+            continue
         args = lps.server_args(o, 7, ROOT / "installer")
         rule = re.compile(args[args.index("-ot") + 1].split("=")[0])
         moved = [n for n in range(24) if rule.search(f"blk.{n}.ffn_down_exps.weight")]
-        assert moved == [0, 1, 2, 3, 4, 5, 18] and not rule.search("blk.1.attn_k.weight")
-        assert "-ot" not in lps.server_args(o, 0, ROOT / "installer")
+        assert moved == o["movable_layers"]["layers"][:7] and not rule.search("blk.1.attn_k.weight")
 
 
 def test_nothing_happens_when_no_option_is_enabled(pc):

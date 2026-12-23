@@ -29,8 +29,8 @@ def test_foreground_ignores_editor_dirty_markers_but_catches_real_title_changes(
     "text, expected_url",
     [
         (
-            "Open Edge and look up the Ray-Ban Meta glasses on Wikipedia",
-            "https://en.wikipedia.org/w/index.php?search=Ray-Ban+Meta+glasses",
+            "Open Edge and look up the Eiffel Tower on Wikipedia",
+            "https://en.wikipedia.org/w/index.php?search=Eiffel+Tower",
         ),
         (
             "In Edge, search YouTube for lo-fi hip hop music",

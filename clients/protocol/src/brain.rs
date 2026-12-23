@@ -267,6 +267,9 @@ pub struct AxElement {
     /// of the app ("menu", "popover", "sheet" or "dialog"); listed first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layer: Option<String>,
+    /// Echo: `suggests`, `invalid` or both, for a text field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marks: Option<String>,
     pub x: i64,
     pub y: i64,
     pub w: i64,

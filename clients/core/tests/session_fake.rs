@@ -205,7 +205,7 @@ fn full_screen_dry_run_plans_and_posts_nothing() {
     assert_eq!(r[0]["observed"]["via"], json!("dry-run"));
     assert_eq!(
         r[0]["observed"]["planned"],
-        json!(["mouse_move 640.5 360.5", "mouse_down left", "mouse_up left"])
+        json!(["mouse_move 640.5 360.5", "sleep 40", "mouse_down left", "mouse_up left"])
     );
     assert_eq!(r[1]["observed"]["planned"], json!(["unicode 5 chars"]));
     assert_eq!(r[2]["observed"]["via"], json!("noop"));
@@ -771,11 +771,11 @@ fn escape_twice_mid_batch_stops_before_the_next_command_in_any_mode() {
         [true, false, false]
     );
     assert!(c.stopped());
-    assert_eq!(h.posted.borrow().len(), 3, "only c1's move, down and up");
+    assert_eq!(h.posted.borrow().len(), 4, "only c1's move, rest, down and up");
     // Every later batch is refused.
     let r = command(&mut brain, &mut c, json!([bg("c4", 40)]));
     assert_eq!(r[0]["error"], json!("bad_command: stopped by the user"));
-    assert_eq!(h.posted.borrow().len(), 3);
+    assert_eq!(h.posted.borrow().len(), 4);
 }
 
 #[test]
@@ -808,7 +808,7 @@ fn background_mode_never_takes_over_but_esc_twice_still_stops() {
         r.iter().all(|r| r["ok"] == json!(true)),
         "the user keeps working elsewhere: {r:?}"
     );
-    assert_eq!(h.posted.borrow().len(), 6);
+    assert_eq!(h.posted.borrow().len(), 8);
     c.set_user_monitor(monitor(vec![vec![esc(2.0), esc(2.2)]]));
     assert_eq!(c.poll_user().unwrap(), Decision::KillAll);
     assert!(c.stopped());
@@ -1252,7 +1252,7 @@ fn the_first_answer_wins_and_the_dialog_closes() {
     c.pump(Duration::from_millis(10)).unwrap();
     assert!(brain.idle(), "no reply while the question is open");
     assert_eq!(c.pending_confirms(), ["k1"]);
-    // The phone answers first: the reply goes out and the dialog closes.
+    // Another client answers first: the reply goes out and the dialog closes.
     assert!(c.answer_confirm("k1", true, "phone").unwrap());
     assert_eq!(
         brain.expect("confirm.reply"),

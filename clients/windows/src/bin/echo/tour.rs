@@ -2,7 +2,7 @@
 //! (talk, type, watch it work, stop, the vision model and the API key while
 //! they are still to do, the menu), drawn with the bar's own
 //! cloud and pills, so it always looks like the Echo the user has. Shown once
-//! after the first start and again from the menu ("How to use Echo").
+//! after the first start.
 //!
 //! The last step offers a few requests to try; choosing one goes back to the
 //! bar as `WM_TOUR` (wparam: index into `EXAMPLES`), like the menu's choices.
@@ -95,6 +95,8 @@ pub struct Setup {
     /// "downloading", "starting", "ready", "error" or "".
     pub plan_state: String,
     pub plan_pct: u32,
+    /// Why no planner is offered on this PC, in a sentence, or "".
+    pub why: String,
 }
 
 /// A planner that runs on this PC, and what it costs on this PC.
@@ -124,7 +126,7 @@ pub fn has_local() -> bool {
 
 /// "About 4 s a step · 8 GB on the card, 2 GB in RAM"
 fn plan_line(l: &Local) -> String {
-    let ram = if l.ram_gb < 0.3 { "nothing in RAM".into() } else { format!("{:.0} GB in RAM (slower)", l.ram_gb.max(1.0)) };
+    let ram = if l.ram_gb < 0.3 { "nothing in RAM".into() } else { format!("{:.0} GB in RAM", l.ram_gb.max(1.0)) };
     let secs = if l.step_s < 9.5 { format!("{:.1}", l.step_s) } else { format!("{:.0}", l.step_s) };
     format!("{} {} s a step · {:.0} GB on your card, {ram}", if l.estimate { "Maybe" } else { "About" }, secs.trim_end_matches(".0"), l.card_gb)
 }
@@ -474,7 +476,7 @@ fn scene(pen: &Pen, step: usize, t: f32, x0: f32, y0: f32, w: f32, h: f32, k: f3
             );
             orb(pen, cx, oy, r, Mood::Listening, t, 0.0, false, 0.0, 0.0);
             if t > click_at {
-                let rows = ["Live conversation", "Planner", "How to use Echo", "Check for updates", "Quit Echo"];
+                let rows = ["Live conversation", "Planner", "Check for updates", "Quit Echo"];
                 let (mx, my, mw) = (cx + 8.0 * k, oy + 8.0 * k, 190.0 * k);
                 let rh = 26.0 * k;
                 let mh = rh * rows.len() as f32 + 10.0 * k;
@@ -663,6 +665,7 @@ fn draw(step: usize, s: &Setup, t: f32, hover: Option<Hot>, k: f32, pen: &Pen) -
     pen.text(&title, tx, y, pen.solid(white(0.97)));
     y += title.height + 6.0 * k;
     let plan_note;
+    let no_plan;
     let body = if key_saved {
         "That's all Echo needs. You can change it any time in the menu."
     } else if choice {
@@ -676,6 +679,9 @@ fn draw(step: usize, s: &Setup, t: f32, hover: Option<Hot>, k: f32, pen: &Pen) -
             (None, _) => plan_note = format!("Add your key now or later. Or run it all on this PC: free, slower, a {:.0} GB download.", setup.local[0].download_gb),
         }
         &plan_note
+    } else if step == KEY && !setup.why.is_empty() {
+        no_plan = format!("Echo plans with it; you can add it later. {}", setup.why);
+        &no_plan
     } else if no_key {
         "Live, the model, API keys, updates and more."
     } else {
@@ -796,10 +802,10 @@ pub fn preview(dir: &std::path::Path) -> Result<(), String> {
     let sample = Setup { known: true, choose: true, vram: 16, pct: Some(40), ..Default::default() };
     // What a 16 GB card gets (installer/local_planners.json).
     let both = vec![Local {
-        id: "inkling".into(), name: "Inkling 2 Mini".into(), card_gb: 7.3, ram_gb: 3.1, step_s: 5.1, recommended: true, download_gb: 15.7,
-        note: "Good for short jobs; long ones need a key for now. Uses the Light vision model.".into(), ..Default::default()
+        id: "qwen4".into(), name: "Qwen4 35B A3B".into(), card_gb: 12.6, ram_gb: 11.0, step_s: 1.5, recommended: true, download_gb: 24.3,
+        note: "Experimental: free and private, but less exact than an API key. Echo's live vision model is off while you use it.".into(), ..Default::default()
     }];
-    for (n, plan, state) in [(1, "", ""), (2, "inkling", "downloading"), (3, "inkling", "ready")] {
+    for (n, plan, state) in [(1, "", ""), (2, "qwen4", "downloading"), (3, "qwen4", "ready")] {
         let s0 = Setup { known: true, local: both.clone(), plan: plan.into(), plan_state: state.into(), plan_pct: 40, vram: 16, ..Default::default() };
         SETUP.with(|s| *s.borrow_mut() = s0.clone());
         let mut s = Surface::new_software(((W + 2.0 * MARGIN) * k) as i32, ((H + 2.0 * MARGIN) * k) as i32)?;

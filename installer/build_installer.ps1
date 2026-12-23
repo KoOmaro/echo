@@ -90,7 +90,7 @@ Get-ChildItem $llama -Filter "ggml-cpu-*.dll" | ForEach-Object {
   Copy-Item $_.FullName (Join-Path $stage "local-ai\llama-vk2\$($_.Name)") -Force
 }
 Copy-Item (Join-Path $pubRoot "local-ai\stt_server.py") (Join-Path $stage "local-ai\stt_server.py") -Force
-foreach ($f in @("echo_keys.py", "echo_setup_wizard.py", "models.json", "local_planners.json", "inkling-2-mini-nothink.jinja")) {
+foreach ($f in @("echo_keys.py", "echo_setup_wizard.py", "models.json", "local_planners.json", "qwen4-35b-a3b-nothink.jinja")) {
   Copy-Item (Join-Path $inst $f) (Join-Path $stage "installer\$f") -Force
 }
 Copy-Item (Join-Path $pubRoot "LICENSE") (Join-Path $stage "LICENSE") -Force

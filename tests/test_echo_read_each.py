@@ -60,3 +60,38 @@ def test_not_found_questions_are_recognised():
     for said in ("There's no dotted A5 notebook in the shop.", "There is no A5 version", "There\u2019s only an A4 one", "I couldn't find it", "The page has no dotted A5 notebook", "Should I add the A4 one instead?"):
         assert ask.search(said), said
     assert not ask.search("Which of the two files do you mean?")
+
+
+def test_an_item_that_opens_inside_the_page_is_not_left_with_back(monkeypatch):
+    """A mail app on one address: Back threw the whole page away, and the last site was in front (2026-12-22)."""
+    from freefall.live import stay
+
+    pages = {"list": "Niki\nBrandy", "Niki": "Niki to me\nReply"}
+    for moves, back in ((False, 0), (True, 1)):
+        me, go = agent(monkeypatch)
+        me.at = "list"
+
+        async def run(lines):
+            me.ran += lines
+            me.at = "list" if lines == ["press alt+left"] else "Niki"
+            return {"ok": True}
+
+        async def settled(limit=None):
+            return "Mail", pages[me.at]
+
+        async def address(a):
+            return "mail.example/" + (me.at if moves else "")
+
+        me._run_plan_lines = run
+        monkeypatch.setattr(pagetext, "read_settled", settled)
+        monkeypatch.setattr(pagetext, "read_front", settled)
+        monkeypatch.setattr(stay, "address", address)
+        said, note = go(["Niki"], "")
+        assert said == "1 of 1" and me.ran.count("press alt+left") == back and ("opened inside the page" in note) is not moves
+        assert "Niki to me" in me._file_sink[0]
+
+
+def test_boxes_are_not_ticked_to_read_them(monkeypatch):
+    me, go = agent(monkeypatch)
+    said, note = go(["box row 1 column 2", "slim"], "")
+    assert said == "0 of 2" and not me.ran and "click it" in note

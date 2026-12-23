@@ -475,12 +475,12 @@ fn run_live<T: Transport>(
 /// keeps one). Requests, one JSON object per stdin line:
 ///   {"op":"task","text":"..."}   start a task (one at a time)
 ///   {"op":"stop"}                stop the task (the session stays)
-///   {"op":"confirm","confirm_id":"...","approved":true}   the phone's answer
+///   {"op":"confirm","confirm_id":"...","approved":true}   an answer from elsewhere
 ///   {"op":"live","on":true,"speak":false,"provider":null}  Live mode on/off
 ///   {"op":"live_text","text":"..."}  a typed request for Live (Live must be on)
 ///   {"op":"voice","on":true}     voice commands (the hotkey records a request)
 ///   {"op":"talk"}                record one spoken request now (a mic button)
-///   {"op":"live","on":true,"source":"phone"}  Live with the phone's microphone:
+///   {"op":"live","on":true,"source":"phone"}  Live with another client's microphone:
 ///   {"op":"audio","pcm":"<hex>"}  its PCM16 24 kHz mono audio, as it comes
 /// Live with speak on also emits {"ev":"voice_out","pcm":"<hex>"} (the agent's
 /// voice) and {"ev":"interrupted"} when the user talks over it.
@@ -525,7 +525,7 @@ fn run_serve<T: Transport>(
     let mut live = false;
     let mut mic_open = false;
     let mut local_voice = false;
-    let mut phone_audio = false; // Live hears the phone, not this PC's microphone
+    let mut phone_audio = false; // Live hears another client, not this PC's microphone
     let mut seen_confirms = c.confirms.len();
     let mut last_frame: Option<Instant> = None;
     let mut idle_since: Option<Instant> = Some(Instant::now());
