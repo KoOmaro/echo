@@ -568,6 +568,22 @@ impl<T: Transport> Client<T> {
         self.settle.is_some()
     }
 
+    /// Echo: with the whole screen shared, the frames show the display the window in front is on. An app that opened
+    /// on a second monitor was never seen, and was opened again and again (issue #4: 34 windows).
+    fn follow_front(&mut self) {
+        let CaptureScope::FullScreen { display } = self.cfg.scope else { return };
+        let displays = self.b.capture.displays();
+        if displays.len() < 2 && displays.iter().any(|d| d.id == display) {
+            return;
+        }
+        let shown = self.b.capture.front_rect().and_then(|r| privacy::display_showing(r, &displays));
+        // A monitor that was unplugged: back to the first.
+        let still = displays.iter().find(|d| d.id == display).or(displays.first()).map(|d| d.id);
+        if let Some(display) = shown.or(still) {
+            self.cfg.scope = CaptureScope::FullScreen { display };
+        }
+    }
+
     pub fn capture_once(&mut self) -> Result<bool, String> {
         if self.stopped || self.guard.tripped().is_some() {
             return Ok(false);
@@ -575,6 +591,7 @@ impl<T: Transport> Client<T> {
         // Live layout first (#748): bounds, windows and input must agree
         // with the OS right now, not with startup coordinates.
         self.b.capture.refresh();
+        self.follow_front();
         let display = self.cfg.scope.display();
         let bounds = self.b.capture.display_bounds(display).ok_or("unknown display")?;
         let windows = self.b.capture.windows();
@@ -1103,6 +1120,7 @@ impl<T: Transport> Client<T> {
             role: f.role,
             title: f.title,
             context: f.context,
+            page: f.page.then_some(true),
             after_cmd: after_cmd.clone(),
             settled: settled.then_some(true),
         });

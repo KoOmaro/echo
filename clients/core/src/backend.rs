@@ -52,6 +52,11 @@ pub trait Capture {
     fn window_stamp(&self) -> Option<String> {
         None
     }
+    /// Echo: where the window in front is, in global points. None: not known, or it says nothing about where the
+    /// work is (the desktop, the taskbar): the display shown stays.
+    fn front_rect(&self) -> Option<[f64; 4]> {
+        None
+    }
     fn supports_crop(&self) -> bool {
         false
     }
@@ -149,6 +154,8 @@ pub struct FocusInfo {
     pub title: String,
     /// The title of the dialog around it, if it is in one.
     pub context: Option<String>,
+    /// Echo: a page to write on (text of many lines), known by its kind and not by its name.
+    pub page: bool,
 }
 
 pub trait Input {

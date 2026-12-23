@@ -971,6 +971,30 @@ async def old_cards_leave(a, lines: list[str]) -> None:
             await a.s.emit("ink.draw", shape="note_hide", params={"id": nid})
 
 
+# One app opened this often in a task, with no other app between: it is open, and the next try would only add a window.
+MAX_SAME_OPENS = 3
+_OPENS_APP = re.compile(r'\s*open\s+"([^"\\/:]+)"\s*$', re.I)
+
+
+def opened_enough(a, line: str) -> str:
+    """Why this `open` does not run: the same app was started MAX_SAME_OPENS times in this task already (issue #4: an app
+    nobody could see was started 34 times)."""
+    m = _OPENS_APP.match(line)
+    job, name, n = getattr(a, "_app_opens", None) or (None, "", 0)
+    if not m or job != getattr(a, "job_t", 0.0) or name != m[1].strip().casefold() or n < MAX_SAME_OPENS:
+        return ""
+    return (f'"{m[1].strip()}" was opened {n} times in this task already, so it was not opened again: it is running. Work in the window '
+            "that is there (press alt+tab if another one is in front), or tell the user with say what is wrong.")
+
+
+def count_open(a, line: str) -> None:
+    """An app was opened: how often in a row in this task."""
+    if m := _OPENS_APP.match(line):
+        job, name = getattr(a, "job_t", 0.0), m[1].strip().casefold()
+        old = getattr(a, "_app_opens", None)
+        a._app_opens = (job, name, old[2] + 1 if old and old[:2] == (job, name) else 1)
+
+
 # "clear it", "close that", "get rid of the drawing": said right after Echo drew or wrote something on the screen.
 _THING = r"(?:(?:the|that|this|my|your|all(?: the)?|those|these) )?(?:drawing|sketch|doodle|scribble|circle|arrow|underline|card|note|dibujo|c[ií]rculo|flecha|nota)s?"
 _RUB_OUT = re.compile(
@@ -5990,6 +6014,8 @@ class LiveAgent:
                     return result(False, error="Live request changed", replan=True)
             if verb in ("press", "hold") and (why := await self._map_stop(line)):
                 return result(True, replan=True, replan_note=why, **self._screen())
+            if verb == "open" and (why := opened_enough(self, line)):
+                return result(True, replan=True, replan_note=why, **self._screen())
             # Only overlap the read-only wait. Bind/check the latest foreground
             # after resolution, and never speculate across an input dispatch.
             adopting = verb in KEY_VERBS and self.armed_t is not None
@@ -6205,6 +6231,8 @@ class LiveAgent:
                 if act_denied(status):
                     self.denials += 1
                 return result(False, error=status, **self._screen())
+            if verb == "open":
+                count_open(self, line)
             if verb in POINTER and "@" in line:
                 self._clicked = (*self._clicked[-60:], {"status": status, "line": line.strip(), "page": page if page != self._planned_page else ""})
             hit = self._line_targets[0][0] if verb in ("click", "double") and len(self._line_targets) == 1 else None

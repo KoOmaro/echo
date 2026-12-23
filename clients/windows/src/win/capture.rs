@@ -490,6 +490,10 @@ impl Capture for WinCapture {
         Some(probe::window_stamp(self.target).unwrap_or_default())
     }
 
+    fn front_rect(&self) -> Option<[f64; 4]> {
+        probe::front_rect()
+    }
+
     fn supports_crop(&self) -> bool {
         true
     }

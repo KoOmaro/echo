@@ -261,6 +261,19 @@ pub fn window_stamp(private: Option<TargetBinding>) -> Option<String> {
     Some(format!("{}:{}:{}:{:?}", raw.hwnd, pid, owner.start_time, raw.bounds))
 }
 
+/// Echo: where the window in front is, `[x, y, w, h]`. The desktop spans every monitor and each monitor has a taskbar:
+/// they do not tell where the work is.
+pub fn front_rect() -> Option<[f64; 4]> {
+    // SAFETY: query only. The handle can disappear during the read.
+    let h = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+    if h.0.is_null() || winlist::SHELL_CLASSES.contains(&class_name(h).as_str()) {
+        return None;
+    }
+    let raw = raw_window(h);
+    let [l, t, r, b] = raw.bounds.map(f64::from);
+    (!raw.iconic && r > l && b > t).then_some([l, t, r - l, b - t])
+}
+
 /// The real process probe for the frame guard.
 pub struct WinProbe;
 

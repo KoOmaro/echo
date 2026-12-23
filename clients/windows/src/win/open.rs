@@ -177,14 +177,14 @@ fn cached_app_paths(force_refresh: bool) -> Vec<(String, String)> {
 }
 
 fn match_cached_app(want: &str) -> Result<Option<AppEntry>, String> {
-    let entries = cached_apps(false)?;
-    let names: Vec<String> = entries.iter().map(|a| a.name.clone()).collect();
-    if let Some(i) = open::match_app(want, &names) {
-        return Ok(Some(entries[i].clone()));
+    let find = |entries: Vec<AppEntry>| {
+        let (names, ids): (Vec<String>, Vec<String>) = entries.iter().map(|a| (a.name.clone(), a.id.clone())).unzip();
+        open::match_start_app(want, &names, &ids).map(|i| entries[i].clone())
+    };
+    if let Some(app) = find(cached_apps(false)?) {
+        return Ok(Some(app));
     }
-    let fresh = cached_apps(true)?;
-    let names: Vec<String> = fresh.iter().map(|a| a.name.clone()).collect();
-    Ok(open::match_app(want, &names).map(|i| fresh[i].clone()))
+    Ok(find(cached_apps(true)?))
 }
 
 fn match_cached_app_path(want: &str) -> Option<String> {
@@ -922,6 +922,20 @@ mod tests {
         for want in ["Photoshop", "Adobe Photoshop 2026", "Premiere Pro", "After Effects"] {
             let i = freefall_client_core::open::match_app(want, &names).expect(want);
             eprintln!("{want} => {}", found[i].1);
+        }
+    }
+
+    /// The real Apps list as another language would show it: other names, the same ids (no launch). Run with --ignored.
+    #[test]
+    #[ignore]
+    fn windows_apps_are_found_when_the_list_is_in_another_language() {
+        crate::win::init().unwrap();
+        let apps = super::apps().unwrap();
+        let ids: Vec<String> = apps.iter().map(|a| a.id.clone()).collect();
+        let other: Vec<String> = (0..apps.len()).map(|i| format!("名前{i}")).collect();
+        for want in ["Calculator", "Notepad", "Paint", "Settings", "File Explorer", "Control Panel", "Camera", "Snipping Tool", "Microsoft Store", "Terminal"] {
+            let hit = freefall_client_core::open::match_start_app(want, &other, &ids).map(|i| apps[i].name.as_str());
+            assert_eq!(hit, Some(want));
         }
     }
 

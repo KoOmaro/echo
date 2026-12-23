@@ -487,6 +487,51 @@ pub fn match_app(name: &str, apps: &[String]) -> Option<usize> {
         .map(|(i, _)| i)
 }
 
+/// Echo: the English names of the apps that come with Windows, and how their ids in the Start menu begin. The ids are the
+/// same in every language, the names are not: Calculator is "電卓" on a Japanese PC (issue #5).
+const BUILT_IN: &[(&str, &[&str])] = &[
+    ("calculator", &["microsoft.windowscalculator_"]),
+    ("notepad", &["microsoft.windowsnotepad_"]),
+    ("paint", &["microsoft.paint_"]),
+    ("settings", &["windows.immersivecontrolpanel_"]),
+    ("file explorer", &["microsoft.windows.explorer"]),
+    ("explorer", &["microsoft.windows.explorer"]),
+    ("control panel", &["microsoft.windows.controlpanel"]),
+    ("photos", &["microsoft.windows.photos_"]),
+    ("camera", &["microsoft.windowscamera_"]),
+    ("clock", &["microsoft.windowsalarms_"]),
+    ("alarms & clock", &["microsoft.windowsalarms_"]),
+    ("calendar", &["microsoft.windowscommunicationsapps_"]),
+    ("mail", &["microsoft.windowscommunicationsapps_", "microsoft.outlookforwindows_"]),
+    ("weather", &["microsoft.bingweather_"]),
+    ("snipping tool", &["microsoft.screensketch_"]),
+    ("sticky notes", &["microsoft.microsoftstickynotes_"]),
+    ("sound recorder", &["microsoft.windowssoundrecorder_"]),
+    ("voice recorder", &["microsoft.windowssoundrecorder_"]),
+    ("media player", &["microsoft.zunemusic_"]),
+    ("microsoft store", &["microsoft.windowsstore_"]),
+    ("store", &["microsoft.windowsstore_"]),
+    ("terminal", &["microsoft.windowsterminal_"]),
+    ("windows terminal", &["microsoft.windowsterminal_"]),
+    ("windows security", &["microsoft.sechealthui_"]),
+    ("phone link", &["microsoft.yourphone_"]),
+    ("remote desktop connection", &["microsoft.windows.remotedesktop"]),
+];
+
+/// `match_app` for the Start menu, whose entries have an id too: the exact name first, then an app of Windows itself
+/// by its English name, then the looser rules (which would take "LibreOffice Calc" and the like before it).
+pub fn match_start_app(name: &str, names: &[String], ids: &[String]) -> Option<usize> {
+    let want = norm(name);
+    if let Some(i) = names.iter().position(|n| norm(n) == want) {
+        return Some(i);
+    }
+    let starts = BUILT_IN.iter().find(|(n, _)| *n == want).map_or(&[][..], |(_, starts)| *starts);
+    starts
+        .iter()
+        .find_map(|s| ids.iter().position(|id| id.to_lowercase().starts_with(s)))
+        .or_else(|| match_app(name, names))
+}
+
 /// Is `exe` (a file name or path) a web browser a link may open in?
 pub fn is_browser(exe: &str) -> bool {
     let file = exe.rsplit(['\\', '/']).next().unwrap_or(exe).to_lowercase();
@@ -717,6 +762,28 @@ mod tests {
         assert_eq!(pick("word"), Some("Word"));
         assert_eq!(pick("photoshop"), None);
         assert_eq!(pick(""), None);
+    }
+
+    #[test]
+    fn an_app_of_windows_is_found_by_its_english_name_in_any_language() {
+        let list = [
+            ("LibreOffice Calc", "LibreOffice.Calc"),
+            ("電卓", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+            ("メモ帳", "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"),
+            ("設定", "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"),
+            ("My Calculator Pro", "Someone.Else_1!App"),
+        ];
+        let names: Vec<String> = list.iter().map(|a| a.0.to_string()).collect();
+        let ids: Vec<String> = list.iter().map(|a| a.1.to_string()).collect();
+        for (name, at) in [("Calculator", 1), ("電卓", 1), ("notepad", 2), ("Settings", 3), ("calc", 0), ("my calculator pro", 4)] {
+            assert_eq!(match_start_app(name, &names, &ids), Some(at), "{name}");
+        }
+        assert_eq!(match_start_app("Paint", &names, &ids), None);
+        assert_eq!(match_start_app("", &names, &ids), None);
+        // An app with exactly that name comes first.
+        let own = ["Calculator".to_string(), "電卓".to_string()];
+        let own_ids = ["Other.App!x".to_string(), ids[1].clone()];
+        assert_eq!(match_start_app("calculator", &own, &own_ids), Some(0));
     }
 
     #[test]

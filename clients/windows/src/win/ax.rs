@@ -601,6 +601,7 @@ impl Accessibility for WinAx {
                 } else {
                     e.CurrentName().map(|s| s.to_string()).unwrap_or_default()
                 },
+                class_name: e.CurrentClassName().map(|s| s.to_string()).unwrap_or_default(),
                 ..Default::default()
             };
             Some(uia::focus_info(&el))

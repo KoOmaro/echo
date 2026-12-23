@@ -351,6 +351,9 @@ pub fn node_role(e: &UiaElement) -> &'static str {
     }
 }
 
+/// The window class of the page in Windows 11's Notepad. Its name is "Text editor" in English only (issue #5).
+const NOTEPAD_PAGE: &str = "RichEditD2DPT";
+
 /// Echo: the focus report for client.state: the listed role and the name,
 /// trimmed and capped; a password field never sends its name.
 pub fn focus_info(e: &UiaElement) -> FocusInfo {
@@ -359,6 +362,7 @@ pub fn focus_info(e: &UiaElement) -> FocusInfo {
         role: node_role(e).to_string(),
         title: title.chars().take(200).collect(),
         context: None,
+        page: !e.is_password && (e.editable || e.class_name == NOTEPAD_PAGE),
     }
 }
 
@@ -673,7 +677,11 @@ mod tests {
             ..Default::default()
         };
         let f = focus_info(&doc);
-        assert_eq!((f.role.as_str(), f.title.as_str()), ("field", "Text editor"));
+        assert_eq!((f.role.as_str(), f.title.as_str(), f.page), ("field", "Text editor", true));
+        let edit = |class: &str| {
+            focus_info(&UiaElement { control_type: control::EDIT, name: "テキスト エディター".into(), class_name: class.into(), ..Default::default() }).page
+        };
+        assert!(edit(NOTEPAD_PAGE) && !edit("TextBox"));
         let pw = UiaElement {
             control_type: control::EDIT,
             is_password: true,

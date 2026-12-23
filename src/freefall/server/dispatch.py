@@ -956,6 +956,8 @@ class SessionBrain(Brain):
             el["title"] = title
         if context:
             el["dialog"] = context
+        if f.get("page") is True:  # Echo: a page to write on, told by its kind and not by its name
+            el["page"] = True
         return el
 
     async def _dispatch(self, cmd, timing, frame, assessment=None, plan=None):

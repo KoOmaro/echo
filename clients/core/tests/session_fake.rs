@@ -280,7 +280,7 @@ fn full_screen_dry_run_plans_and_posts_nothing() {
     assert_eq!(r[0]["observed"]["via"], json!("dry-run"));
     assert_eq!(
         r[0]["observed"]["planned"],
-        json!(["mouse_move 640.5 360.5", "sleep 40", "mouse_down left", "mouse_up left"])
+        json!(["mouse_move 640.5 360.5", "sleep 40", "mouse_down left", "sleep 80", "mouse_up left"])
     );
     assert_eq!(r[1]["observed"]["planned"], json!(["unicode 5 chars"]));
     assert_eq!(r[2]["observed"]["via"], json!("noop"));
@@ -493,6 +493,71 @@ fn guide_mode_refuses_every_acting_command_and_posts_nothing() {
     assert_eq!(r[6]["observed"]["via"], json!("noop"), "say is not input");
     assert!(h.posted.borrow().is_empty(), "nothing posted in guide");
     assert!(h.acted.borrow().is_empty(), "no accessibility action in guide");
+}
+
+/// Issue #4: Calculator opened on the second monitor, and the frames went on showing the first.
+#[test]
+fn the_frames_show_the_monitor_the_window_in_front_is_on() {
+    use freefall_client_core::backend::{Capture, Frame};
+    use freefall_client_core::privacy::{CapturePlan, WindowInfo};
+    use std::{cell::{Cell, RefCell}, rc::Rc};
+
+    struct Screens {
+        inner: fakes::FakeCapture,
+        front: Rc<Cell<Option<[f64; 4]>>>,
+        ids: Rc<RefCell<Vec<u32>>>,
+    }
+
+    impl Capture for Screens {
+        fn displays(&self) -> Vec<DisplayInfo> {
+            let origins = [[0.0, 0.0], [1280.0, 0.0], [-1280.0, -200.0]];
+            let screen = |id: &u32| DisplayInfo { id: *id, origin: origins[*id as usize - 1], ..self.inner.display.clone() };
+            self.ids.borrow().iter().map(screen).collect()
+        }
+        fn display_bounds(&self, display: u32) -> Option<[f64; 4]> {
+            let d = self.displays().into_iter().find(|d| d.id == display)?;
+            Some([d.origin[0], d.origin[1], d.width_pt, d.height_pt])
+        }
+        fn front_rect(&self) -> Option<[f64; 4]> {
+            self.front.get()
+        }
+        fn windows(&self) -> Vec<WindowInfo> {
+            Vec::new()
+        }
+        fn grab(&mut self, display: u32, plan: &CapturePlan) -> Result<Frame, String> {
+            self.inner.grab(display, plan)
+        }
+    }
+
+    let (client_end, brain_end) = mem_pair();
+    let mut brain = Brain(brain_end);
+    brain.say("session.created", json!({"session": "s_1", "brain": "test"}));
+    let (mut backends, _h) = fakes::backends(None);
+    let (front, ids) = (Rc::new(Cell::new(None)), Rc::new(RefCell::new(vec![1, 2, 3])));
+    backends.capture = Box::new(Screens { inner: Default::default(), front: front.clone(), ids: ids.clone() });
+    let mut c = Client::new(ClientConfig::new("freefall-windows/0.1"), client_end, backends);
+    c.start(T).unwrap();
+    brain.expect("session.create");
+    let mut shown = |rect: Option<[f64; 4]>, there: &[u32]| {
+        front.set(rect);
+        *ids.borrow_mut() = there.to_vec();
+        assert!(c.capture_once().unwrap());
+        brain.expect("media");
+        brain.expect("media.frame.meta")["display"].clone()
+    };
+    let all = [1, 2, 3];
+    assert_eq!(shown(None, &all), 1);
+    assert_eq!(shown(Some([1500.0, 100.0, 320.0, 500.0]), &all), 2);
+    assert_eq!(shown(None, &all), 2, "the desktop or the taskbar in front: it stays");
+    assert_eq!(shown(Some([-600.0, 0.0, 800.0, 500.0]), &all), 3, "where most of the window is");
+    assert_eq!(shown(Some([9000.0, 9000.0, 10.0, 10.0]), &all), 3, "on no monitor: it stays");
+    assert_eq!(shown(None, &[1]), 1, "unplugged: back to the first");
+    assert_eq!(shown(Some([100.0, 100.0, 500.0, 500.0]), &all), 1);
+
+    // A click lands on that monitor.
+    assert_eq!(shown(Some([1500.0, 100.0, 320.0, 500.0]), &all), 2);
+    let r = command(&mut brain, &mut c, json!([{"cmd_id": "c1", "line": "click 10 10", "frame_seq": 8, "mode": "dry-run"}]));
+    assert_eq!(r[0]["observed"]["planned"][0], "mouse_move 1290.5 10.5");
 }
 
 #[test]
@@ -846,11 +911,11 @@ fn escape_twice_mid_batch_stops_before_the_next_command_in_any_mode() {
         [true, false, false]
     );
     assert!(c.stopped());
-    assert_eq!(h.posted.borrow().len(), 4, "only c1's move, rest, down and up");
+    assert_eq!(h.posted.borrow().len(), 5, "only c1's move, rest, down, hold and up");
     // Every later batch is refused.
     let r = command(&mut brain, &mut c, json!([bg("c4", 40)]));
     assert_eq!(r[0]["error"], json!("bad_command: stopped by the user"));
-    assert_eq!(h.posted.borrow().len(), 4);
+    assert_eq!(h.posted.borrow().len(), 5);
 }
 
 #[test]
@@ -883,7 +948,7 @@ fn background_mode_never_takes_over_but_esc_twice_still_stops() {
         r.iter().all(|r| r["ok"] == json!(true)),
         "the user keeps working elsewhere: {r:?}"
     );
-    assert_eq!(h.posted.borrow().len(), 8);
+    assert_eq!(h.posted.borrow().len(), 10);
     c.set_user_monitor(monitor(vec![vec![esc(2.0), esc(2.2)]]));
     assert_eq!(c.poll_user().unwrap(), Decision::KillAll);
     assert!(c.stopped());
@@ -939,6 +1004,7 @@ fn a_private_batch_reports_focus_after_its_last_command_but_dry_run_does_not() {
         role: "field".into(),
         title: "Text editor".into(),
         context: None,
+        page: false,
     });
     let line = |id: &str, l: &str| json!({"cmd_id": id, "line": l, "frame_seq": 1, "mode": "background"});
     brain.say(
@@ -986,6 +1052,7 @@ fn frames_report_the_focus_when_it_changes_and_only_then() {
             role: "field".into(),
             title: title.into(),
             context: None,
+        page: false,
         })
     };
     // Everything one capture sends: (type, data) until the client is quiet.
@@ -1268,6 +1335,7 @@ fn full_screen_reports_the_front_apps_focus() {
         role: "field".into(),
         title: "Search".into(),
         context: None,
+        page: false,
     });
     // No front app known: no state.
     let r = command(&mut brain, &mut c, json!([cmd("c1", "move 5 5")]));

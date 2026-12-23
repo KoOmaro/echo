@@ -223,12 +223,22 @@ pub fn scroll_lines(pixels: i64) -> i64 {
 /// Between arriving and pressing. An icon that swaps its picture under the pointer is not there for a moment: pressed at
 /// once, 0 of 12 clicks counted in Chrome, after 20 ms 12 of 12 (2026-12-22).
 const HOVER_MS: u64 = 40;
+/// Between down and up of a key or a button. A game looks at the keyboard and the mouse once per picture it draws: down
+/// and up in the same instant were never seen (issue #3; 80 ms worked in the game it was reported for).
+const PRESS_MS: u64 = 80;
+/// Between two clicks of a double click, for the same reason. Together well under the 500 ms Windows allows.
+const BETWEEN_CLICKS_MS: u64 = 40;
 
 /// Events for a pixel line. Element lines go through accessibility instead.
 pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
     use PlannedEvent::*;
     let at = |x, y| map.to_global(x, y).map(|(x, y)| MouseMove { x, y });
-    let click = |button: Button, n: u32| (0..n).flat_map(move |_| [MouseDown { button }, MouseUp { button }]);
+    let click = |button: Button, n: u32| {
+        (0..n).flat_map(move |i| {
+            let gap = (i > 0).then_some(Sleep { ms: BETWEEN_CLICKS_MS });
+            gap.into_iter().chain([MouseDown { button }, Sleep { ms: PRESS_MS }, MouseUp { button }])
+        })
+    };
     Ok(match line {
         Line::Move { x, y } => vec![at(*x, *y)?],
         Line::Click { x, y, button, count } => [at(*x, *y)?, Sleep { ms: HOVER_MS }].into_iter().chain(click(*button, *count)).collect(),
@@ -263,6 +273,7 @@ pub fn plan(line: &Line, map: &Mapping) -> Result<Vec<PlannedEvent>, String> {
         Line::Press { keys } => keys
             .iter()
             .map(|k| KeyDown { key: k.clone() })
+            .chain([Sleep { ms: PRESS_MS }])
             .chain(keys.iter().rev().map(|k| KeyUp { key: k.clone() }))
             .collect(),
         Line::Hold { key } => vec![match mouse_button(key) {
@@ -321,6 +332,16 @@ mod tests {
             assert!((20..=60).contains(&path.len()) && path.is_sorted_by(|a, b| a.0 <= b.0));
             assert!(path[path.len() - 1].0 <= 10.0 + far && path[0].0 >= 10.0);
         }
+    }
+
+    #[test]
+    fn keys_and_buttons_stay_down_for_a_moment() {
+        let planned = |line: &str| plan(&parse(line).unwrap(), &MAP).unwrap().iter().map(|e| e.to_string()).collect::<Vec<_>>();
+        let click = ["mouse_down left", "sleep 80", "mouse_up left"];
+        assert_eq!(planned("click 0 0")[1..], [&["sleep 40"][..], &click].concat());
+        assert_eq!(planned("double 0 0")[1..], [&["sleep 40"][..], &click, &["sleep 40"], &click].concat());
+        assert_eq!(planned("press return"), ["key_down return", "sleep 80", "key_up return"]);
+        assert_eq!(planned("press control+s"), ["key_down control", "key_down s", "sleep 80", "key_up s", "key_up control"]);
     }
 
     #[test]
@@ -387,7 +408,7 @@ mod tests {
         let click = plan(&parse("click 640 360").unwrap(), &MAP).unwrap();
         assert_eq!(
             click.iter().map(ToString::to_string).collect::<Vec<_>>(),
-            ["mouse_move 420.2 230.2", "sleep 40", "mouse_down left", "mouse_up left"]
+            ["mouse_move 420.2 230.2", "sleep 40", "mouse_down left", "sleep 80", "mouse_up left"]
         );
         let combo = plan(&parse("press cmd+shift+t").unwrap(), &MAP).unwrap();
         assert_eq!(
@@ -396,6 +417,7 @@ mod tests {
                 "key_down cmd",
                 "key_down shift",
                 "key_down t",
+                "sleep 80",
                 "key_up t",
                 "key_up shift",
                 "key_up cmd"

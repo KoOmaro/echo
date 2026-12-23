@@ -85,23 +85,26 @@ fn intersect(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 /// this app instance, pick the display showing the largest part of it.
 /// On equal areas keep the earlier display (primary first).
 pub(crate) fn private_display(binding: TargetBinding, displays: &[DisplayInfo], windows: &[WindowInfo]) -> Option<u32> {
-    for window in windows.iter().filter(|w| w.owner == binding && w.on_screen) {
-        let mut best = None;
-        let mut area = 0.0;
-        for d in displays {
-            let [x, y] = d.origin;
-            if let Some([_, _, w, h]) = intersect(window.rect, [x, y, d.width_pt, d.height_pt])
-                && w * h > area
-            {
-                area = w * h;
-                best = Some(d.id);
-            }
-        }
-        if best.is_some() {
-            return best;
+    windows
+        .iter()
+        .filter(|w| w.owner == binding && w.on_screen)
+        .find_map(|w| display_showing(w.rect, displays))
+}
+
+/// The display that shows the largest part of `rect`; on equal parts the earlier one (primary first).
+pub(crate) fn display_showing(rect: [f64; 4], displays: &[DisplayInfo]) -> Option<u32> {
+    let mut best = None;
+    let mut area = 0.0;
+    for d in displays {
+        let [x, y] = d.origin;
+        if let Some([_, _, w, h]) = intersect(rect, [x, y, d.width_pt, d.height_pt])
+            && w * h > area
+        {
+            area = w * h;
+            best = Some(d.id);
         }
     }
-    None
+    best
 }
 
 /// Decide what one frame may show.

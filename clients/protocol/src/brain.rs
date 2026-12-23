@@ -156,6 +156,9 @@ pub struct AxFocus {
     pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context: Option<String>,
+    /// Echo: a page to write on (text of many lines), whatever it is called in the user's language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after_cmd: Option<String>,
     /// Echo: read after the app had processed the input before it.
