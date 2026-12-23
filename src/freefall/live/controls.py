@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from collections import Counter
 from datetime import date
 
 from . import dates, rejected
@@ -98,6 +99,80 @@ def labelled(table: list[dict] | None, name: str) -> dict | None:
     field: many pages do not tie the two, and what was typed next went nowhere (2026-12-22). None when a control has the name."""
     said = [c for c in table or [] if fold(name).rstrip(" *") in names(c)]
     return find_field(table, name) if said and all(role(c) in _LABELS for c in said) else None
+
+
+_KIND_SAID = re.compile(r"^(?:number box|slider|spinbutton|spinner|field)\s+|\s+(?:slider|spinner|box|field)$", re.I)
+
+
+def _boxes(table: list[dict] | None) -> list[dict]:
+    return [c for c in table or [] if role(c) in ("slider", "spinbutton") and 0 < c.get("w", 0) <= 70 and c.get("w", 0) <= 4 * c.get("h", 0) and c.get("enabled") is not False]
+
+
+def called_boxes(table: list[dict] | None, told: list[str]) -> tuple[list[str], str]:
+    """The planner's list with these boxes called what they are, and how they are filled. "slider 'Hours'" was dragged to 1
+    and "Minutes" to 34, and a date was typed into its nameless frame in the wrong order (2026-12-23)."""
+    rows: list[list[dict]] = []
+    for c in sorted((c for c in _boxes(table) if names(c)), key=lambda c: (c["y"], c["x"])):
+        if rows and abs(c["y"] - rows[-1][-1]["y"]) <= 3 and -2 <= c["x"] - rows[-1][-1]["x"] - rows[-1][-1]["w"] <= 12:
+            rows[-1].append(c)
+        else:
+            rows.append([c])
+    rows = [r for r in rows if len(r) >= 2 and len({names(c)[0] for c in r}) == len(r)]
+    if not rows:
+        return told, ""
+    title = lambda c: str(c.get("title") or c.get("label") or c.get("placeholder"))  # noqa: E731
+    for c in (c for r in rows for c in r):
+        told = [re.sub(r"^(?:slider|spinbutton|spinner)(?= )", "number box", n) if f"'{title(c)}'" in n else n for n in told]
+    return told, f"\nThe number boxes {', '.join(map(title, rows[0]))} are one field. Set them all in one line: fill " + " ".join(f'"{title(c)}" "<its part>"' for c in rows[0])
+
+
+def clock_parts(table: list[dict] | None, pairs: list[tuple[str, str]]) -> list[tuple[str, dict, str]]:
+    """[(name, its element, the keys)] when these are the little number boxes a browser makes of one time or date field
+    ("Hours", "Minutes", "AM/PM"). Windows calls each a slider; it takes the keys once it was clicked, and nothing else
+    (2026-12-22: 65 s were spent on such a field). Empty when that is not certain for all of them."""
+    small = _boxes(table)
+    out = []
+    for name, text in pairs:
+        want, text = fold(_KIND_SAID.sub("", name)).rstrip(" *"), text.strip()
+        hits = [c for c in small if want and want in names(c)]
+        if len(hits) != 1:
+            return []
+        if re.fullmatch(r"\d{1,2}|\d{4}", text):
+            keys = text.zfill(2)
+        elif re.fullmatch(r"[ap]\.?\s?m\.?", text, re.I):
+            keys = text[0].lower()
+        else:
+            return []
+        out.append((name, hits[0], keys))
+    row = [c for _, c, _ in out]
+    beside = [c for c in small if row and abs(centre(c)[1] - centre(row[0])[1]) <= 0.5 * row[0]["h"] and abs(centre(c)[0] - centre(row[0])[0]) <= 260]
+    return out if len(beside) >= 2 and all(c in beside for c in row) else []
+
+
+def part_holds(c: dict | None, keys: str) -> bool:
+    v = str((c or {}).get("value") or "").strip()
+    if keys in ("a", "p"):
+        return v.lower().startswith(keys) or v == ("1" if keys == "a" else "2")
+    return v.isdigit() and int(v) == int(keys)
+
+
+async def set_parts(a, parts: list[tuple[str, dict, str]]) -> tuple[list[str], list[str]]:
+    """([what is set], [what is not, and why]): each part gets a click and its keys."""
+    for _, c, keys in parts:
+        if not await press(a, c):
+            break
+        if not (await a._run_plan_lines([f'type "{keys}"'])).get("ok"):
+            break
+        await asyncio.sleep(0.05)
+    table, done, wrong = await _look(a), [], []
+    for name, c, keys in parts:
+        now = next((o for o in table if role(o) == role(c) and names(o) == names(c) and abs(o["x"] - c["x"]) <= 40), None)
+        said = {"a": "AM", "p": "PM"}.get(keys, keys)
+        if part_holds(now, keys):
+            done.append(f'{name} = "{said}"')
+        else:
+            wrong.append(f"{quoted(name, 40)} does not hold {said}" + (f" but {quoted(held(now), 20)}" if held(now) else "") + ": click it and type the digits")
+    return done, wrong
 
 
 def places(table: list[dict] | None, pairs: list[tuple[str, str]]) -> dict[str, tuple[int, int]]:
@@ -236,7 +311,7 @@ async def press(a, c: dict, words: str = "") -> bool:
     frame = a.s.ring.newest()
     x, y = centre(c)
     hit = Found(x, y, words or describe(c), str(c.get("via") or "ax"), 0, role=str(c.get("role") or ""), source=frame, job_id=a.job_id, foreground=foreground(a.s),
-                element=c if "via" not in c else None)
+                element=c if "via" not in c else None, shows=str(c.get("shows") or ""))
     a._uncertain_input = None  # what the last one did was read from the list
     dead = getattr(a, "_dead_now", ())
     out = await a._run_plan_lines([f"click @{a._ref(hit)}"])
@@ -526,6 +601,15 @@ async def pick_date(a, name: str, day: date, focused: bool = False) -> tuple[boo
             if it is None:
                 return False, (f"{state(table)}: its calendar shows {cal.year}-{cal.month:02}, but day {day.day} is not visible to me there, also after scrolling. "
                                f"Look at the picture: scroll the calendar until {day.day} shows, then click it")
+            for _ in range(6):  # it slides open: the 16 was clicked and the 30 taken, two rows below (2026-12-23)
+                await asyncio.sleep(0.08)
+                table = await _look(a)
+                now = next((c for c in cals(table) if c.at == target), None)
+                was, it = it, (_in_window(a, now.days.get(day.day)) if now else None) or it
+                if now and centre(it) == centre(was):
+                    break
+            if now is None:
+                return False, f"{state(table)}: its calendar closed before the day was clicked"
             if it.get("enabled") is False:
                 return False, f"{state(table)}: {day} is greyed out in its calendar, it cannot be chosen"
             grey = role(it) == "text" and sum(role(c) in ("link", "button") for c in cal.days.values()) > 3
@@ -604,20 +688,26 @@ async def pick_date(a, name: str, day: date, focused: bool = False) -> tuple[boo
 
 # ------------------------------------------------------------------ suggestions
 
-def suggestions(before: list[dict] | None, after: list[dict] | None, el: dict, text: str, old: str = "") -> list[dict]:
-    """The entries that came up under a field (or above it) after it was filled, those with its text in them. `old`: what it held before;
+def suggestions(before: list[dict] | None, after: list[dict] | None, el: dict, text: str, old: str = "", lone: bool = False) -> list[dict]:
+    """`lone`: the page dropped the text, so one line of text that says just that is an entry. The entries that came up under a field (or above it) after it was filled, those with its text in them. `old`: what it held before;
     a list that was open for that already still counts."""
     want = fold(text)
     if len(want) < 2 or not re.search(r"[^\W\d]", want):
         return []
-    was = {(role(c), dates.name(c)) for c in before or [] if not (len(old) >= 2 and fold(old) in fold(dates.name(c)))}
+    names = lambda cs: Counter((role(c), dates.name(c)) for c in cs or [])  # noqa: E731
+    had = names(c for c in before or [] if not (len(old) >= 2 and fold(old) in fold(dates.name(c))))
+    # "Train station" is also a name on the map beside the field (2026-12-23): one more of a name than before, at a new place, is new.
+    more, spots = names(after) - had, {(role(c), dates.name(c), _box(c)) for c in before or []}
+    was = lambda c: had[(role(c), dates.name(c))] and (not more[(role(c), dates.name(c))] or (role(c), dates.name(c), _box(c)) in spots)  # noqa: E731
     rx = re.compile(rf"(?<!\w){re.escape(want)}")
     x0, y0, x1, y1 = _box(el)  # a list that finds no room under its field opens above it
     out: dict[str, dict] = {}
     for c in after or []:
         said = dates.name(c)
         cx0, cy0, cx1, _ = _box(c)
-        if (role(c) not in ("row", "menuitem", "link", "cell", "text", "button") or not said or len(said) > 160 or (role(c), said) in was or not rx.search(fold(said))
+        if role(c) in ("button", "link") and not fold(said).startswith(want):
+            continue  # "Invite Ana Lopez", "Create task Buy milk": not an entry but a thing to do
+        if (role(c) not in ("row", "menuitem", "link", "cell", "text", "button") or not said or len(said) > 160 or was(c) or not rx.search(fold(said))
                 or not (-4 <= cy0 - y1 <= 340 or 0 <= y0 - _box(c)[3] <= 340) or min(x1, cx1) - max(x0, cx0) < 0.5 * min(x1 - x0, cx1 - cx0) or abs(cx0 - x0) > 60):
             continue
         # The entry itself rather than the text in it.
@@ -626,7 +716,7 @@ def suggestions(before: list[dict] | None, after: list[dict] | None, el: dict, t
     # Chrome gives an entry of a plain list no name: the words in it have one.
     blank = [_box(c) for c in after or [] if role(c) in ("row", "menuitem", "cell", "link") and not dates.name(c)]
     entries = [c for c in out.values() if role(c) != "text" or any(b[0] <= centre(c)[0] <= b[2] and b[1] <= centre(c)[1] <= b[3] for b in blank)]
-    if not entries and len(out) == 1:  # one lone line of text is as likely a message about the field
+    if not entries and len(out) == 1 and not (lone and want in out):  # one lone line of text is as likely a message about the field
         return []
     return entries or list(out.values())
 
@@ -638,9 +728,10 @@ def the_one(entries: list[dict], text: str) -> dict | None:
     return exact[0] if exact else whole[0] if len(whole) == 1 else None
 
 
-async def after_fill(a, done: list[tuple[str, str]], before: list[dict] | None, since: float) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
+async def after_fill(a, done: list[tuple[str, str]], before: list[dict] | None, since: float, lost: frozenset[str] = frozenset()) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
     """({field: what it holds now that differs from what was written}, {field: why it is not right}, {field: the entries to
-    choose from}) for fields that said they took their text. An entry of a list that came up is chosen here when only one fits."""
+    choose from}) for fields that said they took their text. `lost`: those that were empty again a moment later: a page that only
+    keeps an entry of its list does that when the next field gets the keyboard (2026-12-23). An entry of a list that came up is chosen here when only one fits."""
     now_holds, wrong, lists = {}, {}, {}
     texts = {n: t for n, t in done if not _SEARCHES.search(n)}
     table = await _look(a)
@@ -650,10 +741,12 @@ async def after_fill(a, done: list[tuple[str, str]], before: list[dict] | None, 
     kept = getattr(a, "_kept_text", set())
     # Known to have a list (the client says so): each gets the keyboard for itself until its list is there.
     known = [n for n, x in texts.items() if (el := find_field(table, n)) and rejected.marked(el, "suggests") and held(el) == x and rejected.can_suggest(el, n, x) and (n, x) not in kept]
+    dropped = {n for n, x in texts.items() if (el := find_field(table, n)) and role(el) in ("field", "combobox", "searchfield") and (n in lost or held(el) == "" and x and dates.wanted(x) is None)}
+    known += [n for n in dropped if n not in known]
 
     def open_ones(t):
         return {n: got for n, x in texts.items() if n not in lists and n not in now_holds and (el := find_field(t, n)) and role(el) in ("field", "combobox", "searchfield")
-                and held(el) == x and (x != held(was[n]) or n in known) and dates.wanted(x) is None and "@" not in x and (got := suggestions(before, t, el, x, held(was[n]) or ""))}
+                and held(el) == x and (x != held(was[n]) or n in known) and dates.wanted(x) is None and "@" not in x and (got := suggestions(before, t, el, x, held(was[n]) or "", n in dropped))}
 
     # Lists come up a moment after the text (300 ms is usual): only a field that can have one is waited for.
     could = any(role(el) in ("field", "combobox") and held(el) == x and x != held(was[n]) and len(x) <= 60 and re.search(r"[^\W\d]{2}", x) and "@" not in x

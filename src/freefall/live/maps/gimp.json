@@ -6,6 +6,12 @@
  "seen_version": null,
  "docs_version": "GIMP 3.2 manual (docs.gimp.org/3.2/en) and gimp.org command line page, read 2026-12-22; the app itself was not available",
  "note": "The program file can be named gimp-3 or gimp-3.2: Echo needs an alias. GIMP draws its own windows, so Windows may not see its buttons; shortcuts and the title bar are the safe way. Shortcuts are the defaults and can be changed in Edit > Keyboard Shortcuts.",
+ "names": {
+  "Image": {
+   "es": "Imagen",
+   "from": "docs"
+  }
+ },
  "screens": {
   "main": {
    "kind": "main",
@@ -616,6 +622,12 @@
    "text": "For many files, gimp-console with -b and a Script-Fu command, then --quit, works without any window; better than clicking each file.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Turn or mirror the whole picture: Image > Transform, then Rotate 90° clockwise or counter-clockwise, Flip Horizontally or Vertically.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://docs.gimp.org/3.2/en/gimp-image-transform.html"
   }
  ],
  "programs": {

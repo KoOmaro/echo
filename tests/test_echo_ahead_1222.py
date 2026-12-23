@@ -245,7 +245,7 @@ def test_a_question_is_answered_from_the_finished_text_in_one_call(monkeypatch, 
     from freefall.live import pagetext
 
     real = pagetext.read_settled
-    for on_, calls in (("1", 1), ("0", 2)):
+    for on_, calls in (("1", 1), ("0", 1)):  # since 2026-12-23 no second call either: the finished text says that very number
         monkeypatch.setenv("ECHO_FIRST_PAGE", on_)
         with monkeypatch.context() as m:
             m.setattr("test_echo_true_results_1222.pagetext", type("P", (), {"read_settled": real}))

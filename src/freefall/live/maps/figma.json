@@ -201,7 +201,7 @@
    "from": "docs"
   },
   {
-   "text": "Ctrl+1 shows the Layers list: selecting by name there is safer than clicking on the canvas.",
+   "text": "Alt+1 shows the File tab with the Layers list: selecting by name there is safer than clicking on the canvas.",
    "status": "unverified",
    "from": "docs"
   },
@@ -408,6 +408,18 @@
    "text": "Pages in the left bar are separate canvases in one file; add one with the plus, right-click for rename or delete.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Ctrl+shift+h hides or shows the selected layer.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://help.figma.com/hc/en-us/articles/360041112614-Toggle-visibility-to-hide-layers"
+  },
+  {
+   "text": "To copy an object as a picture for another app, right-click it and choose Copy/Paste as, then Copy as PNG or Copy as SVG.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://help.figma.com/hc/en-us/articles/360040028114-Export-from-Figma-Design"
   }
  ],
  "programs": {
@@ -443,7 +455,7 @@
    },
    "lines": [
     "press esc",
-    "press ctrl+1",
+    "press alt+1",
     "wait 1"
    ],
    "after": {

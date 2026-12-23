@@ -250,27 +250,27 @@
    "from": "docs"
   },
   {
-   "text": "Command line in the project folder: gradlew assembleDebug builds a debug APK, gradlew installDebug also puts it on the device.",
+   "text": "In a terminal in the project folder, gradlew assembleDebug builds a debug APK and gradlew installDebug also puts it on the device.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "gradlew tasks lists everything the project can build; in PowerShell it is .\\gradlew.",
+   "text": "gradlew tasks lists everything the project can build; in PowerShell the name is .\\gradlew.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "adb is in the SDK's platform-tools folder. adb devices lists connected phones and emulators.",
+   "text": "adb is in the SDK's platform-tools folder; adb devices lists connected phones and emulators.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "If a connected phone is missing in the list, adb kill-server and adb start-server restart the connection.",
+   "text": "If a connected phone is missing in the list, adb kill-server and then adb start-server renew the connection.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "emulator -list-avds lists the virtual devices, emulator -avd NAME starts one, both without opening Android Studio.",
+   "text": "The SDK's emulator program lists virtual devices with -list-avds and starts one with -avd and its name, without Android Studio.",
    "status": "unverified",
    "from": "docs"
   },
@@ -298,6 +298,18 @@
    "text": "New project: choose a template, Next, then name, package name, save location, language (Kotlin is recommended) and minimum API.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "In Android Studio alt+6 opens Logcat (not Problems, as in IntelliJ IDEA).",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://developer.android.com/studio/intro/keyboard-shortcuts"
+  },
+  {
+   "text": "ctrl+f10 applies changes and restarts the activity; ctrl+alt+f10 applies only the code changes to the running app.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://developer.android.com/studio/intro/keyboard-shortcuts"
   }
  ],
  "programs": {

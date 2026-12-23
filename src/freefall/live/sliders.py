@@ -21,6 +21,7 @@ _NTH = {w: i for i, ws in enumerate(("first 1st top", "second 2nd", "third 3rd",
 _NTH |= {"last": -1, "bottom": -1}
 _KIND = r"\b(?:slider|handle|knob|thumb|grip)s?\b"
 _ORDER = re.compile(rf"^(?:the\s+)?({'|'.join(_NTH)})\s+(?:\w+\s+){{0,2}}?(?:slider|handle|knob|thumb|grip)\b(?:['\u2019]?s?\s+(?:slider|handle|knob|thumb|grip))?$", re.I)
+_NUMBERED = re.compile(r"^(?:the\s+)?(?:slider|handle|knob)\s+(?:no\.?\s*|number\s+|#\s*)?([1-8])(?:\s+(?:handle|knob|thumb|grip))?$", re.I)  # "Slider 2"
 _LONG, _THICK = 44, 18  # pixels: a bar is at least this long and at most this thick
 _KEYS = 120  # more presses than this take longer than a drag
 _RUN = re.compile(rb"\xff{8,}")
@@ -144,6 +145,22 @@ def front_box(agent, frame) -> tuple[int, int, int, int] | None:
     return x, y, x + w, y + h
 
 
+def page_box(agent, box, cands) -> tuple[int, int, int, int] | None:
+    """Only the web page in a browser's window: "Slider 1" was taken for a line in the row of tabs, and dragging there moved
+    the whole window away (2026-12-23)."""
+    from .skills import BROWSERS
+
+    if str(getattr(agent, "_app", lambda: "")() or "").lower() not in BROWSERS:
+        return box
+    pages = [c for c in cands or [] if (c.get("win_role") or c.get("role")) in ("document", "AXWebArea") and c.get("w", 0) > 200 and c.get("h", 0) > 100]
+    if not pages:
+        return box
+    d = max(pages, key=lambda c: c["w"] * c["h"])
+    x0, y0, x1, y1 = box or (d["x"], d["y"], d["x"] + d["w"], d["y"] + d["h"])
+    inner = max(x0, int(d["x"])), max(y0, int(d["y"])), min(x1, int(d["x"] + d["w"])), min(y1, int(d["y"] + d["h"]))
+    return inner if inner[2] - inner[0] > 100 and inner[3] - inner[1] > 60 else box
+
+
 def tracks_in(im: Image.Image | None, box: tuple[int, int, int, int] | None) -> list[Track]:
     if im is None or box is None:
         return tracks(im)
@@ -156,6 +173,8 @@ def pick(name: str, found: list[Track], at=None) -> Track | None:
     if m := _ORDER.match(name.strip()):
         n = _NTH[m[1].lower()]
         return found[n] if -len(found) <= n < len(found) else None
+    if at is None and (m := _NUMBERED.match(name.strip())):
+        return found[int(m[1]) - 1] if int(m[1]) <= len(found) else None
     if at is not None:
         near = min(found, key=lambda t: t.away(*at), default=None)
         return near if near and near.away(*at) <= 30 else None
@@ -188,7 +207,7 @@ class Slider:
     async def see(self) -> None:
         frame = self.agent.s.ring.newest()
         im = await asyncio.to_thread(surface.gray, frame) if frame else None
-        was, self.found = self.found, await asyncio.to_thread(tracks_in, im, front_box(self.agent, frame))
+        was, self.found = self.found, await asyncio.to_thread(tracks_in, im, page_box(self.agent, front_box(self.agent, frame), self.cands))
         if old := self.track:
             def off(t):  # across the bar: along it the handle hides a piece of an end
                 return abs(t.y - old.y) if old.level else abs(t.x - old.x)
@@ -298,7 +317,8 @@ class Slider:
         if not self.cands:
             await self.look()  # Windows' list came too late
         plain = self.name[2:-1] if self.name.startswith('@"') else None
-        self.track = pick(plain, self.found) if plain and self.all_seen() else None
+        listed = plain and any(str(c.get(k) or "").strip().lower() == plain.strip().lower() for c in self.cands for k in ("title", "label"))
+        self.track = pick(plain, self.found) if plain and not listed and self.all_seen() else None
         if self.track is None and plain is not None and hasattr(a, "_find"):
             self.hit = await a._find(plain)
             if self.hit is None:
@@ -387,10 +407,9 @@ class Slider:
         return [(w, round(far)) for w in ways for far in (24, 60, max(80, t.long / 3 / unit))]
 
     def unit(self) -> float:
-        from .drags import SCREEN
+        from .drags import per_px
 
-        frame = self.agent.s.ring.newest()
-        return frame.width / SCREEN if frame else 1.0
+        return per_px(self.agent, self.agent.s.ring.newest())
 
     async def by_drags(self, tries: int) -> dict:
         from .drags import WAYS, words

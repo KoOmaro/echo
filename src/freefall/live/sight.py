@@ -6,8 +6,9 @@ asked for by the number of an older frame, and the PC keeps only its newest. `pl
 in real pixels, which the sizes of the second look were measured in.
 
 `look` gives the planner the window in front with its dialogs, menus and popups at full resolution (capture.crop), and
-tells in words what else is open. Only after a step that came to nothing (ECHO_PLAN_WINDOW: 0 never, 1 always): nobody has
-measured yet that it helps on every step. The whole screen is sent when the window fills it, when the request or the last
+tells in words what else is open. On every step since 2026-12-23 (ECHO_PLAN_WINDOW: 0 never, miss only after a step that came
+to nothing): small web tasks 53 of 65 with it and 54 without, but the numbers on small icons need it. A planner on this PC
+gets it after a miss only: a larger picture costs it seconds. The whole screen is sent when the window fills it, when the request or the last
 step is about something outside the window, and whenever anything is unclear. The picture never costs more than the whole
 screen did. Element positions and clicks stay in frame pixels."""
 
@@ -27,6 +28,7 @@ from ..types import Frame
 WORTH = 1.2  # the window must come out this much sharper than on the whole screen
 SMALLEST = (640, 400)  # a tiny dialog is shown with what is around it
 WAIT_S = 0.4  # for the close-up; without it the whole screen is sent
+STALE_S = 1.2  # for the picture of a page that has changed for certain
 FRESH_S = 0.32  # the PC looks at its screen every 0.25 s, and sends nothing when it did not change
 QUALITY = 80
 
@@ -41,6 +43,7 @@ _ALL_OF_IT = re.compile(
     r"\b(?:desktop|task ?bar|(?:system )?tray|wallpaper|start menu|notifications?|screen ?shot|screen|monitor|side by side|snap|"
     r"both (?:windows|apps|programs)|(?:other|another|second|two|all|every|each|between|behind)(?: \w+)? windows?|"
     r"escritorio|barra de tareas|bandeja|fondo de|notificaci\w+|pantalla|ventanas|otra ventana)\b", re.I)
+_OURS = frozenset({"echo", "freefall", "freefall-windows"})
 _NO_NAME = frozenset({"applicationframehost"})  # the frame around a Store app, not the app
 
 
@@ -62,9 +65,12 @@ class View:
     others: tuple[Win, ...] = ()
 
 
-def on(missed: bool) -> bool:
+EDGE = 1568  # what a planner in the cloud sees without shrinking it
+
+
+def on(missed: bool, small: bool = False) -> bool:
     said = os.environ.get("ECHO_PLAN_WINDOW", "")
-    return said == "1" or said != "0" and missed
+    return said != "0" and (missed or said == "1" or said != "miss" and not small)
 
 
 # ------------------------------------------------------------------ which part of the screen (no Windows calls)
@@ -111,6 +117,7 @@ def _covered(a: Rect, by: list[Rect]) -> bool:
 def _named(goal: str, app: str, others) -> bool:
     """The request speaks of another window that is on the screen now."""
     low = goal.lower()
+    others = [w for w in others if w.app not in _OURS]  # a folder called "Echo tests" is not Echo's cloud (2026-12-23)
     return any((len(w.app) > 3 and w.app != app and re.search(rf"\b{re.escape(w.app)}\b", low))
                or (len(t := re.split(r" [-–—] ", w.title.lower())[0].strip()) > 3 and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", low)) for w in others)
 
@@ -161,7 +168,7 @@ def fit(w: int, h: int, edge: int, area: float) -> float:
     return min(1.0, edge / w, edge / h, math.sqrt(area / (w * h)))
 
 
-def view(frame, displays: dict, wins: list[Win], goal: str = "", width: int = 1280) -> View | None:
+def view(frame, displays: dict, wins: list[Win], goal: str = "", width: int = 1280, most: int = 0) -> View | None:
     """The part of the frame to send, or None for the whole screen."""
     front, screen = stamp(frame), display_of(frame, displays)
     if front is None or screen is None or outside(goal):
@@ -184,9 +191,9 @@ def view(frame, displays: dict, wins: list[Win], goal: str = "", width: int = 12
             else:
                 t, b = a, z
     full = screen[2] - screen[0], screen[3] - screen[1]
-    edge = min(width, frame.width)
-    whole = edge / full[0]
-    k = fit(r - l, b - t, edge, (full[0] * whole) * (full[1] * whole))
+    whole = min(width, frame.width) / full[0]
+    edge = max(min(width, frame.width), int(os.environ.get("ECHO_PLAN_EDGE") or most))
+    k = fit(r - l, b - t, edge, edge * edge * full[1] / full[0])
     if k < WORTH * whole:
         return None
     ids, rects, others = {w.hwnd for w in group}, [], []
@@ -384,6 +391,13 @@ async def fresh(agent, frame):
     since = agent.s.clock.now() - age
     if newest.t <= since and age < FRESH_S:
         await ring.wait_for(lambda f: f.t > since, timeout=FRESH_S - age)
+    now = ring.newest() or newest
+    if now.t <= since:
+        # The window has another title than the PC last told: its page just changed, and this picture is of the one before.
+        # The planner counted blocks on a page that was gone (1 of 65 first pictures, 2026-12-22).
+        was, real = str((getattr(agent.s, "state", None) or {}).get("front_title") or "").strip(), front_now(now)
+        if was and real and real[0].strip() and real[0].strip() != was[:120]:
+            await ring.wait_for(lambda f: f.t > since, timeout=STALE_S)
     return ring.newest() or newest
 
 
@@ -400,8 +414,9 @@ def _smaller(part, size: tuple[int, int]) -> tuple[bytes, int, int]:
 
 async def look(agent, frame, goal: str, width: int = 1280, *, whole: bool = False, missed: bool = True) -> tuple[Frame, str]:
     """(the picture for the planner, what to say about it). The frame itself and "" for the whole screen."""
-    s = agent.s
-    if whole or not on(missed) or sys.platform != "win32" or "capture.crop" not in getattr(s, "capabilities", ()):
+    s, agent._sharp = agent.s, None
+    small = getattr(agent, "_small_planner", False) is True
+    if whole or not on(missed, small) or sys.platform != "win32" or "capture.crop" not in getattr(s, "capabilities", ()):
         return frame, ""
     try:
         for _ in range(2):  # a new frame in between makes the PC refuse the old one
@@ -409,12 +424,13 @@ async def look(agent, frame, goal: str, width: int = 1280, *, whole: bool = Fals
             if "window" not in now.meta:  # it follows its picture
                 await s.ring.wait_for(lambda f, n=now: f.seq >= n.seq and "window" in f.meta, 0.05)
                 now = s.ring.newest() or now
-            v = view(now, s.displays, windows(), goal, width)
+            v = view(now, s.displays, windows(), goal, width, 0 if small else EDGE)
             if v is None:
                 return frame, ""
             async with asyncio.timeout(WAIT_S):
                 part = await s.capture_crop(now, v.rect)
             if part is not None:
+                agent._sharp = part.image  # in real pixels, for the enlarged icons (marks.py)
                 jpeg, w, h = await asyncio.to_thread(_smaller, part, v.size)
                 return Frame(jpeg, w, h, now.t, seq=now.seq, changed=now.changed, meta={**now.meta, "sight": list(v.rect)}), words(v.others)
             if s.ring.newest() is now:

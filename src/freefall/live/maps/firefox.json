@@ -150,7 +150,9 @@
    "text": "ctrl+t opens a new tab, ctrl+w closes the tab in front, ctrl+shift+w closes the whole window.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+t brings back what was closed last: a tab, a window or the last session. Press it again for the one before.",
@@ -162,7 +164,9 @@
    "text": "ctrl+shift+p opens a private window. In Chrome and Edge that is ctrl+shift+n, which Firefox uses to bring back a closed window.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+q quits Firefox with all its windows at once: do not use it to close one page.",
@@ -174,13 +178,17 @@
    "text": "ctrl+1 to ctrl+8 go to the tab at that position; ctrl+9 goes to the LAST tab, not to the ninth.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+a lists the open tabs in the address bar: write a part of a title and pick the tab from the list.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "A percent sign and a space at the start of the address bar search the open tabs, ^ the history and * the bookmarks.",
@@ -262,38 +270,59 @@
    "text": "ctrl+d bookmarks the page, ctrl+b shows bookmarks in the sidebar, ctrl+shift+b switches the bookmarks toolbar.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "ctrl+shift+delete opens the dialog that clears recent history; use it only when the user asked for that.",
+   "safe_unverified": true,
+   "any_language": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+o opens all bookmarks in the Library window, which has a field to search them.",
    "screen": "library",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+r or f5 loads the page again; ctrl+shift+r or ctrl+f5 also skips the stored copy when the page looks outdated.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+plus and ctrl+minus change the zoom of the page, ctrl+0 sets it back.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+m turns the sound of the tab in front off, and on again.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+s saves the page, ctrl+i shows details of the page, ctrl+u its source.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "f9 opens Reader View, the text without ads and menus. It works only on pages where Firefox offers it.",
@@ -317,7 +346,9 @@
    "text": "shift+esc opens the process manager of Firefox, which shows the tabs that use much memory or processor time.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/mozilla-firefox/firefox/release/browser/base/content/browser-sets.inc.xhtml",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+p opens the print preview. To make a PDF, set Destination to Save to PDF; the Print button then reads Save.",
@@ -398,7 +429,9 @@
    "text": "Save PDF before leaving? appears when a PDF has changes that were not saved.",
    "screen": "pdf",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/mozilla-firefox/firefox/blob/release/dom/locales/en-US/chrome/dom/dom.properties",
+   "documented": "2026-12-23"
   },
   {
    "text": "Right-click a tab to pin or duplicate it, move it to a new window, or close the other or the duplicate tabs.",

@@ -175,16 +175,25 @@ async def set_at_once(a, group: Typed) -> tuple[list[str], list[str]]:
     left = iter(again)
     kept = [r[1] in ("value", "same") and next(left, ("", "", ""))[1] == "same" for r in first]
     n = kept.index(False) if False in kept else len(good)
+    lost = frozenset(f[0] for f, r, k in zip(fields, first, kept) if not k and r[1] in ("value", "same"))
+    chosen, lists = {}, {}
+    took = [f for f, r in zip(fields, first) if r[1] in ("value", "same") and (f[0] in lost or rejected.marked(one_field(table, f[0]), "suggests"))]
+    if took:
+        chosen, _, lists = await controls.after_fill(a, took, table, since, lost)
+        if job != a.job_id or a.steer_notes:
+            return [], todo
+        if lost and lost <= {*chosen, *lists}:  # its list was what it wanted
+            n = next((i for i, r in enumerate(first) if r[1] not in ("value", "same")), len(good))
     if n < len(good) and first[n][1] in ("value", "same"):
         a._keys_only |= {_page(a)}  # the page put its own value back
-    chosen, lists = {}, {}
-    if listed := [f for f in fields[:n] if rejected.marked(one_field(table, f[0]), "suggests")]:
-        chosen, _, lists = await controls.after_fill(a, listed, table, since)
     more = {**{k: f" chosen from its list: {quoted(v, 60)}" for k, v in chosen.items()},
             **{k: f" but it wants an entry of its list, fill it with one of [{v}]" for k, v in lists.items()}}
     done = [f"{ln.strip()} (ok)" + (more.get(name, "") if ln is lines[-1] else "") for name, _, lines in good[:n] for ln in lines]
     rest = []
     for (name, _, lines), r in zip(good[n:], first[n:]):
+        if name in chosen:  # an entry of its list stands there: typing would put the bare text back
+            done.append(f"{lines[-1].strip()} (ok){more[name]}")
+            continue
         rest += [lines[0], "press ctrl+a", lines[-1]] if r[1] in ("value", "same") else lines
     rest += [ln for _, _, lines in group.pairs[len(good):] for ln in lines]
     if n:

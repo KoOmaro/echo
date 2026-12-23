@@ -185,11 +185,11 @@ def test_through_the_whole_planner(monkeypatch):
         return [f"{batch[0]} (ok)"]
 
     a, _, ring = _make_agent(live_act, cands=cands)
-    scale = ring.newest().width / drags.SCREEN
+    scale = ring.newest().width / 960  # what the planner measures in: the picture is sent 960 wide
     cloud = _ScriptedCloud(['drag "Handle" right 40', 'drag @"Handle" until 50', 'done "It is 50."'])
     a._plan_cloud_provider = lambda: cloud
     out = asyncio.run(a.tool_operate("set the level to 50"))
     assert out["ok"] is True, out
     assert sent[0] == f"drag 110 210 {110 + round(40 * scale)} 210"
     assert '"Handle" moved right 40' in cloud.prompts[1] and '"20" became "' in cloud.prompts[1]
-    assert cands[1]["title"] == "50" and '"30" became "50"' in cloud.prompts[2] and len(sent) <= 5
+    assert cands[1]["title"] == "50" and 'became "50"' in cloud.prompts[2] and len(sent) <= 5

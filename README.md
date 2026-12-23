@@ -92,20 +92,21 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 ## Benchmarks
 
 <!-- livestage -->
-### 1.0.5 on a public test, next to Skydive and Freefall
+### 1.0.5 on a public test, next to Skydive, Glide and Freefall
 
-![58 of 65 web tasks passed by Echo 1.0.5 with Claude Haiku 5.5, 63 by Skydive, 50 by Freefall](charts/echo-1.0.5-livestage.png)
+![Web tasks passed on LiveStage: Skydive 97%, Glide 91%, Echo with an API key 89%, Freefall with an API key 77%, Echo with a local model 72%](charts/echo-1.0.5-livestage.png)
 
 [LiveStage](https://github.com/lexmount/livestage) is a public benchmark made by Lexmount, not by us. Its browser part (MiniWoB++) has small tasks on test pages: click the right thing, fill in a form, pick a date, answer a mail. A task counts only when the page itself says it was done fully right, within 65 seconds. We ran half of it, 65 tasks.
 
 | | Passed, of 65 | | Median time | Average time |
 | :--- | ---: | ---: | ---: | ---: |
 | Skydive, build 1002552 (cloud) | 63 | 96.9% | 5.3 s | 6.3 s |
+| Glide, build 6d9938d (closed source, by the makers of LiveStage) | 59 | 90.8% | 4.5 s | 7.7 s |
 | **Echo 1.0.5, Claude Haiku 5.5 (API key)** | 58 | 89.2% | 4.5 s | 9.2 s |
 | Freefall 9f629e4, GPT-6 Luna (API key) | 50 | 76.9% | 2.7 s | 6.5 s |
 | Echo 1.0.5, Qwen4 (fully local, no API key, experimental) | 47 | 72.3% | 3.6 s | 6.1 s |
 
-**Skydive is ahead, by 5 tasks.** Echo passed 8 more than Freefall, but on tasks Echo was improved on, so that doesn't show Echo is better in general.
+**Skydive is ahead, by 5 tasks, and Glide by 1.** Echo passed 8 more than Freefall, the other open source project LiveStage has results for.
 
 **Fully local, Echo comes close to Freefall on an API key:** 47 against 50. LiveStage ran Freefall with GPT-6 Luna, a cloud model.
 
@@ -113,14 +114,14 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 
 How to read this:
 
-- **These are the 65 tasks Echo was improved on.** We ran them, fixed what went wrong and ran them again. The first full run, before most of the fixes, passed 45. Expect less on something new.
-- **The Skydive and Freefall rows are LiveStage's published results** for the same 65 tasks (typed requests), not measured by us.
+- **We used these 65 tasks while building Echo.** The first full run passed 45. The other 65 have not been run yet.
+- **The Skydive, Glide and Freefall rows are LiveStage's published results** for the same 65 tasks (typed requests), not measured by us.
 - **Not the same values.** The pages are the same, but each run fills them with other names and numbers. LiveStage used seed 1, we used seed 10.
-- **Different computers.** Echo ran on Windows 11 with the real mouse and keyboard. LiveStage ran Skydive and Freefall on a Mac, Freefall on a simulated desktop in a browser without a window.
+- **Different computers.** Echo ran on Windows 11 with the real mouse and keyboard. LiveStage ran Skydive, Glide and Freefall on a Mac, Freefall on a simulated desktop in a browser without a window.
 - **Questions were answered yes automatically.** Echo asks before risky steps. On these offline test pages the test said yes by itself (34 of the 65 tasks with Haiku, 38 with Qwen4). In normal use you decide.
 - **One extra sentence.** Every request to Echo ended with a line telling it to stay on the test page.
 - One page (`ascending-numbers`) is drawn wrong at this zoom: after the first click, the other squares sit outside the box. It counts as a fail for Echo. Freefall failed it too, Skydive passed it.
-- One run each. Echo with Claude Haiku 5.5 ran on build bae9fdc of 22 December. Qwen4 ran later, on build 2c2f6a8.
+- One run each, from builds of 22 December. On 23 December the final build passed 58 of 65 again, with Claude Haiku 5.5 set to think longer (`plan_thinking = "high"`; the default is low) and other names and numbers (seed 20). Builds in between, on the default, passed 53 to 61. Qwen4 was not run again on the final build.
 - Qwen4 ran on a 16 GB graphics card (RX 7800 XT). On a 12 GB card each step takes longer, so expect longer times than these.
 
 Echo is built on Freefall's code (MIT License).

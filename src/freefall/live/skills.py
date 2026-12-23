@@ -15,6 +15,7 @@ from ..commands import Command, parse_line, quote
 from ..safety.gate import fast_name_ok
 
 from .app_tips import APP_TIPS
+from .marks import unnumbered
 
 TIP_LIMIT = 8
 STOP = {"the", "and", "for", "with", "that", "this", "from", "into", "then", "please", "can", "you", "make", "open",
@@ -192,6 +193,15 @@ def _app_name(name: str, request: str) -> bool:
     return low not in said and not (_stems(name) & _stems(request)) - _app_words()
 
 
+def shows_a_way(lines) -> bool:
+    """A remembered way that is worth telling. Clicks by their place are not kept, and what is left of a form, `type "..."` three
+    times, taught the planner to type without clicking a field (2026-12-23)."""
+    verbs = [str(x).split(maxsplit=1)[0].lower() for x in lines if str(x).strip()]
+    typed = sum(v in ("type", "paste") for v in verbs)
+    placed = sum(v not in ("type", "paste", "wait") for v in verbs)
+    return bool(verbs) and placed >= typed and verbs[0] not in ("type", "paste")
+
+
 def blanked(line: str, request: str = "") -> str:
     """A step without the user's words, for a planner that is not on this PC: `type "..."`, `click @"..."`. App names, keys and
     the app's own buttons stay, so the way is still readable."""
@@ -245,6 +255,11 @@ class Recipe:
                 line = "drag"
             elif line.startswith("scroll "):
                 line = "scroll " + str(operator.get("direction"))
+        line, numbered = unnumbered(line)
+        if numbered:  # the numbers in the picture are others the next time
+            self.partial = True
+            if "@" not in line:
+                return
         step = command(line)
         if re.match(r"(click|double)\b", line, re.I):
             self.field = step
@@ -321,7 +336,7 @@ class Skills(AppStore):
             for row in self.read().get(app, [])[:5]:
                 earlier = clean(row["request"])  # not `request`: that ranks the curated tips below
                 lines = row["lines"]
-                if (earlier and row["app"] == app and isinstance(lines, list) and lines
+                if (earlier and row["app"] == app and isinstance(lines, list) and lines and shows_a_way(lines)
                         and all(command(x) == x and x for x in lines)):
                     tips.append(f"Earlier, '{earlier}' worked as: {'; '.join(lines)}"[:500])
                     told[tips[-1]] = f"Earlier, a task like this worked as: {'; '.join(blanked(x, earlier) for x in lines)}"[:500]

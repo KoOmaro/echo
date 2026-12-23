@@ -91,6 +91,41 @@ def test_an_item_that_opens_inside_the_page_is_not_left_with_back(monkeypatch):
         assert "Niki to me" in me._file_sink[0]
 
 
+def test_a_card_is_closed_by_its_own_button_and_the_next_one_is_read(monkeypatch):
+    from freefall.live import agent as mod
+    from freefall.live import stay
+
+    cls = next(c for c in vars(mod).values() if isinstance(c, type) and "_card_closed" in vars(c))
+    pages = {"list": "Tandem\nCity bike", "Tandem": "Needs spokes", "City bike": "Needs a bell"}
+    for buttons, count in ((["Close"], 2), (["Delete"], 1), (["Close", "Back"], 1)):
+        me, go = agent(monkeypatch)
+        me.at = "list"
+
+        async def run(lines):
+            me.ran += lines
+            name = lines[0].split('"')[1]
+            me.at = name if name in pages else "list"
+            return {"ok": True}
+
+        async def settled(limit=None):
+            return "Board", pages[me.at]
+
+        async def address(a):
+            return "board.example/"
+
+        async def cands():
+            return [{"role": "AXButton", "title": t, "x": 400 + 90 * i, "y": 50, "w": 60, "h": 20} for i, t in enumerate(buttons if me.at != "list" else [])]
+
+        me._run_plan_lines, me.resolver = run, SimpleNamespace(ax_query=cands)
+        me._buttons_now = lambda: cls._buttons_now(me)
+        me._card_closed = lambda *a: cls._card_closed(me, *a)
+        monkeypatch.setattr(pagetext, "read_settled", settled)
+        monkeypatch.setattr(pagetext, "read_front", settled)
+        monkeypatch.setattr(stay, "address", address)
+        said, note = go(["Tandem", "City bike"], "")
+        assert said == f"{count} of 2" and "Delete" not in str(me.ran), (buttons, said, note)
+
+
 def test_boxes_are_not_ticked_to_read_them(monkeypatch):
     me, go = agent(monkeypatch)
     said, note = go(["box row 1 column 2", "slim"], "")

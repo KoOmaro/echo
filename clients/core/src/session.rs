@@ -6,12 +6,13 @@
 //! client without UI, Esc twice stops everything.
 
 use std::collections::VecDeque;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::backend::{AxAction, Backends};
+use crate::backend::{AxAction, Backends, ReadLines};
 use crate::lines::{self, Line};
 use crate::media::{self, MediaKind};
 use crate::owner;
@@ -167,6 +168,19 @@ fn refusal_hint(events: &[plan::PlannedEvent]) -> Option<&'static str> {
     }
 }
 
+/// Echo: words that are being read (`Client::start_reading`), and what decides which of them are told.
+struct Reading {
+    query_id: String,
+    seq: u32,
+    target: TargetBinding,
+    mapping: Mapping,
+    windows: Vec<WindowInfo>,
+    secure: Vec<[i64; 4]>,
+    lines: Receiver<ReadLines>,
+    until: Instant,
+}
+const READ_LIMIT: Duration = Duration::from_millis(1500);
+
 pub struct Client<T: Transport> {
     pub cfg: ClientConfig,
     t: T,
@@ -176,6 +190,10 @@ pub struct Client<T: Transport> {
     pub session: Option<String>,
     seq: u32,
     frames: VecDeque<(u32, Mapping, Vec<WindowInfo>)>,
+    /// Echo: the picture that is being read for its words (capture.text).
+    reading: Option<Reading>,
+    /// Echo: where the last tree read had password fields. None: not known.
+    secure: Option<Vec<[i64; 4]>>,
     guard: FrameGuard,
     /// Element tables sent, with the app each one was read from (Echo: in
     /// full screen that is the app in front when it was read).
@@ -187,6 +205,13 @@ pub struct Client<T: Transport> {
     live_work: bool,
     /// The mouse movement that was under way when the task began (`safety::Hand`).
     hand: Option<safety::Hand>,
+    /// Echo: how long the user's mouse has been moving (`safety::Going`).
+    going: safety::Going,
+    /// Echo: mouse or keyboard input was sent for this request. Before that there is nothing to
+    /// take over, so the user's mouse moves do not pause it.
+    acted: bool,
+    /// Echo: whether what the user is saying started a request (`Speech`).
+    speech: Speech,
     /// Suppress Live commands already in transit until the brain acknowledges stop.
     awaiting_pause: bool,
     /// Commands not finished yet, the running one first.
@@ -237,6 +262,16 @@ pub struct Client<T: Transport> {
     refusals: Vec<InputRefusal>,
 }
 
+/// Echo: a spoken request, from the user's first word to the last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Speech {
+    None,
+    /// The user talks; no work came of it yet.
+    Heard,
+    /// The work began, maybe before the user finished (early start).
+    Began,
+}
+
 fn window_at(windows: &[WindowInfo], x: f64, y: f64) -> Option<&WindowInfo> {
     windows.iter().find(|w| {
         let [left, top, width, height] = w.rect;
@@ -256,6 +291,8 @@ impl<T: Transport> Client<T> {
             session: None,
             seq: 0,
             frames: VecDeque::new(),
+            reading: None,
+            secure: None,
             guard,
             tables: VecDeque::new(),
             last_table: None,
@@ -264,6 +301,9 @@ impl<T: Transport> Client<T> {
             thinking: false,
             live_work: false,
             hand: None,
+            going: safety::Going::default(),
+            acted: false,
+            speech: Speech::None,
             awaiting_pause: false,
             queue: VecDeque::new(),
             wake: None,
@@ -350,6 +390,9 @@ impl<T: Transport> Client<T> {
         if self.b.capture.supports_crop() {
             capabilities.push(ev::CROP_QUERY.into());
         }
+        if self.b.capture.supports_text() {
+            capabilities.push(ev::CROP_TEXT.into()); // Echo: the words in the picture
+        }
         capabilities.push("settled".to_string());
         // The brain uses the first display until the frame metadata arrives.
         let mut displays = self.b.capture.displays();
@@ -429,8 +472,17 @@ impl<T: Transport> Client<T> {
         Err(format!("{NOT_OURS} (no session.created from the brain)"))
     }
 
-    pub fn send_text(&mut self, text: &str) -> Result<(), String> {
+    /// Echo: the user asked for something, typed or spoken. The hand that did it may still move, and
+    /// nothing was done for it yet. A request on top of work that goes on changes only the first.
+    fn request_began(&mut self) {
         self.hand = Some(safety::Hand::started(safety::clock()));
+        if !self.live_work {
+            self.acted = false;
+        }
+    }
+
+    pub fn send_text(&mut self, text: &str) -> Result<(), String> {
+        self.request_began();
         self.send(ev::INPUT_TEXT_APPEND, &json!({ "text": text }))
     }
 
@@ -454,6 +506,7 @@ impl<T: Transport> Client<T> {
     /// Echo: the end of a spoken request (push to talk); the brain
     /// transcribes the audio sent since the last end and runs it as a task.
     pub fn end_audio(&mut self) -> Result<(), String> {
+        self.request_began();
         self.send(ev::INPUT_AUDIO_END, &json!({}))
     }
 
@@ -466,7 +519,7 @@ impl<T: Transport> Client<T> {
 
     /// Echo: a typed request for the live model (one brain for typing and speech).
     pub fn live_text(&mut self, text: &str) -> Result<(), String> {
-        self.hand = Some(safety::Hand::started(safety::clock()));
+        self.request_began();
         self.send(ev::LIVE_TEXT, &json!({ "text": text }))
     }
 
@@ -493,7 +546,7 @@ impl<T: Transport> Client<T> {
     /// using the standard `live.text` wire event so PROTOCOL.md stays unchanged.
     pub fn resume_task(&mut self) -> Result<(), String> {
         self.awaiting_pause = false;
-        self.hand = Some(safety::Hand::started(safety::clock()));
+        self.request_began();
         self.send(ev::LIVE_TEXT, &json!({ "text": "continue" }))
     }
 
@@ -644,6 +697,7 @@ impl<T: Transport> Client<T> {
 
     fn send_table(&mut self, target: TargetBinding, seq: u32, region: [f64; 4], size: [u32; 2]) -> Result<(), String> {
         let tree = self.b.ax.tree(target, region, size)?;
+        self.secure = privacy::secure_rects(&tree);
         let (elements, truncated) = privacy::element_table(&tree, target, size);
         if self.last_table.as_ref() == Some(&(target, elements.clone(), size))
             && let Some((table, _, _)) = self.tables.back()
@@ -688,10 +742,16 @@ impl<T: Transport> Client<T> {
         let timeout = self.wake.map_or(timeout, |t| timeout.min(left(t)));
         // Echo: answers given on screen go out before anything else waits.
         self.poll_confirms()?;
+        self.poll_reading()?;
         let timeout = if self.pending.is_empty() {
             timeout
         } else {
             timeout.min(Duration::from_millis(50))
+        };
+        let timeout = if self.reading.is_none() {
+            timeout
+        } else {
+            timeout.min(Duration::from_millis(10))
         };
         let text = match self.t.recv(timeout)? {
             // Only when nothing has arrived: a stop already sent comes first.
@@ -803,6 +863,7 @@ impl<T: Transport> Client<T> {
                     },
                 )?;
             }
+            BrainEvent::CropQuery(q) if q.text => self.start_reading(q)?,
             BrainEvent::CropQuery(q) => {
                 let mut answer = brain::CropResult {
                     query_id: q.query_id.clone(),
@@ -810,6 +871,7 @@ impl<T: Transport> Client<T> {
                     jpeg: None,
                     size: None,
                     rect: None,
+                    lines: None,
                 };
                 if !self.stopped
                     && self.seq == q.seq
@@ -830,6 +892,7 @@ impl<T: Transport> Client<T> {
                 let (elements, frame) = match (self.table_target(), self.frames.back().map(|(_, m, _)| *m)) {
                     (Some(target), Some(m)) => {
                         let tree = self.b.ax.tree(target, m.region, m.frame)?;
+                        self.secure = privacy::secure_rects(&tree);
                         (privacy::element_table(&tree, target, m.frame).0, Some(m.frame))
                     }
                     _ => (Vec::new(), None),
@@ -877,8 +940,25 @@ impl<T: Transport> Client<T> {
             }
             // Listening releases holds after each line. Live activity spans
             // the entire request, including the gaps between Holo decisions.
-            BrainEvent::LiveActivity(a) if a.who == brain::Speaker::Agent => self.live_work = a.active,
-            BrainEvent::LiveTranscript(_) | BrainEvent::LiveActivity(_) => {}
+            BrainEvent::LiveActivity(a) if a.who == brain::Speaker::Agent => {
+                // Echo: a request the user spoke, as `live_text` for a typed one. Work that starts
+                // without the user's words (a stray tool call) changes nothing.
+                if a.active && self.speech == Speech::Heard {
+                    self.request_began();
+                    self.speech = Speech::Began;
+                }
+                self.live_work = a.active;
+            }
+            BrainEvent::LiveActivity(a) => {
+                if a.active {
+                    self.speech = Speech::Heard;
+                } else if self.speech == Speech::Began {
+                    // The work began during the sentence: the hand gets its moment from the end of it.
+                    self.hand = Some(safety::Hand::started(safety::clock()));
+                    self.speech = Speech::None;
+                }
+            }
+            BrainEvent::LiveTranscript(_) => {}
             BrainEvent::TaskUpdated(_) | BrainEvent::Other(_) => {}
         }
         Ok(())
@@ -1233,6 +1313,7 @@ impl<T: Transport> Client<T> {
             let planned: Vec<String> = events.iter().map(ToString::to_string).collect();
             return Ok(json!({ "via": "dry-run", "planned": planned }));
         }
+        self.acted = true;
         match self.b.input.post(&events, self.cfg.mode, target) {
             Ok(via) => {
                 if let Some(points) = &mut self.action_points
@@ -1342,6 +1423,82 @@ impl<T: Transport> Client<T> {
     }
 
     /// Send answers given on screen; after Esc twice every open one is no.
+    /// Echo: `capture.crop` with `text`. The words are read on another thread;
+    /// `poll_reading` answers. Nothing is read when it is not certain where the
+    /// password fields of the app in front are.
+    fn start_reading(&mut self, q: &CropQuery) -> Result<(), String> {
+        if let Some(old) = self.reading.take() {
+            self.send_words(&old.query_id, old.seq, None)?;
+        }
+        let frame = self.frames.back().filter(|f| f.0 == q.seq).map(|(_, m, w)| (*m, w.clone()));
+        let started = match (self.table_target(), frame) {
+            (Some(target), Some((mapping, windows)))
+                if !self.stopped
+                    && self.seq == q.seq
+                    && self.guard.tripped().is_none()
+                    && self.guard.allow(self.cfg.scope.binding(), self.b.probe.as_ref()) =>
+            {
+                // The picture may be from just before this look: what was a password field then counts too.
+                let before = self.secure.take();
+                self.secure = match self.b.ax.tree(target, mapping.region, mapping.frame) {
+                    Ok(tree) => privacy::secure_rects(&tree),
+                    Err(_) => None,
+                };
+                self.secure.clone().zip(before).and_then(|(mut secure, before)| {
+                    secure.extend(before);
+                    let lines = self.b.capture.read_text(self.cfg.scope.display(), q.seq, q.rect)?;
+                    Some(Reading {
+                        query_id: q.query_id.clone(),
+                        seq: q.seq,
+                        target,
+                        mapping,
+                        windows,
+                        secure,
+                        lines,
+                        until: Instant::now() + READ_LIMIT,
+                    })
+                })
+            }
+            _ => None,
+        };
+        if started.is_none() {
+            return self.send_words(&q.query_id, q.seq, None);
+        }
+        self.reading = started;
+        Ok(())
+    }
+
+    fn poll_reading(&mut self) -> Result<(), String> {
+        let Some(r) = self.reading.as_ref() else { return Ok(()) };
+        let lines = match r.lines.try_recv() {
+            Ok(lines) => Some(lines),
+            Err(TryRecvError::Empty) if Instant::now() < r.until => return Ok(()),
+            Err(_) => None,
+        };
+        let Some(mut r) = self.reading.take() else { return Ok(()) };
+        // Another app came in front meanwhile, or nobody knows any more where the password fields are: nothing.
+        let same = !self.stopped && self.guard.tripped().is_none() && self.table_target() == Some(r.target);
+        let lines = lines.filter(|_| same).zip(self.secure.clone()).map(|(lines, now)| {
+            r.secure.extend(now);
+            privacy::words_told(lines, &r.secure, &r.windows, r.target, r.mapping.region, r.mapping.frame)
+        });
+        self.send_words(&r.query_id, r.seq, lines)
+    }
+
+    fn send_words(&mut self, query_id: &str, seq: u32, lines: Option<ReadLines>) -> Result<(), String> {
+        self.send(
+            ev::CROP_RESULT,
+            &brain::CropResult {
+                query_id: query_id.to_string(),
+                seq,
+                jpeg: None,
+                rect: None,
+                size: None,
+                lines,
+            },
+        )
+    }
+
     fn poll_confirms(&mut self) -> Result<(), String> {
         let mut i = 0;
         while i < self.pending.len() {
@@ -1433,6 +1590,9 @@ impl<T: Transport> Client<T> {
         if let Some(a) = r.opened_app {
             v["opened_app"] = json!(a);
         }
+        if let Some(n) = r.note {
+            v["note"] = json!(n);
+        }
         Ok(v)
     }
 
@@ -1458,31 +1618,55 @@ impl<T: Transport> Client<T> {
             return all("missing");
         };
         let (table, _) = privacy::element_table(&tree, target, m.frame);
+        self.acted = true;
         fields
             .iter()
             .map(|f| {
-                let (how, role) = match match f.at {
-                    Some(at) => field_at(&table, at),
-                    None => field_named(&table, &f.name).or_else(|| choice_named(&table, &f.name, &f.text)),
-                } {
-                    None => ("missing", String::new()),
-                    Some(e) if e.enabled == Some(false) => ("refused", e.role.clone()),
-                    // Ticking "I agree to pay" is a decision, like clicking it: the brain sees the whole name first.
-                    Some(e) if !f.choice && is_choice(e) => {
-                        ("choice", [&e.title, &e.label].into_iter().flatten().cloned().collect::<Vec<_>>().join(" "))
-                    }
-                    Some(e) => match self.b.ax.fill(target, e, &f.text) {
-                        Ok(how) => (how, e.role.clone()),
-                        // The entries of the list, for another try.
-                        Err(why) if why.starts_with("options: ") => ("options", why[9..].to_string()),
-                        // A date field: each of its number boxes with the keys it wants.
-                        Err(why) if why.starts_with("parts: ") => ("parts", why[7..].to_string()),
-                        Err(_) => ("refused", e.role.clone()),
-                    },
-                };
+                let (how, role) = self.fill_field(target, &table, f);
                 AxFilled { name: f.name.clone(), how: how.into(), role }
             })
             .collect()
+    }
+
+    /// One field of `fill_fields`: what came of it, and its role (or what the brain needs to go on).
+    fn fill_field(&mut self, target: TargetBinding, table: &[AxElement], f: &AxFill) -> (&'static str, String) {
+        fn told(done: Result<&'static str, String>, role: &str) -> (&'static str, String) {
+            match done {
+                Ok(how) => (how, role.to_string()),
+                // The entries of the list, for another try.
+                Err(why) if why.starts_with("options: ") => ("options", why[9..].to_string()),
+                // A date field: each of its number boxes with the keys it wants.
+                Err(why) if why.starts_with("parts: ") => ("parts", why[7..].to_string()),
+                Err(_) => ("refused", role.to_string()),
+            }
+        }
+        let mut found = f.at.and_then(|at| field_at(table, at));
+        if f.at.is_none() {
+            // The name as it was said, then without the role a planner put before it ("slider Hours").
+            for name in [Some(f.name.clone()), without_role(&f.name)].into_iter().flatten() {
+                found = field_exact(table, &name);
+                if found.is_none()
+                    && let Some(boxes) = parts_named(table, &name)
+                    && let Some(done) = self.b.ax.fill_parts(target, &boxes, &f.text)
+                {
+                    let off = boxes.iter().any(|e| e.enabled == Some(false));
+                    return if off { ("refused", boxes[0].role.clone()) } else { told(done, &boxes[0].role) };
+                }
+                found = found.or_else(|| field_near(table, &name)).or_else(|| choice_named(table, &name, &f.text));
+                if found.is_some() {
+                    break;
+                }
+            }
+        }
+        match found {
+            None => ("missing", String::new()),
+            Some(e) if e.enabled == Some(false) => ("refused", e.role.clone()),
+            // Ticking "I agree to pay" is a decision, like clicking it: the brain sees the whole name first.
+            Some(e) if !f.choice && is_choice(e) => {
+                ("choice", [&e.title, &e.label].into_iter().flatten().cloned().collect::<Vec<_>>().join(" "))
+            }
+            Some(e) => told(self.b.ax.fill(target, e, &f.text), &e.role),
+        }
     }
 
     fn run_element(&mut self, c: &WireCommand, line: &Line) -> Result<Value, String> {
@@ -1574,6 +1758,7 @@ impl<T: Transport> Client<T> {
             // stale in this short wait. The next line polls the user.
             std::thread::sleep(o.fly_to(x, y));
         }
+        self.acted = true;
         let via = self.b.ax.act(target, &current, &action)?;
         Ok(json!({ "via": via, "element": read_back }))
     }
@@ -1593,16 +1778,24 @@ impl<T: Transport> Client<T> {
             o.clear();
         }
         let interrupts = !matches!(self.cfg.mode, Mode::Background | Mode::Guide);
-        if e.tag != safety::EVENT_TAG
-            && e.kind == safety::UserEventKind::MouseMove
-            && self.hand.as_mut().is_some_and(|h| h.still_moving(e.t))
+        let moved = e.tag != safety::EVENT_TAG && e.kind == safety::UserEventKind::MouseMove;
+        let goes_on = moved && self.going.goes_on(e.t);
+        // Echo: a move alone never pauses a request nothing was done for yet (2026-12-22: "open
+        // WhatsApp" was paused and lost while Echo still thought). Clicks, keys and Esc do.
+        if moved
+            && (self.hand.as_mut().is_some_and(|h| h.still_moving(e.t))
+                || !self.acted && self.b.input.held().is_empty())
         {
             return Ok(Decision::Ignore);
         }
         // Let the user reach and answer a confirmation dialog.
         let deciding = (self.thinking || self.live_work) && self.pending.is_empty();
-        let busy = interrupts && (deciding || !self.queue.is_empty() || !self.b.input.held().is_empty());
+        let acting = !self.queue.is_empty() || !self.b.input.held().is_empty();
+        let busy = interrupts && (deciding || acting);
         let d = self.arbiter.observe(e, busy);
+        if moved && !acting && !goes_on && d == Decision::Interrupt {
+            return Ok(Decision::Ignore); // Echo: only thinking between two steps
+        }
         let scope = match d {
             Decision::Ignore => return Ok(d),
             Decision::Interrupt => {
@@ -1754,32 +1947,68 @@ fn field_at(table: &[AxElement], at: [i64; 2]) -> Option<&AxElement> {
     })
 }
 
-/// Echo: the form field `name` means: the same words, else the one field whose
-/// name starts with them (`Phone` is `Phone *`). None when it is not clear.
-fn field_named<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
-    let norm = plain_words;
-    let want = norm(name);
-    let fields = || {
-        table.iter().filter(|e| {
-            matches!(e.role.as_str(), "field" | "combobox" | "checkbox" | "spinbutton" | "slider" | "searchfield")
-                // A switch: a button that is on or off.
-                || e.role == "button" && matches!(e.value.as_deref(), Some("on" | "off"))
-        })
-    };
-    let names = |e: &AxElement| -> Vec<String> {
-        [&e.title, &e.label, &e.placeholder].into_iter().flatten().map(|s| norm(s)).filter(|s| !s.is_empty()).collect()
-    };
+/// Echo: the elements of a form that can be filled by name.
+fn form_fields(table: &[AxElement]) -> impl Iterator<Item = &AxElement> {
+    table.iter().filter(|e| {
+        matches!(e.role.as_str(), "field" | "combobox" | "checkbox" | "spinbutton" | "slider" | "searchfield")
+            // A switch: a button that is on or off.
+            || e.role == "button" && matches!(e.value.as_deref(), Some("on" | "off"))
+    })
+}
+
+fn field_names(e: &AxElement) -> Vec<String> {
+    [&e.title, &e.label, &e.placeholder].into_iter().flatten().map(|s| plain_words(s)).filter(|s| !s.is_empty()).collect()
+}
+
+/// Echo: the form field with exactly the words of `name`.
+fn field_exact<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
+    let want = plain_words(name);
+    form_fields(table).find(|e| !want.is_empty() && field_names(e).contains(&want))
+}
+
+/// Echo: the one field whose name starts with `name` (`Phone` is `Phone *`), or the other way round.
+/// None when it is not clear.
+fn field_near<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
+    let want = plain_words(name);
     if want.is_empty() {
         return None;
     }
-    if let Some(e) = fields().find(|e| names(e).contains(&want)) {
-        return Some(e);
-    }
-    let mut near = fields().filter(|e| names(e).iter().any(|n| n.starts_with(&want) || want.starts_with(n.as_str())));
+    let mut near =
+        form_fields(table).filter(|e| field_names(e).iter().any(|n| n.starts_with(&want) || want.starts_with(n.as_str())));
     match (near.next(), near.next()) {
         (Some(e), None) => Some(e),
         _ => None,
     }
+}
+
+/// Echo: a browser lists a time field only as its number boxes, "Hours Time", "Minutes Time": the boxes
+/// that `name` ("Time") ends the names of. None when they may belong to two fields: "Hours Start time"
+/// and "Minutes Start time" end with it too, but share another word, and two fields called "Time"
+/// have the same box twice.
+fn parts_named<'a>(table: &'a [AxElement], name: &str) -> Option<Vec<&'a AxElement>> {
+    let want = format!(" {}", plain_words(name));
+    let (mut boxes, mut own) = (Vec::new(), Vec::new());
+    for e in table.iter().filter(|e| want.len() > 1 && matches!(e.role.as_str(), "slider" | "spinbutton")) {
+        let title = plain_words(e.title.as_deref().or(e.label.as_deref()).unwrap_or(""));
+        if let Some(word) = title.strip_suffix(&want).and_then(|s| s.rsplit(' ').next()).filter(|w| !w.is_empty()) {
+            if own.contains(&word.to_string()) {
+                return None;
+            }
+            own.push(word.to_string());
+            boxes.push(e);
+        }
+    }
+    (2..=8).contains(&boxes.len()).then_some(boxes)
+}
+
+/// Echo: `slider Hours` without the role, as the screen list writes it before the name (`slider 'Hours'`).
+fn without_role(name: &str) -> Option<String> {
+    const ROLES: [&str; 17] = [
+        "text field", "text box", "search field", "combo box", "check box", "spin button", "field", "textbox", "searchfield",
+        "combobox", "dropdown", "checkbox", "spinbutton", "slider", "switch", "radio", "button",
+    ];
+    let name = plain_words(name);
+    ROLES.iter().find_map(|r| name.strip_prefix(r)?.strip_prefix(' ').map(str::to_string))
 }
 
 #[cfg(test)]
@@ -1788,6 +2017,32 @@ mod echo_fill_tests {
 
     fn field(role: &str, name: &str) -> AxElement {
         serde_json::from_value(json!({"role": role, "title": name, "x": 1, "y": 1, "w": 9, "h": 9})).unwrap()
+    }
+
+    fn field_named<'a>(table: &'a [AxElement], name: &str) -> Option<&'a AxElement> {
+        field_exact(table, name).or_else(|| field_near(table, name))
+    }
+
+    #[test]
+    fn a_time_is_found_by_its_number_boxes_and_two_of_them_are_not() {
+        let boxes = |of: &str| ["Hours", "Minutes", "AM/PM"].map(|b| field("slider", &format!("{b} {of}")));
+        let names = |t: &[AxElement], n: &str| parts_named(t, n).map(|b| b.iter().map(|e| e.title.clone().unwrap()).collect::<Vec<_>>());
+        let t = [vec![field("field", "Name")], boxes("Time").to_vec()].concat();
+        assert_eq!(names(&t, "time").unwrap(), ["Hours Time", "Minutes Time", "AM/PM Time"]);
+        assert!(names(&t, "Name").is_none() && names(&t, "Hours Time").is_none() && names(&t, "").is_none() && names(&t, "ime").is_none());
+        let two = [boxes("Start time"), boxes("End time")].concat();
+        assert!(names(&two, "Time").is_none(), "which of the two?");
+        assert_eq!(names(&two, "End time").unwrap().len(), 3);
+        assert!(names(&[boxes("Time"), boxes("Time")].concat(), "Time").is_none());
+        assert!(names(&boxes("Start time"), "Time").is_none(), "not its whole name");
+        assert!(names(&[field("slider", "Hours Time")], "Time").is_none(), "one box is no time");
+    }
+
+    #[test]
+    fn a_role_before_the_name_is_taken_off() {
+        assert_eq!(without_role("slider Hours").as_deref(), Some("hours"));
+        assert_eq!(without_role("Text box 'First name'").as_deref(), Some("first name"));
+        assert!(without_role("slider").is_none() && without_role("Fieldwork").is_none() && without_role("Hours").is_none());
     }
 
     #[test]

@@ -343,9 +343,12 @@ def read(args: list[str]) -> str:
     with _lock:
         texts = _box({"do": "read", "files": [str(p) for p in paths]}, 60)["texts"]
     room = min(READ_ONE, max(600, READ_ALL // len(paths)))
+    # With its folder: two files called "Club budget.xlsx" were read and the wrong one was copied (2026-12-23). Not for a whole
+    # folder of files, whose place is in the line that asked for them.
+    whole = len(paths) <= 3 or len({p.parent for p in paths}) > 1
     out = []
     for p, t in zip(paths, texts):
         t = pagetext.find(t, " | ".join(words), limit=room) if words else t if len(t) <= room else (
             t[:room].rsplit("\n", 1)[0] + f"\n[... {len(t) - room} more characters: file.read \"{_short(p)}\" \"a word in it\" shows other places]")
-        out.append(f"--- {p.name}\n{t}")
+        out.append(f"--- {_short(p) if whole else p.name}\n{t}")
     return "\n".join(out)

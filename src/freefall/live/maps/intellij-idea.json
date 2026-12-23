@@ -287,7 +287,7 @@
    "from": "docs"
   },
   {
-   "text": "Command line: idea64.exe \"folder\" opens a project, idea64.exe --line 42 \"file\" opens a file at that line.",
+   "text": "The launcher idea64.exe can open a project folder, or a file at a given line with its --line option.",
    "status": "unverified",
    "from": "docs"
   },
@@ -345,6 +345,18 @@
    "text": "Invalidate Caches (File menu) helps when correct code stays red; it restarts the program and takes long, so ask first.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Light or dark theme: Settings (ctrl+alt+s) > Appearance & Behavior > Appearance, the Theme list.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.jetbrains.com/help/idea/user-interface-themes.html"
+  },
+  {
+   "text": "Plugins: Settings (ctrl+alt+s) > Plugins, search the Marketplace and click Install; restart if asked. Installing is the user's decision.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.jetbrains.com/help/idea/managing-plugins.html"
   }
  ],
  "programs": {

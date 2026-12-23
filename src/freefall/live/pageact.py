@@ -36,6 +36,11 @@ _PRESS = re.compile(r"(\s*press)\s+(\S.*)$", re.I)
 _CLICK = re.compile(rf'(\s*click\s+@"[^"]+")\s+{_COUNT}\s*$', re.I)
 
 
+# Pressed again these take back what they did. `x3` after one is the list's count for three posts, copied (2026-12-22:
+# `click @"reply under Ultrices" x3` opened one reply three times).
+_SWITCHES = re.compile(r"(?:the\s+)?(?:image\s+|button\s+)?(?:like|heart|share|reply|retweet|repost|star|favou?rite|bookmark|follow|pin|mute|trash|bin)\b(?!\s*\d)", re.I)
+
+
 class Again(str):
     """The second and later of `x3`: asked for, so parse() does not drop it as a line written twice."""
 
@@ -45,6 +50,8 @@ def spelled_out(line: str) -> list[str]:
     the same checks as any other. A button that sends, pays or deletes is clicked once, whatever the number says."""
     if m := _CLICK.match(line):
         n = int(m[2] or m[3])
+        if _SWITCHES.match(m[1].split('@"', 1)[1]) and not re.search(r"\b(?:first|top|last)\b", m[1], re.I):  # "bin of the first row" x5 is five rows
+            n = 1
         return [m[1]] + [Again(m[1])] * (0 if risky(m[1].split('@"', 1)[1][:-1]) else min(max(n, 1), TIMES_MAX) - 1)
     m = _PRESS.match(line)
     if not m or len(m[2].split()) == 1 and not re.search(r"\w[*×]\d", m[2]):
@@ -96,6 +103,8 @@ def wanted(line: str) -> tuple[str, int, str] | None:
     if not m or not (first := _unescape(m[1]).strip()):
         return None
     last = _unescape(m[2] or "").strip()
+    if last == first:  # "Title" to "Title": the title itself, not everything up to the next one
+        last = ""
     find = _pattern(first) + (r"[\s\S]*?" + _pattern(last) if last else "")
     return find, max(1, int(m[3] or 1)), first if not last else f"{first} ... {last}"
 
@@ -121,6 +130,85 @@ async def _ask(job: dict, seconds: float) -> list[str] | None:
     return await asyncio.to_thread(pagetext._WORKER.act, job, seconds)
 
 
+async def _drag_over(a, ends: str, lines: bool = False) -> bool:
+    """The mouse from the first word to the last one. `ends`: both places in ten-thousandths of the window. `lines`: each
+    line is a box of its own there: a click in the first and one with shift in the last, as a person does it."""
+    from . import sight
+    from .pending import PendingLine, foreground
+    from .resolve import Found
+
+    if lines:  # what was just marked is blue now: on the picture from before, the click was refused as "target changed" (2026-12-23)
+        await asyncio.sleep(0.3)
+    frame = a.s.ring.newest()
+    screen, front = sight.display_of(frame, getattr(a.s, "displays", None) or {}), sight.stamp(frame)
+    try:
+        v = [int(n) for n in ends.split()]
+    except ValueError:
+        return False
+    if screen is None or front is None or len(v) != 4 or not all(0 < n < 10000 for n in v):
+        return False
+    (l, t, r, b), size, at = front[2], (screen[2] - screen[0], screen[3] - screen[1]), []
+    for x, y in (v[:2], v[2:]):
+        px, py = l + x * (r - l) / 10000 - screen[0], t + y * (b - t) / 10000 - screen[1]
+        if not (0 <= px < size[0] and 0 <= py < size[1]):
+            return False
+        at.append((round(px * frame.width / size[0]), round(py * frame.height / size[1])))
+    job, now = a.job_id, foreground(a.s)
+    # A press inside the old selection would pick its text up and move it: a click there first drops the selection.
+    first = Found(*at[0], "page", "words", 0, source=frame, job_id=job, foreground=now)
+    try:
+        out = await a.s.live_act(PendingLine(f"click {at[0][0]} {at[0][1]}", a, job, now, frame, [(first, *at[0])]))
+    except TimeoutError:
+        return False
+    if not out or not str(out[-1]).endswith("(ok)") or job != a.job_id:
+        return False
+    if lines:
+        # One act for all three: at the end of each the client lets go of every key, also when it was stopped or refused.
+        await asyncio.sleep(0.3)  # the marks go away with the first click
+        frame = a.s.ring.newest() or frame
+        now, x, y = foreground(a.s), *at[1]
+        last = Found(x, y, "page", "words", 0, source=frame, job_id=job, foreground=now)
+        keys = PendingLine("hold shift", a, job, now, frame, [(last, x, y)])
+        keys += [f"click {x} {y}", "release shift"]
+        try:
+            out = await a.s.live_act(keys)
+        except TimeoutError:
+            return False
+        return len(out or ()) == 3 and all(str(o).endswith("(ok)") for o in out)
+    await asyncio.sleep(0.6)  # longer than a double click
+    frame = a.s.ring.newest() or frame
+    hits = [(Found(*p, "page", "words", 0, source=frame, job_id=job, foreground=now), *p) for p in at]
+    try:
+        out = await a.s.live_act(PendingLine(f"drag {at[0][0]} {at[0][1]} {at[1][0]} {at[1][1]}", a, job, now, frame, hits))
+    except TimeoutError:
+        return False
+    return bool(out) and str(out[-1]).endswith("(ok)")
+
+
+def _in_a_list(got: str, want: str) -> bool:
+    """Chromium counts the points of a list wrong when it tells what is selected: with four whole entries in blue it said
+    "blanket or a folding table ... Bags for your cu" (2026-12-23). True when that is the most of what was dragged over."""
+    got, want = ("".join(t.split()) for t in (got, want))
+    points = re.search(r"[\u2022\u25e6\u25aa\u2043\u2219]|\d[.)]", want)
+    return bool(got) and got in want and len(got) >= (0.5 if points else 0.8) * len(want)
+
+
+_STYLE = re.compile(r"^\s*press\s+(?:ctrl|control)\s*\+\s*([biu])\s*$", re.I)
+
+
+def already(a, line: str) -> str:
+    """Why this shortcut is not pressed: the words just selected have that style, and it would take it off again. A planner that
+    went over its work once more made the title plain (2026-12-23). Said once: written again, it is meant."""
+    style, a._held_style = getattr(a, "_held_style", ()), ()
+    m = _STYLE.match(line)
+    has = {"b": "bold", "i": "italic", "u": "underlined"}[m[1].lower()] if m else ""
+    here = (has, getattr(a, "_held_text", ""))  # of these words: the next ones are told of again
+    if not has or has not in style or getattr(a, "_style_said", None) == here:
+        return ""
+    a._style_said = here
+    return f"the selected words are {has} already, and {line.strip()} would take that off: it was not pressed. Go on without it, or write it again to take it off"
+
+
 async def select(a, line: str) -> tuple[str, str]:
     """(what was done, "") or ("", why not)."""
     if not (what := wanted(line)):
@@ -136,12 +224,35 @@ async def select(a, line: str) -> tuple[str, str]:
         return "", (f'"{told}" is not in the text of this page or document, letter for letter: use words that read shows' if why == "missing"
                     else "this window does not share its text: drag from the first word to the last one"
                     if why == "notext" else "the words could not be selected here: click the text and use the keyboard (ctrl+a, shift+end), or drag over it")
-    text = base64.b64decode(got[2]).decode("utf-8", "replace").strip("\ufffc \r\n\t")
+    def held(answer) -> str:
+        return base64.b64decode(answer[2]).decode("utf-8", "replace").strip("\ufffc \r\n\t")
+
+    text = held(got)
+    if len(got) > 6 and got[6]:
+        if got[4] and await _drag_over(a, got[4], lines=True):
+            a._uncertain_input = None
+            return f'select "{told}" -> marked with the mouse, from the first line to the last: every line is a box of its own here', ""
+        return "", "every line is a box of its own here: click the first line and do one line after the other"
+    if not re.fullmatch(find, text, re.I) and len(got) > 4 and got[4] and await _drag_over(a, got[4]):
+        # 2026-12-23: a page's editor kept its old selection when the new one went over the points of a list.
+        for _ in range(4):  # the page tells of a selection a moment after the mouse was let go: the first look saw half of it
+            again = await _ask({"do": "select", "find": find, "nth": nth, "told": 1}, 3.0)
+            text = held(again) if again and again[0] == "ok" and len(again) > 2 else text
+            if re.fullmatch(find, text, re.I):
+                break
+            if _in_a_list(text, base64.b64decode(again[3]).decode("utf-8", "replace") if again and len(again) > 3 else ""):
+                a._uncertain_input = None
+                return f'select "{told}" -> selected with the mouse', ""
+            await asyncio.sleep(0.25)
     if not re.fullmatch(find, text, re.I):
         return "", (f'the selection now holds "{" ".join(text.split())[:60]}" and not "{told}": drag over the words instead' if text
                     else "nothing is selected: the app did not take it. Drag over the words instead")
     a._uncertain_input = None
+    a._held_style, a._held_text = tuple(got[5].split(",")) if len(got) > 5 and got[5] else (), text
     more = f"; these words stand there {got[1]} times, this is number {nth}" if int(got[1]) > 1 else ""
+    if len(got) > 3 and got[3]:
+        more += ("; before this the keyboard was not in the page but in the browser's own bar: the shortcut pressed last did nothing "
+                 "to the page, use the page's button for it")
     return f'select "{told}" -> selected, {len(text)} characters{more}', ""
 
 
@@ -179,7 +290,8 @@ async def in_view(a, target: str, find):
     from .settle import wait_still
 
     below = a._below = getattr(a, "_below", None) or Below()
-    if await below.show(target, a._app()) != "shown":
+    a._shown = await below.show(target, a._app())
+    if a._shown != "shown":
         return None
     await wait_still(a.s.ring, timeout=0.6)
     a.resolver.prefetched = None  # what was read before the page moved
@@ -189,20 +301,80 @@ async def in_view(a, target: str, find):
     return hit
 
 
-async def scroll_to(a, target: str) -> tuple[str, str]:
-    """(what was done, "") or ("", why not)."""
+_AND = re.compile(r"\s+(?:by|from|of|with|in|near|next to|under)\s+|\s*[,(\u00b7|]\s*|\s+[-\u2013]\s+", re.I)
+
+
+def _rows(target: str) -> list[dict]:
+    """The ways to look for it: by its whole name; then "Moonlight Bus by Otto & the Keys" as "Moonlight Bus" in a row that
+    also says "Otto & the Keys" (2026-12-23)."""
+    out, t = [{"names": _names(target)}], " ".join(target.split()).strip("'\"")
+    for m in _AND.finditer(t):
+        name, also = t[:m.start()].strip(), t[m.end():].strip(" )")
+        if len(name) >= 2 and len(also) >= 2:
+            out.append({"names": _names(name), "also": also})
+    return out[:4]
+
+
+def share(a, frame, x0: float, x1: float) -> list[int] | None:
+    """From where to where across the window in front, in ten-thousandths of its width. None: not known."""
+    from . import sight
+
+    screen, front = sight.display_of(frame, getattr(a.s, "displays", None) or {}), sight.stamp(frame)
+    if screen is None or front is None or front[2][2] <= front[2][0]:
+        return None
+    k, (l, _, r, _) = (screen[2] - screen[0]) / frame.width, front[2]
+    return [round((screen[0] + x * k - l) / (r - l) * 10000) for x in (x0, x1)]
+
+
+async def places(a, target: str) -> list[tuple[int, int, int, int, bool]] | None:
+    """Where everything of that name lies, also what is out of view: x, y, w, h in frame pixels, is it out of view. None: not known."""
+    from . import sight
+
+    frame = a.s.ring.newest()
+    screen, front = sight.display_of(frame, getattr(a.s, "displays", None) or {}), sight.stamp(frame)
+    if screen is None or front is None:
+        return None
+    for job in _rows(target):
+        got = await _ask({"do": "places", **job}, 1.5)
+        if not got or got[0] != "ok" and got[1:2] != ["missing"]:
+            return None
+        if got[0] != "ok":
+            continue
+        (l, t, r, b), kx, ky, out = front[2], frame.width / (screen[2] - screen[0]), frame.height / (screen[3] - screen[1]), []
+        for said in got[1:]:
+            try:
+                x0, y0, x1, y1, off = (int(v) for v in said.split())
+            except ValueError:
+                continue
+            x0, x1 = ((l + v * (r - l) / 10000 - screen[0]) * kx for v in (x0, x1))
+            y0, y1 = ((t + v * (b - t) / 10000 - screen[1]) * ky for v in (y0, y1))
+            out.append((round(x0), round(y0), round(x1 - x0), round(y1 - y0), bool(off)))
+        return out
+    return []
+
+
+async def scroll_to(a, target: str, **more) -> tuple[str, str]:
+    """(what was done, "") or ("", why not). `more`: part, force, any (Show-Named)."""
     from .settle import wait_still
 
     await a.wait_voice()
     if a.steer_notes:
         return "", "the request changed"
-    got = await _ask({"do": "show", "names": _names(target)}, 4.0)
-    said = " ".join(got[1:]) if got else ""
+    for job in _rows(target):
+        got = await _ask({"do": "show", **job, **{k: v for k, v in more.items() if v}}, 4.0)
+        said = " ".join(got[1:]) if got else ""
+        if said != "missing":
+            break
     if said in ("shown", "here"):
         await wait_still(a.s.ring, timeout=0.6)
         return f'scroll to "{target[:60]}" -> ' + ("in view now" if said == "shown" else "it is in view already"), ""
+    if said == "missing" or not said:
+        from . import forms, inpicture
+
+        if inpicture._can(a) and await inpicture.shown(a, target, await forms.look(a)):
+            return f'scroll to "{target[:60]}" -> it is in view already, drawn in the picture', ""
     many = re.match(r"many (\d+)", said)
-    return "", (f'{many[1]} things further down are called "{target[:60]}": scroll and look which one' if many
+    return "", (f'{many[1]} things further down are called "{target[:60]}": add other words of its row, scroll to @"{target[:60]} by ...", or scroll and look which one' if many
                 else f'"{target[:60]}" is not further down under that name: read the page, or scroll and look')
 
 
@@ -217,7 +389,8 @@ async def box_notches(target: str) -> float:
 
 # ------------------------------------------------------------------ a scroll that moved nothing
 
-AREAS_S = 1.5  # for the answer of the window; asked only after a scroll that moved nothing
+AREAS_S = 1.5  # for the answer of the window, after a scroll that moved nothing
+AT_ONCE_S = 0.3  # the same before a scroll (0 to 16 ms, 2026-12-23)
 AT_END, HARDLY = 3, 40  # pixels: so near the end is the end; a page that only moves this much is no list
 _SCROLL = re.compile(r"\s*scroll\b(?!\s+@t\d)", re.I)
 
@@ -233,6 +406,7 @@ class Area:
     page: bool
     left: int
     whole: int
+    notches: float = 0.0  # how high it is, in turns of the wheel; 0: not told
 
     @property
     def middle(self) -> tuple[int, int]:
@@ -246,29 +420,42 @@ def _window(frame) -> str:
     return str(frame.meta.get("window") or "") if frame is not None else ""
 
 
-async def areas(a, frame, way: str) -> list[Area] | None:
+async def areas(a, frame, way: str, seconds: float = AREAS_S) -> list[Area] | None:
     """Every part of the window in front that scrolls `way`. None: not known."""
     from . import sight
 
     screen, front = sight.display_of(frame, getattr(a.s, "displays", None) or {}), sight.stamp(frame)
     slow = a._areas_slow = getattr(a, "_areas_slow", None) or {}
-    if screen is None or front is None or slow.get(a._app(), 0) >= 2:
+    app = a._app() if seconds >= AREAS_S else f"{a._app()} at once"  # too slow for the one can be quick enough for the other
+    if screen is None or front is None or slow.get(app, 0) >= 2:
         return None
-    got = await _ask({"do": "areas", "way": way}, AREAS_S)
+    got = await _ask({"do": "areas", "way": way}, seconds)
     if not got or got[0] != "ok":
-        slow[a._app()] = slow.get(a._app(), 0) + (got is None and on())
+        slow[app] = slow.get(app, 0) + (got is None and on())
         return None
     (l, t, r, b), size, out = front[2], (screen[2] - screen[0], screen[3] - screen[1]), []
     for said in got[1:]:  # places in ten-thousandths of the window: the reader may count other pixels than the frame does
         try:
-            x0, y0, x1, y1, page, left, whole = (int(v) for v in said.split())
+            x0, y0, x1, y1, page, left, whole = (int(v) for v in said.split()[:7])
+            high = float((said.split()[7:] or [0])[0])
         except ValueError:
             continue
         x0, x1 = (min(max(l + v * (r - l) / 10000 - screen[0], 0), size[0]) for v in (x0, x1))
         y0, y1 = (min(max(t + v * (b - t) / 10000 - screen[1], 0), size[1]) for v in (y0, y1))
         if x1 - x0 >= 24 and y1 - y0 >= 24:
-            out.append(Area(*sight.in_frame((x0, y0, x1, y1), size, frame), bool(page), left, whole))
+            out.append(Area(*sight.in_frame((x0, y0, x1, y1), size, frame), bool(page), left, whole, high))
     return out
+
+
+async def no_further(a, frame, way: str, at: tuple[int, int], n: int) -> int:
+    """At most what the part under the mouse shows at once: five turns in a small box went past three of its posts, and
+    a minute went by with looking for them again (2026-12-23)."""
+    from .skills import BROWSERS
+    if a._app() not in BROWSERS:
+        return n  # a turn is 100 pixels in a page; elsewhere it is three lines
+    # At its end the wheel moves what lies around it.
+    this = around([p for p in await areas(a, frame, way, AT_ONCE_S) or [] if p.left > AT_END], at)
+    return max(1, int(this.notches * 0.9)) if this and 0 < this.notches * 0.9 < n else n
 
 
 def around(found: list[Area], at) -> Area | None:

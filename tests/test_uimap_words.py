@@ -48,3 +48,67 @@ def test_every_common_browser_gets_the_map_of_the_page_it_shows(tmp_path):
     maps = uimap.MapLibrary(tmp_path)
     said = {b: maps.front(b, bar) for b in ("chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "vivaldi.exe", "opera.exe")}
     assert set(said.values()) == {("gmail", "mail.google.com/mail/u/0")}, said
+
+
+class _One:
+    """A library with one map, whatever is asked for."""
+
+    def __init__(self, m):
+        self.m = m
+
+    def front(self, app, view):
+        return app, ""
+
+    def get(self, app, exe=""):
+        return self.m
+
+    def file_dialog(self):
+        return None
+
+    web = file_dialog
+
+
+def _in(app, m, request):
+    return " ".join(line for _, line in T.entries_for(_One(m), app, request, [], allow_unverified="facts"))
+
+
+def test_a_task_in_a_web_page_gets_nothing_about_the_browser():
+    m = _map("ctrl+f searches only the page in front.", "ctrl+shift+t brings back the tab closed last.", "The history lists every page.")
+    page = "Switch between the tabs and click Submit. Do this only on the page in the Chrome window in front."
+    assert _in("chrome", m, page) == ""
+    assert _in("chrome", m, "Sort the list at http://localhost:8978/history by price and press the last button") == ""
+    assert "brings back" in _in("chrome", m, "bring back the tab I closed last")
+    assert "The history" in _in("chrome", m, "show my history")
+
+
+def test_only_browsers_are_asked_for_a_topic_of_their_own():
+    m = _map("Soft edges come from the feather slider.")
+    assert "feather" in _in("photoshop", m, "feather the selection") and _in("chrome", m, "feather the selection") == ""
+
+
+def test_folders_addresses_and_echos_own_words_are_no_topic():
+    m = _map("Invoices are kept in the archive.", "A .csv ending needs All files as the type.")
+    assert _said(m, r"read C:\Users\Public\invoices\march and tell me the total") == ""
+    assert _said(m, "read http://localhost:8978/invoices") == ""
+    assert "All files" in _said(m, r"save it as C:\demo\out.csv")
+    assert _said(m, "do it (The screen check did not confirm it is done yet. You previously reported: invoices)") == ""
+
+
+def test_the_apps_own_name_is_no_topic():
+    m = {**_map("Slides of Zebra can be exported.", "Zebra has a ruler for guides."), "app": "zebra", "title": "Zebra"}
+    assert _said(m, "do it in Zebra") == "" and "ruler" in _said(m, "show the ruler in Zebra")
+
+
+def test_documented_needs_the_day_and_the_page():
+    from freefall.live import uimap
+
+    def errors(**more):
+        m = _map("Something true.")
+        m["facts"][0].update(more)
+        return [e for e in uimap.problems(m)[0] if "documented" in e]
+
+    assert errors(documented="2026-12-23", url="https://support.example.com/a") == []
+    assert errors(documented="2026-12-23") and errors(documented=True, url="https://support.example.com/a")
+    m = _map("Something true.")
+    m["facts"][0].update(documented="2026-12-23", url="https://support.example.com/a")
+    assert not uimap.usable(m["facts"][0])  # read on a page is not tried on a PC

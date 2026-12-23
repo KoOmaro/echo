@@ -14,11 +14,12 @@
 //! password field.
 
 use freefall_client_core::backend::{Accessibility, AxAction, FocusInfo};
-use freefall_client_core::privacy::{AxNode, TargetBinding};
+use freefall_client_core::open::same_address;
+use freefall_client_core::privacy::{self, AxNode, TargetBinding};
 use freefall_client_core::protocol::AxElement;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::UI::Accessibility::{
-    CUIAutomation, IUIAutomation, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
+    CUIAutomation, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest, IUIAutomationElement, IUIAutomationExpandCollapsePattern,
     IUIAutomationInvokePattern, IUIAutomationLegacyIAccessiblePattern, IUIAutomationRangeValuePattern,
     IUIAutomationSelectionItemPattern, IUIAutomationTogglePattern, IUIAutomationValuePattern, TreeScope_Descendants,
     TreeScope_Subtree, UIA_RangeValuePatternId, UIA_AutomationIdPropertyId,
@@ -27,13 +28,16 @@ use windows::Win32::UI::Accessibility::{
     UIA_IsOffscreenPropertyId, UIA_IsPasswordPropertyId, UIA_IsSelectionItemPatternAvailablePropertyId,
     UIA_IsTogglePatternAvailablePropertyId, UIA_LegacyIAccessiblePatternId, UIA_NamePropertyId, UIA_PROPERTY_ID,
     UIA_ProcessIdPropertyId, UIA_SelectionItemIsSelectedPropertyId, UIA_SelectionItemPatternId, UIA_TogglePatternId,
+    UIA_FrameworkIdPropertyId, UIA_FullDescriptionPropertyId, UIA_LegacyIAccessibleDescriptionPropertyId,
     UIA_ToggleToggleStatePropertyId, UIA_ValuePatternId, UIA_WindowIsModalPropertyId,
 };
 use windows::Win32::System::Variant::VARIANT;
-use windows::core::BSTR;
+use windows::Win32::Foundation::HWND;
+use windows::core::{BSTR, Interface};
 
 use super::probe;
-use crate::uia::{self, Patterns, UiaAct, UiaElement, property};
+use crate::glyphs;
+use crate::uia::{self, DateBox, Patterns, UiaAct, UiaElement, property};
 use crate::winlist;
 
 // The pure module's ids are the SDK's: checked when this compiles for Windows.
@@ -52,13 +56,16 @@ const _: () = {
     assert!(UIA_IsDialogPropertyId.0 == property::IS_DIALOG);
     assert!(UIA_IsTogglePatternAvailablePropertyId.0 == property::HAS_TOGGLE);
     assert!(UIA_ToggleToggleStatePropertyId.0 == property::TOGGLE_STATE);
+    assert!(UIA_FrameworkIdPropertyId.0 == property::FRAMEWORK_ID);
+    assert!(UIA_LegacyIAccessibleDescriptionPropertyId.0 == property::LEGACY_DESCRIPTION);
+    assert!(UIA_FullDescriptionPropertyId.0 == property::FULL_DESCRIPTION);
     assert!(UIA_IsSelectionItemPatternAvailablePropertyId.0 == property::HAS_SELECTION_ITEM);
     assert!(UIA_SelectionItemIsSelectedPropertyId.0 == property::IS_SELECTED);
 };
 
 /// Bounds of one read, so a huge app cannot stall the session.
-const MAX_NODES: usize = 3000;
-const MAX_DEPTH: usize = 40;
+const MAX_NODES: usize = privacy::TREE_NODES;
+const MAX_DEPTH: usize = privacy::TREE_LEVELS;
 
 fn err(what: &'static str) -> impl Fn(windows::core::Error) -> String {
     move |e| format!("uia: {what}: {e}")
@@ -82,7 +89,12 @@ pub struct WinAx {
     /// Live elements of the last read, indexed by `UiaElement::handle`.
     store: Vec<IUIAutomationElement>,
     last: Vec<UiaElement>,
+    /// Echo: how many more nameless icons of this read are asked for a description.
+    asks: usize,
 }
+
+/// Echo: a question to the other program each (0.1 ms, more in a slow one).
+const MAX_ASKS: usize = 40;
 
 impl WinAx {
     pub fn new(background: bool) -> Result<WinAx, String> {
@@ -111,6 +123,7 @@ impl WinAx {
                 cache,
                 store: Vec::new(),
                 last: Vec::new(),
+                asks: 0,
             })
         }
     }
@@ -122,7 +135,8 @@ impl WinAx {
             let control_type = e.CachedControlType().map(|c| c.0).unwrap_or(0); // unknown: "group", never listed as a control
             let is_password = e.CachedIsPassword().map(|b| b.as_bool()).unwrap_or(true); // unknown: treat as secret
             let offscreen = cached_bool(&e, property::IS_OFFSCREEN);
-            let r = if offscreen {
+            // Echo: a password field tells its place even then: the words read in the picture are kept away from it.
+            let r = if offscreen && !is_password {
                 Default::default()
             } else {
                 e.CachedBoundingRectangle().unwrap_or_default()
@@ -149,6 +163,9 @@ impl WinAx {
                 ..Default::default()
             };
             self.store.push(e.clone());
+            if !is_password && !under_password && !offscreen {
+                self.name_icon(e, &mut out);
+            }
             // Echo: a writable Document is a text editor (see UiaElement::editable).
             if control_type == uia::control::DOCUMENT
                 && !offscreen
@@ -204,7 +221,32 @@ impl WinAx {
                     }
                 }
             }
+            uia::settle_signs(&mut out);
             Ok(out)
+        }
+    }
+
+    /// Echo: words for an icon. A name that is only a sign of an icon font becomes what it means; a button with no
+    /// name and no help text is asked for the description it has for screen readers.
+    fn name_icon(&mut self, e: &IUIAutomationElement, out: &mut UiaElement) {
+        // SAFETY: a property query on a live element; failures mean "nothing said".
+        let ask = |id: i32| {
+            unsafe { e.GetCurrentPropertyValue(UIA_PROPERTY_ID(id)) }
+                .ok()
+                .and_then(|v| BSTR::try_from(&v).ok())
+                .map(|s| s.to_string().trim().to_string())
+                .filter(|s| !s.is_empty())
+        };
+        if glyphs::has_glyph(&out.name) {
+            let framework = if self.asks > 0 { ask(property::FRAMEWORK_ID) } else { None };
+            self.asks = self.asks.saturating_sub(1);
+            out.sign = !out.name.chars().any(char::is_alphanumeric);
+            out.name = glyphs::plain(&out.name, &framework.unwrap_or_default());
+        }
+        if out.name.trim().is_empty() && out.help_text.trim().is_empty() && uia::iconic(out.control_type) && self.asks > 0 {
+            self.asks -= 1;
+            let said = ask(property::LEGACY_DESCRIPTION).or_else(|| ask(property::FULL_DESCRIPTION));
+            out.help_text = said.filter(|s| !glyphs::has_glyph(s)).map(|s| uia::clip_value(&s)).unwrap_or_default();
         }
     }
 
@@ -244,7 +286,57 @@ fn map_rects(e: &mut UiaElement, region: [f64; 4], frame: [u32; 2]) {
     }
 }
 
+/// Echo: the address of the page a browser window shows, from its address bar. None when it cannot be
+/// told for sure: no such bar, somebody types in it, or the page itself gives another address (words
+/// left in the bar without Enter). Only reads.
+pub fn shown_address(window: HWND) -> Option<String> {
+    // SAFETY: COM is initialized by win::init; every call is checked, and only properties are read.
+    unsafe {
+        let uia: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER).ok()?;
+        if let Ok(two) = uia.cast::<IUIAutomation2>() {
+            let _ = two.SetTransactionTimeout(1500); // a browser that hangs: open the link as ever
+        }
+        let is = |id: UIA_PROPERTY_ID, v: &str| uia.CreatePropertyCondition(id, &VARIANT::from(v)).ok();
+        // Chrome, Edge and their kin by the class of the bar, whatever the language; Firefox by its id.
+        let bar = uia
+            .CreateOrCondition(&is(UIA_ClassNamePropertyId, "OmniboxViewViews")?, &is(UIA_AutomationIdPropertyId, "urlbar-input")?)
+            .and_then(|c| uia.CreateOrCondition(&c, &uia.CreatePropertyCondition(UIA_NamePropertyId, &VARIANT::from("Address and search bar"))?))
+            .ok()?;
+        let root = uia.ElementFromHandle(window).ok()?;
+        let bar = root.FindFirst(TreeScope_Descendants, &bar).ok()?;
+        if bar.CurrentIsPassword().ok()?.as_bool() || bar.CurrentHasKeyboardFocus().ok()?.as_bool() {
+            return None;
+        }
+        // The browser's own, not a field of the page that calls itself one.
+        let up = uia.ControlViewWalker().ok()?;
+        let mut parent = up.GetParentElement(&bar).ok();
+        for _ in 0..MAX_DEPTH {
+            let Some(p) = parent else { break };
+            if p.CurrentControlType().ok()?.0 == uia::control::DOCUMENT {
+                return None;
+            }
+            parent = up.GetParentElement(&p).ok();
+        }
+        let value = |e: &IUIAutomationElement| {
+            let p = e.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId).ok()?;
+            Some(p.CurrentValue().ok()?.to_string())
+        };
+        let shown = value(&bar)?;
+        let is_page = uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(uia::control::DOCUMENT)).ok()?;
+        let page = root.FindFirst(TreeScope_Descendants, &is_page).ok().and_then(|d| value(&d)).unwrap_or_default();
+        (!page.starts_with("http") || same_address(&page, &shown)).then_some(shown)
+    }
+}
+
 impl WinAx {
+    fn date_box(e: &IUIAutomationElement) -> Option<DateBox> {
+        // SAFETY: reads of a live element of the bound target.
+        unsafe {
+            let p = e.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId).ok()?;
+            Some((e.CurrentName().ok()?.to_string(), p.CurrentMaximum().ok()?, p.CurrentValue().ok()?))
+        }
+    }
+
     /// Echo: a date or time field is several number boxes that only take keys. None when `live` is no such
     /// field; "same" when it holds the date; else Err("parts: box=07 | box=1994") for the keyboard.
     fn date_field(&self, live: &IUIAutomationElement, text: &str) -> Option<Result<&'static str, String>> {
@@ -252,25 +344,8 @@ impl WinAx {
         unsafe {
             let is_box = self.uia.CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(uia::control::SPINNER)).ok()?;
             let found = live.FindAll(TreeScope_Descendants, &is_box).ok()?;
-            let boxes: Vec<(String, f64, f64)> = (0..found.Length().ok()?)
-                .filter_map(|i| {
-                    let e = found.GetElement(i).ok()?;
-                    let p = e.GetCurrentPatternAs::<IUIAutomationRangeValuePattern>(UIA_RangeValuePatternId).ok()?;
-                    Some((e.CurrentName().ok()?.to_string(), p.CurrentMaximum().ok()?, p.CurrentValue().ok()?))
-                })
-                .collect();
-            if boxes.len() < 2 || boxes.len() > 8 {
-                return None;
-            }
-            let maxima: Vec<f64> = boxes.iter().map(|b| b.1).collect();
-            let Some(parts) = uia::date_parts(text, &maxima) else {
-                return Some(Err("options: write the date as 1994-03-07, a time as 14:30".into()));
-            };
-            if boxes.iter().zip(&parts).all(|(b, p)| p.parse::<f64>().map_or(true, |n| n == b.2)) {
-                return Some(Ok("same"));
-            }
-            let said: Vec<String> = boxes.iter().zip(&parts).map(|(b, p)| format!("{}={p}", b.0.replace(['|', '='], " "))).collect();
-            Some(Err(format!("parts: {}", said.join(" | "))))
+            let boxes: Vec<DateBox> = (0..found.Length().ok()?).filter_map(|i| Self::date_box(&found.GetElement(i).ok()?)).collect();
+            uia::date_boxes(&boxes, text)
         }
     }
 
@@ -494,6 +569,16 @@ impl Accessibility for WinAx {
         Ok("focus")
     }
 
+    fn fill_parts(&mut self, target: TargetBinding, boxes: &[&AxElement], text: &str) -> Option<Result<&'static str, String>> {
+        let start = probe::memo_start_time();
+        let read = |e: &&AxElement| {
+            let found = uia::locate(&self.last, e, &start, target).filter(|f| !f.is_password)?;
+            Self::date_box(self.store.get(found.handle)?)
+        };
+        // Every one of them, or it is not known what the field is.
+        uia::date_boxes(&boxes.iter().map(read).collect::<Option<Vec<_>>>()?, text)
+    }
+
     /// Echo: role and name of the target's focused element; never a value,
     /// and a password field gives its role only.
     fn focus(&mut self, target: TargetBinding) -> Option<FocusInfo> {
@@ -524,6 +609,7 @@ impl Accessibility for WinAx {
 
     fn tree(&mut self, target: TargetBinding, region: [f64; 4], frame: [u32; 2]) -> Result<Vec<AxNode>, String> {
         self.store.clear();
+        self.asks = MAX_ASKS;
         self.last.clear();
         if probe::start_time(target.pid) != Some(target.start_time) {
             return Err("uia: the target app exited".into());
@@ -546,20 +632,20 @@ impl Accessibility for WinAx {
         // (or the other way round): with either in front, read them all
         // (upstream's folder-window rule would leave the desktop out then).
         let desktop_in_front = matches!(probe::class_name(front).as_str(), "Progman" | "WorkerW");
+        let owners = probe::owners(front);
         let read = if desktop_in_front {
             classes.iter().map(|(h, _)| *h).collect()
         } else {
-            let mut list = winlist::ax_windows(&classes);
+            let list = winlist::ax_windows(&classes);
             // `list` is sorted topmost-first (paint_order().rev()). When the
             // foreground window itself is in `list`, walk only it and any menus
             // or popups floating above it — skip buried background windows of
-            // the same PID (e.g. 3 extra background Explorer windows).
-            let front_id = front.0 as isize;
-            if let Some(pos) = list.iter().position(|&h| h == front_id) {
-                list.truncate(pos + 1);
-            }
-            list
+            // the same PID (e.g. 3 extra background Explorer windows). What the
+            // front window belongs to stays: a browser's find bar is a window
+            // of its own, and with the keyboard in it the page was not listed.
+            winlist::front_and_owners(list, front.0 as isize, &owners)
         };
+        let (mut above, mut behind): (Vec<[i64; 4]>, bool) = (Vec::new(), false);
         for hwnd in read {
             let h = probe::hwnd(hwnd);
             if h != front && SHELL_CLASSES.contains(&probe::class_name(h).as_str()) && !desktop_in_front {
@@ -578,6 +664,11 @@ impl Accessibility for WinAx {
             };
             let mut e = self.read(&root, false, 0)?;
             map_rects(&mut e, region, frame);
+            if behind && owners.contains(&hwnd) {
+                uia::drop_covered(&mut e, &above);
+            }
+            behind |= h == front;
+            above.push(e.rect);
             self.last.push(e);
         }
         let start = probe::memo_start_time();

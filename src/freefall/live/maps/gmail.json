@@ -227,6 +227,13 @@
    "from": "docs"
   },
   {
+   "text": "To save a received file, open the message, point at the attachment at its bottom and click Download.",
+   "screen": "mail",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.google.com/mail/answer/30719?hl=en&co=GENIE.Platform%3DDesktop"
+  },
+  {
    "text": "Single-letter shortcuts do nothing until Keyboard shortcuts on is chosen in Settings, See all settings, General, and Save Changes is pressed.",
    "status": "unverified",
    "from": "docs"
@@ -1084,5 +1091,11 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Download": {
+   "es": "Descargar",
+   "from": "docs"
+  }
+ }
 }

@@ -61,7 +61,9 @@
   {
    "text": "Advanced Search looks through many PDFs in a folder and also in comments and bookmarks.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/acrobat/using/searching-pdfs.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+n asks for a page number and goes there.",
@@ -81,7 +83,9 @@
   {
    "text": "ctrl+tab goes to the next open document and ctrl+f4 closes the present one.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/acrobat/desktop/get-started/preferences-and-settings/keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "escape puts the hand or the pointer back when another tool is active.",
@@ -96,7 +100,9 @@
   {
    "text": "tab jumps to the next field of a form and shift+tab back to the one before.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/reader/desktop/fill-forms.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "A form with real fields can be written in directly; a form without them needs All tools, Fill & Sign.",
@@ -124,7 +130,7 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+4 lets the text flow in one column, good for narrow windows; pressed again, the page looks normal.",
+   "text": "ctrl+4 lets the text of a tagged PDF flow in one column, good for narrow windows; pressed again, the page looks normal.",
    "status": "unverified",
    "from": "docs"
   },
@@ -155,13 +161,17 @@
    "text": "Split divides by number of pages, by file size or by top bookmarks, and lets you choose folder and names.",
    "screen": "organize",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/acrobat/desktop/edit-documents/organize-pages/split-pdfs.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "At least one page must stay in a PDF, so all pages cannot be deleted.",
    "screen": "organize",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/acrobat/desktop/edit-documents/organize-pages/delete-pages.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Combine files opens the result as a new file, often called Binder1.pdf, that is not saved in its place yet.",
@@ -183,11 +193,6 @@
   },
   {
    "text": "Read mode hides all tools; if the buttons are missing, it may be on.",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "Acrobat, not the free Reader, can be driven by other programs: AcroExch.PDDoc opens, joins and saves files.",
    "status": "unverified",
    "from": "docs"
   }

@@ -312,22 +312,22 @@
    "from": "docs"
   },
   {
-   "text": "Command line: ebook-convert \"in.epub\" \"out.pdf\"; the endings tell the formats, no library is needed.",
+   "text": "The ebook-convert program converts a file without the window: give input and output file; the endings tell the formats.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "ebook-convert \"in.epub\" \"out.pdf\" -h lists all options for just these two formats.",
+   "text": "With an input, an output and -h, ebook-convert lists all options for just these two formats.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: calibredb list --search \"author:Asimov\" --fields title,authors,formats shows books; --for-machine gives JSON.",
+   "text": "calibredb list shows books without the window; --search takes author:Asimov, --fields the columns, --for-machine gives JSON.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: calibredb add \"book.epub\" adds one, calibredb add -r \"folder\" a whole folder; books already there are left out.",
+   "text": "calibredb add puts a book file into the library, with -r a whole folder; books already there are left out.",
    "status": "unverified",
    "from": "docs"
   },

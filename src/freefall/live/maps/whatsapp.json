@@ -29,7 +29,7 @@
  "links": [],
  "facts": [
   {
-   "text": "Shortcuts changed between versions: ctrl+n or ctrl+alt+n for a new chat. If a key does nothing, use the button New chat.",
+   "text": "ctrl+alt+n starts a new chat (older versions: ctrl+n). If a key does nothing, use the button New chat.",
    "screen": "main",
    "status": "unverified",
    "from": "docs"

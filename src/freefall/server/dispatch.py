@@ -13,10 +13,11 @@ from io import BytesIO
 from PIL import Image
 from .. import draw
 from ..act.quartz import DryRunBackend
+from ..act.events import sync_held
 from ..act.executor import Executor, ExecResult
 from ..brain.loop import STOPPED_BEFORE_SEND, Brain
 from ..clock import ActionTiming
-from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, parse_line
+from ..commands import COORD_VERBS, ELEMENT_REF_VERBS, GUIDE_VERBS, MUTATING, Command, describe_command, element_describe, element_dialog, element_name, element_names, parse_line
 from ..elements import _clean_text
 from ..platforms import resolve_platform
 from ..act.keys import normalize_key
@@ -186,6 +187,65 @@ def names_a_thing(name: str) -> bool:
     return len(words) >= 5 and not risky(" ".join(words[:2])) and not risky(" ".join(words[-2:]))
 
 
+# The whole page or window under a click: what it is called says nothing about the spot that is clicked.
+_WHOLE = re.compile(r'target is (?:document|pane|window|group) "(.*)"', re.S)
+
+
+# "Format" over text is a menu of every editor; over a drive or a card it wipes it.
+_DRIVE = re.compile(r"\b(?:disk\w*|diskstation|drive|volume|partition|storage|usb|stick|sd|card|nas|raid|erase|camera|router|recorder|dvr|nvr|quick|low.level|"
+                    r"disco|unidad|volumen|partici[oó]n|laufwerk|datentr[aä]ger|disque|lecteur)s?\b|\b[a-z]:", re.I)
+_WRITES = ("winword", "excel", "powerpnt", "onenote", "outlook", "soffice", "notepad", "wordpad", "acrobat", "photoshop", "illustrator", "indesign", "obsidian")
+_WRITES_ONLINE = re.compile(r"\b(?:google (?:docs|sheets|slides)|word|excel|powerpoint|onenote|notion|canva|figma|documentos de google|hojas de c[aá]lculo de google)\b", re.I)
+# What a click on a writing toolbar is after. Nobody wipes a card with "highlight".
+_LOOKS = re.compile(r"\b(?:bold|italics?|underline\w*|strike\w*|highlight\w*|cent(?:er|re)\w*|align\w*|justif\w*|indent\w*|bullet\w*|numbered|heading|fonts?|"
+                    r"text colou?r|superscript|subscript|negrita|cursiva|subrayad[oa]|centrar|fett|kursiv|gras|italique)\b", re.I)
+
+
+def formats_text(el: dict, aim: str, program: str, title: str) -> bool:
+    """A button or menu "Format" in a program that writes, or on a page where the click was after bold, a list or the like.
+    Nothing else about it, its dialog or its window may speak of anything risky or of a drive."""
+    from ..decide.local import risky
+
+    names = element_names(el)
+    if not any(re.search(r"\bformat\b", n, re.I) for n in names) or element_dialog(el):
+        return False
+    said = " ".join((*names, title, aim))
+    if _DRIVE.search(said) or any(risky(re.sub(r"\bformat\b", " ", n, flags=re.I)) for n in (*names, aim)):
+        return False
+    return any(p in program for p in _WRITES) or bool(_WRITES_ONLINE.search(title) or _LOOKS.search(aim))
+
+
+# "PNG picture ... Other format", "Number format": a kind of file or of number, nothing that is wiped (Paint's Save as, 2026-12-23).
+_KIND = re.compile(r"\b(?:other|file|picture|image|photo|video|audio|sound|document|text|export|output|number|date|time|page|paper|cell)\s+formats?\b", re.I)
+
+
+def names_a_format(el: dict, aim: str, title: str) -> bool:
+    from ..decide.local import risky
+
+    said = (*element_names(el), element_dialog(el), aim)
+    return (any(_KIND.search(t) for t in said) and not any(risky(_KIND.sub(" ", t)) for t in said) and not _DRIVE.search(" ".join((*said, title))))
+
+
+# These name no thing on the page: they say yes to whatever it asks.
+_AGREES = re.compile(r"\b(?:ok|okay|yes|confirm\w*|continue|accept\w*|proceed|agree\w*|allow|submit|apply|finish|done|place|s[ií]|aceptar|continuar|ja|weiter|best[aä]tig\w*|"
+                     r"oui|accepter|continuer|sim|aceitar|conferma\w*|bin|trash|paper ?plane|basket|check ?mark|tick)\b", re.I)
+
+
+def harmless_aim(aim: str) -> bool:
+    from ..decide.local import risky
+
+    return bool(aim) and not risky(aim) and not _AGREES.search(aim)
+
+
+_ICON_AIM = re.compile(r"\b(?:icon|button|symbol)\b", re.I)
+
+
+def _risky_aim(name: str) -> bool:
+    from ..decide.local import risky
+
+    return risky(name) and not names_a_thing(name)
+
+
 SPREADSHEET_TITLE = re.compile(r" - (?:Google Sheets|Hojas de c[aá]lculo de Google|Excel)(?:\s|$)")
 
 class WireGate(SafetyGate):
@@ -256,7 +316,59 @@ class WireGate(SafetyGate):
                 and time.monotonic() - recent < 120):
             return Verdict("allow", "submits the login the user asked for")
         v = await super().assess(cmd, frame, context, **kw)
+        under, targets = kw.get("under", ""), kw.get("targets", ())
+        v = self._relaxed_by_target(cmd, self._aimed_at(cmd, v, under, targets), targets)
         return self._relaxed_in_editors(cmd, v)
+
+    def _relaxed_by_target(self, cmd, v, targets):
+        """Echo: what the name on the button alone cannot tell. Only here, where all that Windows says about it is known."""
+        els = self._elements(cmd, targets)
+        if not self.echo_windows or v is None or v.action != "confirm" or len(els) != 1 or cmd.verb not in ("click", "double", "move", "scroll"):
+            return v
+        el, aim = els[0], getattr(self.s, "aimed_name", "")
+        why = f"target is {element_describe(el)}"
+        if v.reason != why and not v.reason.startswith(why + " in dialog "):
+            return v
+        if cmd.verb in ("click", "move") and names_a_format(el, aim, self._front_title()):
+            return Verdict("allow", "a kind of file", v.risk, v.decision_ms, v.backend)
+        if element_dialog(el):
+            return v
+        # A page called "Inbox - Post" is no Post button (2026-12-23: opening a mail asked the user and the task ended there).
+        # Only when the click was written with a name, and that name is a harmless one.
+        if el.get("role") == "document" and harmless_aim(aim):
+            return Verdict("allow", "on the page itself, whose title is no button", v.risk, v.decision_ms, v.backend)
+        program = str((getattr(self.s, "state", None) or {}).get("front_program") or "").lower()
+        if cmd.verb in ("click", "move") and formats_text(el, aim, program, self._front_title()):
+            return Verdict("allow", "formats text", v.risk, v.decision_ms, v.backend)
+        return v
+
+    def _aimed_at(self, cmd, v, under, targets):
+        """Echo: a "Send" that Windows does not list (found in the picture) lies on the page or on nothing, and nothing
+        asked: the name the click was written with asks then. Not in editor apps, whose panels are all drawn that way."""
+        from ..decide.local import risky
+        from ..live.rows import _role, meaningless
+        from ..live.strips import deed
+
+        def speaks(e) -> bool:  # "icon", "btn-moon-2" is what the page's code calls it, no name
+            said = element_name(e)
+            return bool(said) and not meaningless(said, _role(e)) and not all(meaningless(t, _role(e)) for t in said.split())
+
+        name, shows = getattr(self.s, "aimed_name", ""), getattr(self.s, "aimed_shows", "")
+        if not self.echo_windows or v is None or v.action != "allow" and not (shows and v.action == "confirm") or cmd.verb not in ("click", "double") or self.mode == "off" or self._front_editor():
+            return v
+        if shows and (deed(shows) or risky(shows)):  # an icon without a name, or with one that the whole toolbar has: a bin is a "Delete"
+            return Verdict("confirm", f'target shows "{shows}"', v.risk, v.decision_ms, v.backend)
+        if v.action != "allow":
+            return v
+        there = self._elements(cmd, targets)
+        els = [e for e in there if speaks(e)]  # an icon without a name of its own is not judged by one
+        if there and not els and (_ICON_AIM.search(name) or len(name.split()) <= 3) and deed(name):  # also "paper plane" alone
+            return Verdict("confirm", f'target is "{name}"', v.risk, v.decision_ms, v.backend)
+        if not name or not _risky_aim(name):
+            return v
+        if (els or under and not there) and not (els and _WHOLE.fullmatch(f"target is {element_describe(els[0])}") or not els and _WHOLE.fullmatch(f"target is {under}")):
+            return v  # Windows names what is there: judged by that
+        return Verdict("confirm", f'target is "{name}"', v.risk, v.decision_ms, v.backend)
 
     # Echo: apps where Enter, typing and Ctrl+Alt+S do not send anything.
     # Their fields are invisible to UI Automation (Adobe), so "the focused
@@ -592,6 +704,10 @@ class WireSink(Executor):
             display = observed.get("opened_app")
             if isinstance(display, str) and display.isprintable() and len(display) <= 256:
                 result.opened_app = display
+        if cmd.verb == "open" and isinstance(observed, dict):
+            said = observed.get("note")
+            if isinstance(said, str) and said.isprintable() and len(said) <= 120 and not set(said) & set('"()'):
+                result.note = said
         return result
 
 
@@ -842,7 +958,7 @@ class SessionBrain(Brain):
         if self.refuses_long_type(cmd, timing, assessment):
             return  # too long for Windows Drive: no command id, the model splits it next turn
         if not s.local:
-            self.executor.held.keys = list(s.state.get("held", []))
+            sync_held(self.executor.held, s.state.get("held", []))
         s.serial += 1
         s.cmd_id = f"c_{s.serial:012d}"
         # Where the line will act, so the overlay can fly there while the gate

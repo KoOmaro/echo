@@ -229,7 +229,7 @@
    "from": "docs"
   },
   {
-   "text": "Command line: postman collection run PATH runs a local collection with its tests, without the window (Postman CLI).",
+   "text": "The Postman CLI runs a local collection with its tests, without the window: postman collection run and the path.",
    "status": "unverified",
    "from": "docs"
   }

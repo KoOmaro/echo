@@ -5,6 +5,8 @@ never terminating the task."""
 from __future__ import annotations
 
 import asyncio
+
+import pytest
 from contextlib import nullcontext
 from io import BytesIO
 from types import SimpleNamespace
@@ -150,6 +152,25 @@ def test_unconfirmed_input_guard_blocks_resend_and_continues_with_fresh_look(mon
     # Planner was told why it was refused and asked to change strategy.
     assert "Previous input unconfirmed" in cloud.prompts[2]
     assert 'refused [click @"notes.txt"]' in cloud.prompts[2]
+
+
+@pytest.mark.parametrize("name,sent", [("Lower the blind", 3), ("Send", 1)])
+def test_a_click_written_several_times_goes_on_when_one_shows_nothing(monkeypatch, name, sent):
+    monkeypatch.setenv("ECHO_PLAN_CLOUD", "always")
+    monkeypatch.setenv("ECHO_PLAN_STREAM", "0")
+    monkeypatch.setenv("ECHO_STEP_CHECK", "off")
+    sent_lines: list[str] = []
+
+    async def live_act(lines):
+        sent_lines.append(lines[0])
+        ring.push(_frame("white", seq_t=len(sent_lines) + 1.0))
+        return [f"{lines[0]} (ok)"]
+
+    agent, _, ring = _make_agent(live_act, cands=[{"role": "button", "title": name, "x": 200, "y": 200, "w": 100, "h": 24}])
+    cloud = _ScriptedCloud([f'click @"{name}" x5', 'done "It is down"'])
+    agent._plan_cloud_provider = lambda: cloud
+    asyncio.run(agent.tool_operate("close the blind"))
+    assert len([ln for ln in sent_lines if ln.startswith("click ")]) == sent
 
 
 def test_stale_target_and_stale_step_replan_with_fresh_frame(monkeypatch):

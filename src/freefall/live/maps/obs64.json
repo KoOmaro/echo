@@ -280,7 +280,9 @@
    "text": "The list Sources shows only the sources of the scene that is selected in Scenes.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/sources-guide",
+   "documented": "2026-12-23"
   },
   {
    "text": "Clicking another scene switches at once to what is recorded or sent live, unless Studio Mode is on.",
@@ -324,14 +326,18 @@
    "screen": "main",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+s is not save in OBS: it stretches the selected source.",
    "screen": "main",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+d puts the source in the middle, ctrl+r resets its size and place, ctrl+e opens exact numbers.",
@@ -364,7 +370,9 @@
    "screen": "main",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "Two places have an Add button: the one under Scenes adds a scene, the one under Sources a source.",
@@ -388,7 +396,9 @@
    "text": "Holding alt while dragging a red edge crops the source; the edge turns green.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/sources-guide",
+   "documented": "2026-12-23"
   },
   {
    "text": "Display Capture shows a whole monitor, notifications included; Window Capture shows only one window.",
@@ -400,7 +410,9 @@
    "text": "Window Capture keeps showing its window even when other windows cover it.",
    "screen": "select_source",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/window-capture-sources",
+   "documented": "2026-12-23"
   },
   {
    "text": "Game Capture is only for games; for normal programs choose Window Capture.",
@@ -411,24 +423,32 @@
   {
    "text": "Game Capture of a full-screen game goes blank when switching to OBS on one monitor; that is normal.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/game-capture-troubleshooting",
+   "documented": "2026-12-23"
   },
   {
    "text": "A game that stays black in Game Capture: run it in a borderless window and use Window Capture.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/game-capture-troubleshooting",
+   "documented": "2026-12-23"
   },
   {
    "text": "One Display Capture per monitor is enough: in other scenes add the existing one, not a new one.",
    "screen": "select_source",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/display-capture-sources",
+   "documented": "2026-12-23"
   },
   {
    "text": "A webcam is the source Video Capture Device; then choose the camera under Device.",
    "screen": "select_source",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/video-capture-sources",
+   "documented": "2026-12-23"
   },
   {
    "text": "Two sources cannot have the same name, not even in different scenes.",
@@ -451,12 +471,16 @@
   {
    "text": "The same device in Settings, Audio and again as an audio source is heard twice as an echo.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/audio-sources",
+   "documented": "2026-12-23"
   },
   {
    "text": "Application Audio Capture records one program only; then set Desktop Audio to Disabled to avoid an echo.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/application-audio-capture-guide",
+   "documented": "2026-12-23"
   },
   {
    "text": "Window Capture has a box Capture Audio, which records that program's own sound.",
@@ -492,19 +516,25 @@
    "text": "Several sound tracks: tick tracks in Advanced Audio Properties and again in Settings, Output, Recording.",
    "screen": "adv_audio",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/advanced-recording-guide-and-multi-track-audio",
+   "documented": "2026-12-23"
   },
   {
    "text": "Normal players play only one sound track at a time, so leave every source on track 1 as well.",
    "screen": "adv_audio",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/multiple-audio-track-recording-guide",
+   "documented": "2026-12-23"
   },
   {
    "text": "Recordings go to the folder in Settings, Output, Recording Path; File, Show Recordings opens it.",
    "screen": "settings",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/standard-recording-output-guide",
+   "documented": "2026-12-23"
   },
   {
    "text": "When recording ends, the status bar says Recording saved to and gives the full path.",
@@ -623,7 +653,9 @@
    "text": "Crop/Pad as a filter crops the source in every scene; cropping in Edit Transform only in this one.",
    "screen": "filters",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/crop-pad-filter",
+   "documented": "2026-12-23"
   },
   {
    "text": "Noise Suppression helps against fans and hiss, not against loud voices or music in the room.",
@@ -652,13 +684,17 @@
    "text": "The Replay Buffer button shows only after Enable Replay Buffer is ticked in Settings, Output.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/obsproject/obs-studio/33.0.3/frontend/data/locale/en-US.ini",
+   "documented": "2026-12-23"
   },
   {
    "text": "A profile stores output, video and stream settings; a scene collection stores scenes and sources.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://obsproject.com/kb/scene-collections",
+   "documented": "2026-12-23"
   },
   {
    "text": "The title bar shows the active profile and scene collection.",
@@ -688,7 +724,9 @@
    "text": "Tools, Output Timer stops a recording after a set time by itself.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/obsproject/obs-studio/blob/32.1.2/frontend/plugins/frontend-tools/data/locale/en-US.ini",
+   "documented": "2026-12-23"
   },
   {
    "text": "Tools, Automatic Scene Switcher changes the scene by the title of the window in front.",
@@ -700,15 +738,12 @@
    "text": "If a dock is missing, use Docks, Reset Docks or tick its name in the menu Docks.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/obsproject/obs-studio/33.0.3/frontend/data/locale/en-US.ini",
+   "documented": "2026-12-23"
   },
   {
    "text": "Command line: obs64.exe --scene \"Name\" --startrecording; OBS needs its own folder as the working folder.",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "Official remote control is obs-websocket (Tools, WebSocket Server Settings): StartRecord, CreateInput and more.",
    "status": "unverified",
    "from": "docs"
   }
@@ -1510,5 +1545,127 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Start Recording": {
+   "es": "Iniciar Grabación",
+   "from": "docs"
+  },
+  "Stop Recording": {
+   "es": "Detener Grabación",
+   "from": "docs"
+  },
+  "Pause Recording": {
+   "es": "Pausar Grabación",
+   "from": "docs"
+  },
+  "Unpause Recording": {
+   "es": "Reanudar Grabación",
+   "from": "docs"
+  },
+  "Recording saved to": {
+   "es": "Grabación guardada en",
+   "from": "docs"
+  },
+  "Add Scene": {
+   "es": "Añadir escena",
+   "from": "docs"
+  },
+  "Add Scene...": {
+   "es": "Añadir escena",
+   "from": "docs"
+  },
+  "Add Source": {
+   "es": "Añadir fuente",
+   "from": "docs"
+  },
+  "Create new": {
+   "es": "Crear nueva",
+   "from": "docs"
+  },
+  "Filters": {
+   "es": "Filtros",
+   "from": "docs"
+  },
+  "Studio Mode": {
+   "es": "Modo Estudio",
+   "from": "docs"
+  },
+  "Program": {
+   "es": "Programa",
+   "from": "docs"
+  },
+  "Save Source Screenshot": {
+   "es": "Captura de pantalla (Fuente)",
+   "from": "docs"
+  },
+  "Screenshot saved to": {
+   "es": "Captura de pantalla guardada en",
+   "from": "docs"
+  },
+  "Scene Collection": {
+   "es": "Colección de escenas",
+   "from": "docs"
+  },
+  "Add Scene Collection": {
+   "es": "Agregar colección de escenas",
+   "from": "docs"
+  },
+  "Profile": {
+   "es": "Perfil",
+   "from": "docs"
+  },
+  "New...": {
+   "es": "Nuevo",
+   "from": "docs"
+  },
+  "Settings": {
+   "es": "Ajustes",
+   "from": "docs"
+  },
+  "Hotkeys": {
+   "es": "Atajos",
+   "from": "docs"
+  },
+  "Defaults": {
+   "es": "Predeterminados",
+   "from": "docs"
+  },
+  "Properties": {
+   "es": "Propiedades",
+   "from": "docs"
+  },
+  "Stats": {
+   "es": "Estadísticas",
+   "from": "docs"
+  },
+  "File": {
+   "es": "Archivo",
+   "from": "docs"
+  },
+  "Edit": {
+   "es": "Editar",
+   "from": "docs"
+  },
+  "View": {
+   "es": "Vista",
+   "from": "docs"
+  },
+  "Transform": {
+   "es": "Transformar",
+   "from": "docs"
+  },
+  "Edit Transform": {
+   "es": "Editar transformación",
+   "from": "docs"
+  },
+  "Remux Recordings": {
+   "es": "Convertir grabaciones",
+   "from": "docs"
+  },
+  "Advanced Audio Properties": {
+   "es": "Propiedades de audio avanzadas",
+   "from": "docs"
+  }
+ }
 }

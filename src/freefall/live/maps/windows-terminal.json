@@ -131,7 +131,7 @@
    "from": "docs"
   },
   {
-   "text": "Terminal shortcuts need ctrl+shift: new tab ctrl+shift+t, close pane or tab ctrl+shift+w, find ctrl+shift+f. Plain ctrl+letter goes to the shell.",
+   "text": "Terminal's own shortcuts mostly use ctrl+shift: new tab ctrl+shift+t, close pane or tab ctrl+shift+w, find ctrl+shift+f. ctrl+v pastes.",
    "status": "unverified",
    "from": "docs"
   },
@@ -146,7 +146,7 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+c copies only while text is selected on the PowerShell command line; with nothing selected it cancels the line.",
+   "text": "ctrl+c copies while text is selected in the pane; with nothing selected it goes to the shell and cancels the line.",
    "status": "unverified",
    "from": "docs"
   },
@@ -334,6 +334,13 @@
    "text": "Pressing enter in a terminal makes Echo stop and ask the user, so type the command first and say what it does.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "The shell that new tabs open with is chosen in Settings, Startup, Default profile; then click Save.",
+   "screen": "settings",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/terminal/customize-settings/startup"
   }
  ],
  "programs": {

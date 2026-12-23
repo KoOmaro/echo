@@ -105,7 +105,7 @@
    "from": "docs"
   },
   {
-   "text": "H lists all keys of the view that is open.",
+   "text": "Holding H down shows all keys of the view that is open; the list closes when H is let go.",
    "status": "unverified",
    "from": "docs"
   },
@@ -509,26 +509,6 @@
    },
    "changes": "none",
    "note": "If it was open, the click closes it.",
-   "status": "unverified",
-   "from": "docs"
-  },
-  "list_keys": {
-   "does": "Shows all keys of this view",
-   "args": [],
-   "needs": {
-    "app": "darktable"
-   },
-   "lines": [
-    "press h",
-    "wait 2",
-    "read"
-   ],
-   "after": {
-    "see": [
-     "shortcuts"
-    ]
-   },
-   "changes": "none",
    "status": "unverified",
    "from": "docs"
   }

@@ -31,6 +31,19 @@ async def address(agent) -> str:
 NOTE = "the user asked to stay on what is in front: nothing else is opened. Do it there, with what is on the screen; read shows all of it"
 
 
+def way_back(goal: str, began_on: str, now_on: str, names: list[str]) -> str:
+    """Another tab came to the front and the user's page is still open behind it: how to get back. Told only "stay on what is
+    in front", the planner stayed on an empty new tab until the time was up (2026-12-23)."""
+    from .results import page_name
+
+    was, now = page_name(began_on or "").strip(), page_name(now_on or "").strip()
+    if not was or not now or was == now or not asked(goal):
+        return ""
+    tabs = next((n[len("other tabs: "):] for n in names or [] if n.startswith("other tabs: ")), "").split(" | ")
+    tab = next((t.strip() for t in tabs if len(t.strip()) >= 3 and was.startswith(t.strip())), "")
+    return (f'You are not on the user\'s page any more: "{now[:40]}" is another tab. Go back first: click @"{tab}" (its tab), then go on there.' if tab else "")
+
+
 _AWAY = re.compile(r"""open "http|ctrl\+(?:shift\+)?[tnl]\b|new tab""", re.I)
 
 

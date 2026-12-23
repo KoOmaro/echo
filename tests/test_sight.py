@@ -171,11 +171,12 @@ def desktop(monkeypatch):
     monkeypatch.delenv("ECHO_PLAN_WINDOW", raising=False)
 
 
-def test_the_close_up_comes_only_after_a_miss(desktop, monkeypatch):
+def test_a_planner_on_this_pc_gets_the_close_up_only_after_a_miss(desktop, monkeypatch):
     from freefall.live.owl_plan import shrink_cloud_frame
 
     f, d = shot()
     a = agent(f, d)
+    a._small_planner = True
     assert asyncio.run(sight.look(a, f, "Sort the list", missed=False)) == (f, "") and not a.asked
     got, about = asyncio.run(sight.look(a, f, "Sort the list", missed=True))
     assert (got.width, got.height) == (900, 744) and "also open: notepad" in about
@@ -185,6 +186,10 @@ def test_the_close_up_comes_only_after_a_miss(desktop, monkeypatch):
     assert asyncio.run(sight.look(a, f, "Sort the list", missed=True)) == (f, "")
     monkeypatch.setenv("ECHO_PLAN_WINDOW", "1")
     assert asyncio.run(sight.look(a, f, "Sort the list", missed=False))[0] is not f
+    monkeypatch.delenv("ECHO_PLAN_WINDOW")
+    a._small_planner = False  # one in the cloud: on every step, as sharp as it can see
+    got, _ = asyncio.run(sight.look(a, f, "Sort the list", missed=False))
+    assert got is not f and max(got.width, got.height) <= sight.EDGE
 
 
 def test_without_a_close_up_the_whole_screen_is_sent(desktop, monkeypatch):
@@ -359,3 +364,11 @@ def test_a_close_up_is_asked_for_the_newest_frame_of_the_same_view():
         assert await s.capture_crop(f, (20, 20, 100, 50)) is None and asked == [f.seq]
 
     asyncio.run(run())
+
+
+def test_a_folder_with_echos_name_is_not_its_window():
+    from freefall.live.sight import _named
+
+    cloud = Win(30, 7, 0, "EchoBar", (1100, 1200, 1500, 1300), "Echo", "echo")
+    assert not _named(r"put it in Documents\Echo Tests\route", "msedge", [cloud])
+    assert _named("copy the list from notepad", "msedge", [cloud, NOTES])

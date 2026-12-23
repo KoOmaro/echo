@@ -1,6 +1,7 @@
 """Echo: small things without a name: boxes in rows and columns, boards, swatches, a row of icons under a post."""
 
 import asyncio
+import math
 from contextlib import nullcontext
 from io import BytesIO
 from types import SimpleNamespace
@@ -312,8 +313,8 @@ def test_an_icon_told_only_by_its_number_is_not_clicked():
     assert not shapes.unsaid("bin, icon 3 under Report") and not shapes.unsaid("box row 1 column 2") and shapes.unsaid("third icon under Report")
 
 
-@pytest.mark.parametrize("answer, col", [("620 500", 2), ("130 500", 0), ("500 500", None), ("none", None)])
-def test_a_described_icon_is_chosen_only_from_its_own_row(answer, col):
+@pytest.mark.parametrize("answer, col, sure", [("620 500", 2, 0.9), ("130 500", 0, 0.9), ("500 500", None, 0.9), ("none", None, 0.9), ("620 500", None, 0.3), ("620 500", None, 0.01)])
+def test_a_described_icon_is_chosen_only_from_its_own_row(answer, col, sure):
     """The click model sees the row alone and has to point into one of the icons; between two of them it is not sure."""
     import httpx
 
@@ -326,6 +327,9 @@ def test_a_described_icon_is_chosen_only_from_its_own_row(answer, col):
         if request.url.path.endswith("lora-adapters"):
             return httpx.Response(200, json=[])
         seen.append(request)
+        if b"top_logprobs" in request.content:  # is that a heart?
+            top = [{"token": "yes", "logprob": math.log(sure)}, {"token": "no", "logprob": math.log(1 - sure)}]
+            return httpx.Response(200, json={"choices": [{"message": {"content": "yes"}, "logprobs": {"content": [{"token": "yes", "logprob": top[0]["logprob"], "top_logprobs": top}]}}]})
         return httpx.Response(200, json={"choices": [{"message": {"content": answer}}]})
 
     async def go():
@@ -347,8 +351,9 @@ def test_a_described_icon_is_chosen_only_from_its_own_row(answer, col):
         return await shapes.find(a, "heart icon under Diam, arcu."), await shapes.find(a, "heart icon under Nobody")
 
     hit, none = asyncio.run(go())
-    assert none is None and len(seen) == 1
-    assert (hit is None) if col is None else (abs(hit.x - (48 + 40 * col)) <= 2 and 190 <= hit.y <= 206)
+    assert none is None and (col is None or len(seen) > 1)  # the one it points at is looked at alone, too
+    assert (hit is None) if col is None else hit.shows == "trash can" and (  # this model says yes to that, too: then the gate has to ask
+        abs(hit.x - (48 + 40 * col)) <= 2 and 190 <= hit.y <= 206)
 
 
 CALLED = ("reply", "retweet", "like", "share")

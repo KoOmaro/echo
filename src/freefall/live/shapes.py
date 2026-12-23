@@ -11,14 +11,18 @@ there; everything else goes the way it always went."""
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from io import BytesIO
 
 import numpy as np
 from PIL import Image
 
+from . import dots, strips
 from .uimap import fold
 
 EDGE = 14  # steps of 255 between two neighbours that are more than JPEG
@@ -42,6 +46,9 @@ class Group:
     anchor: dict | None = None
     about: str = ""  # what else that item says over those words: "Wong @dignissim"
     fills: dict[tuple[int, int], tuple[int, int, int]] = field(default_factory=dict)  # the one colour a cell is filled with
+    holds: set[tuple[int, int]] = field(default_factory=set)  # cells that are not empty all over
+    shared: str = ""  # the name that all of them have ("mode")
+    lit: set[int] = field(default_factory=set)  # icons that look switched on
 
     @property
     def rows(self) -> int:
@@ -377,23 +384,50 @@ def _spaced(closed: np.ndarray, taken: list[Group], named: list[Box]) -> list[Gr
     return [g for g in lattices(free, reach=5.0, least=9) if min(g.rows, g.cols) >= 3 and not any(_overlap(g.box, n) for n in named)]
 
 
-def _fills(g: Group, rgb: np.ndarray) -> None:
-    """The colour of each cell that is filled with one. Before the cells are moved to frame pixels."""
+def _solid(cell: Box, rgb: np.ndarray, scale: float) -> tuple[int, ...] | None:
+    """The colour of a mark without an edge all around that is one full patch of it (small swatches in a coarse picture)."""
+    x, y, w, h = (v * scale for v in cell)
+    px = rgb[max(0, int(y) - 1):int(y + h) + 2, max(0, int(x) - 1):int(x + w) + 2].astype(int)
+    if min(px.shape[:2]) < 6:
+        return None
+    ground = np.median(np.concatenate([px[0], px[-1], px[:, 0], px[:, -1]]), axis=0)
+    off = np.abs(px - ground).max(axis=2)
+    ink = off > max(12, 0.4 * off.max())
+    rows_, cols_ = np.flatnonzero(ink.any(1)), np.flatnonzero(ink.any(0))
+    if not len(rows_) or ink.sum() < 25 or ink.sum() < 0.75 * (rows_[-1] - rows_[0] + 1) * (cols_[-1] - cols_[0] + 1):
+        return None
+    core = px[rows_[0] + 1:rows_[-1], cols_[0] + 1:cols_[-1]].reshape(-1, 3)
+    mid = np.median(core, axis=0)
+    return tuple(int(v) for v in mid) if (np.abs(core - mid).max(axis=1) <= 40).mean() >= 0.7 else None
+
+
+def _fills(g: Group, rgb: np.ndarray, scale: float = 1.0) -> None:
+    """The colour of each cell that is filled with one, and the cells that hold something. In the picture's own pixels: in a
+    close-up twice as fine it looked beside the cells, and called empty squares "not empty" (2026-12-23)."""
+    def even(x, y, w, h, part) -> tuple[int, ...] | None:
+        x0, y0, x1, y1 = ((x + part * w) * scale, (y + part * h) * scale, (x + (1 - part) * w) * scale, (y + (1 - part) * h) * scale)
+        px = rgb[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)].reshape(-1, 3).astype(int)
+        if not len(px):
+            return None
+        mid = np.median(px, axis=0)
+        return tuple(int(v) for v in mid) if (np.abs(px - mid).max(axis=1) <= 24).mean() >= 0.95 else None
+
     for r, line in enumerate(g.cells):
-        for c, (x, y, w, h) in enumerate(line):
-            part = rgb[max(0, int(y + 0.2 * h)):int(y + 0.8 * h), max(0, int(x + 0.2 * w)):int(x + 0.8 * w)].reshape(-1, 3).astype(int)
-            if len(part) and (r, c) not in g.missing:
-                mid = np.median(part, axis=0)
-                if (np.abs(part - mid).max(axis=1) <= 24).mean() >= 0.95:
-                    g.fills[r, c] = tuple(int(v) for v in mid)
+        for c, cell in enumerate(line):
+            if (r, c) in g.missing:
+                continue
+            if (mid := even(*cell, 0.2) if g.closed else _solid(cell, rgb, scale)) is not None:
+                g.fills[r, c] = mid
+            if g.closed and even(*cell, 0.1) is None:  # a ring that fills its square leaves the middle white
+                g.holds.add((r, c))
 
 
 _COLOURS = {
     "black": "000000", "white": "ffffff", "gray": "808080 a9a9a9 c0c0c0 696969", "light gray": "d3d3d3 e0e0e0", "dark gray": "404040",
     "red": "ff0000 dc143c e53935", "dark red": "8b0000 800000", "orange": "ffa500 ff8c00 ff7300", "yellow": "ffff00 ffd700 ffeb3b", "light yellow": "ffffb3",
     "olive": "808000", "brown": "8b4513 a52a2a 795548 5d4037", "beige": "f5f5dc f5deb3 d2b48c", "lime green": "00ff00 32cd32 7fff00", "green": "008000 228b22 4caf50",
-    "dark green": "006400 004d00", "light green": "90ee90 98fb98 c8f7c8", "teal": "008080 009688", "cyan": "00ffff 40e0d0 00bcd4", "light blue": "add8e6 87ceeb 87cefa b3d9ff 96afe6 a5b8f0",
-    "blue": "0000ff 1e90ff 4169e1 2196f3", "dark blue": "000080 00008b 191970", "purple": "800080 8a2be2 9400d3 673ab7", "light purple": "dda0dd c9a7eb b39ddb",
+    "dark green": "006400 004d00", "light green": "90ee90 98fb98 c8f7c8 bcd8bc", "teal": "008080 009688", "cyan": "00ffff 40e0d0 00bcd4", "light blue": "add8e6 87ceeb 87cefa b3d9ff 96afe6 a5b8f0",
+    "blue": "0000ff 1e90ff 4169e1 2196f3 5a5ac8", "dark blue": "000080 00008b 191970", "purple": "800080 8a2be2 9400d3 673ab7", "light purple": "dda0dd c9a7eb b39ddb",
     "magenta": "ff00ff ee00cc", "pink": "ffc0cb ffb6c1 ff69b4 f48fb1", "dark pink": "ff1493 e91e63"}
 
 
@@ -418,10 +452,61 @@ def colour(rgb) -> str:
     return min(near)[1]
 
 
+ICON = 72  # pixels: what is larger is a card or a button with words
+_GREY = 6.0  # OKLab chroma times 100: what the picture's compression puts on a grey line stays below
+
+
+def _ink(frame, box: Box) -> tuple[str, np.ndarray] | None:
+    """What colour the lines and fills of an icon have, without what lies behind it."""
+    x, y, w, h = box
+    with Image.open(BytesIO(frame.jpeg)) as img:
+        kx, ky = img.width / frame.width, img.height / frame.height
+        a = np.asarray(img.convert("RGB").crop((int(x * kx), int(y * ky), int((x + w) * kx) + 1, int((y + h) * ky) + 1)), float)
+    rim = np.concatenate([a[:2].reshape(-1, 3), a[-2:].reshape(-1, 3), a[:, :2].reshape(-1, 3), a[:, -2:].reshape(-1, 3)])
+    ink = a.reshape(-1, 3)[np.abs(a.reshape(-1, 3) - np.median(rim, 0)).max(1) > 40]
+    if len(ink) < 12:
+        return None
+    lab = _lab(ink.mean(0))
+    if np.hypot(lab[1], lab[2]) < _GREY:
+        return "grey", lab
+    strong = np.ptp(ink, 1)  # a yellow lamp with a brown edge is yellow
+    return colour(np.median(ink[strong >= np.quantile(strong, 0.6)], 0)), lab
+
+
+def _other_place(before, after, box: Box) -> bool:
+    """Is what lies around the icon different too? Then the click opened another page or a menu, and what is there now is not the icon."""
+    x, y, w, h = box
+    around = int(max(0, x - w)), int(max(0, y - h)), int(min(before.width, x + 2 * w)), int(min(before.height, y + 2 * h))
+    with Image.open(BytesIO(before.jpeg)) as p, Image.open(BytesIO(after.jpeg)) as q:
+        kx, ky = p.width / before.width, p.height / before.height
+        cut = tuple(int(v * k) for v, k in zip(around, (kx, ky, kx, ky)))
+        moved = np.abs(np.asarray(p.convert("L").crop(cut), float) - np.asarray(q.convert("L").crop(cut), float)) > 40
+    top, left = int((y - around[1]) * ky), int((x - around[0]) * kx)
+    ring = np.ones(moved.shape, bool)
+    ring[max(0, top - 2):top + int(h * ky) + 3, max(0, left - 2):left + int(w * kx) + 3] = False
+    return bool(ring.any()) and float(moved[ring].mean()) > 0.1
+
+
+def turned(before, after, box: Box) -> str:
+    """"went from grey to yellow": what a click made of an icon. A lamp on a page of nothing but icons was switched off, and
+    seven steps later on again: nothing had said which of the two it was (2026-12-23)."""
+    if max(box[2:]) > ICON or min(box[2:]) < 8 or (before.width, before.height) != (after.width, after.height):
+        return ""
+    try:
+        if _other_place(before, after, box):
+            return ""
+        was, now = _ink(before, box), _ink(after, box)
+    except (OSError, ValueError, Image.DecompressionBombError):
+        return ""
+    if was is None or now is None or was[0] == now[0] or float(np.linalg.norm((was[1] - now[1]) * (0.3, 1, 1))) < 8:
+        return ""
+    return f"it went from {was[0]} to {now[0]}"
+
+
 def _colours(g: Group) -> str:
     """"; colours: row 1 olive, purple; ..." where the cells are swatches. A planner on this PC took the orange one for the
     pink (2026-12-22)."""
-    if g.states or not g.closed or len(g.fills) != g.rows * g.cols or len(g.fills) > 48:
+    if g.states or len(g.fills) != g.rows * g.cols or len(g.fills) > 48:
         return ""
     called = [[colour(g.fills[r, c]) for c in range(g.cols)] for r in range(g.rows)]
     if len(kinds := {n for line in called for n in line}) < 2 or all(n in ("black", "white") or n.endswith("gray") for n in kinds):
@@ -434,8 +519,8 @@ def _taken(g: Group) -> str:
     the picture, and taken ones were clicked again (2026-12-22)."""
     if g.states or not g.closed or not g.fills or _colours(g):
         return ""
-    full = [(r, c) for r in range(g.rows) for c in range(g.cols) if (r, c) not in g.fills and (r, c) not in g.missing]
-    if not full or len(full) > 24:
+    full = [(r, c) for r in range(g.rows) for c in range(g.cols) if ((r, c) not in g.fills or (r, c) in g.holds) and (r, c) not in g.missing]
+    if not full or len(full) > 24 or len(full) == g.rows * g.cols:
         return ""
     by = {}
     for r, c in full:
@@ -473,8 +558,8 @@ def in_picture(rgb: np.ndarray, scale: float = 1.0, at: tuple[float, float] = (0
         left = [m for m, said_ in zip(left, here) if not said_]
     out += [g for g in rows(np.array(left), reach=8.0 if named else 6.0, even=not named) if _ends(g, rgb, scale, names_at)]
     for g in out:
-        if g.closed and g.rows > 1 and g.cols > 1:
-            _fills(g, rgb)
+        if g.rows > 1 and g.cols > 1:
+            _fills(g, rgb, scale)
         g.cells = [[(x + at[0], y + at[1], w, h) for x, y, w, h in line] for line in g.cells]
     return out
 
@@ -482,6 +567,27 @@ def in_picture(rgb: np.ndarray, scale: float = 1.0, at: tuple[float, float] = (0
 def pixels(jpeg: bytes) -> np.ndarray:
     with Image.open(BytesIO(jpeg)) as im:
         return np.asarray(im.convert("RGB"))
+
+
+def ink(frame, c: dict) -> tuple[int, int] | None:
+    """Where the content of a wide table cell is drawn, when its middle is empty: only the "15" at the left end of the cell could
+    be clicked, and three double clicks went beside it (2026-12-23). None: the middle is right, or not known."""
+    if frame is None or not getattr(frame, "jpeg", None) or c["w"] < 2.5 * c["h"] or c["h"] < 10:
+        return None
+    try:
+        with Image.open(BytesIO(frame.jpeg)) as im:
+            kx, ky = im.size[0] / frame.width, im.size[1] / frame.height
+            a = np.asarray(im.convert("RGB").crop((int((c["x"] + 2) * kx), int((c["y"] + 2) * ky), int((c["x"] + c["w"] - 2) * kx), int((c["y"] + c["h"] - 2) * ky))), float)
+    except Exception:  # noqa: BLE001 - then the middle
+        return None
+    if a.shape[0] < 6 or a.shape[1] < 20:
+        return None
+    on = np.abs(a - np.median(a.reshape(-1, 3), axis=0)).max(axis=2) > 50
+    on[on.mean(axis=1) > 0.7] = False  # the lines between the rows
+    xs, ys = np.flatnonzero(on.sum(axis=0)), np.flatnonzero(on.sum(axis=1))
+    if on.sum() < 6 or xs[0] - 4 <= a.shape[1] / 2 <= xs[-1] + 4:
+        return None
+    return int(c["x"] + 2 + (xs[0] + xs[-1]) / 2 / kx), int(c["y"] + 2 + (ys[0] + ys[-1]) / 2 / ky)
 
 
 # ------------------------------------------------------------------ Windows' list
@@ -526,9 +632,32 @@ def _speaks(boxes: list[Box], named: list[dict]) -> list[bool]:
     return out
 
 
+def _shared_lines(cands: list[dict]) -> dict[tuple[str, str], list[list[dict]]]:
+    """Icons beside each other that all have one and the same name, where no nameless one is on their line: with those they
+    are one toolbar, and told as that."""
+    out: dict[tuple[str, str], list[list[dict]]] = {}
+    some = [c for c in cands if c.get("shared")]
+    for c in some:
+        lines = out.setdefault((_role(c), c["shared"]), [])
+        line = next((ln for ln in lines if any(abs(o["y"] - c["y"]) <= 3 or abs(o["x"] - c["x"]) <= 3 for o in ln)), None)
+        lines.append([c]) if line is None else line.append(c)
+    for key, lines in out.items():
+        out[key] = [sorted(ln, key=lambda c: (round(c["y"] / 4), c["x"])) for ln in lines if len(ln) >= 3 and not any(
+            not _name(o) and o.get("shared") != key[1] and _role(o) in ("button", "link") and any(abs(o["y"] - c["y"]) <= 3 for c in ln)
+            and min(abs(o["x"] - c["x"]) for c in ln) <= 6 * o["w"] for o in cands if o.get("w", 0) > 0)]
+    return out
+
+
 def in_table(cands: list[dict]) -> list[Group]:
     """The groups among what Windows lists without a name."""
     named, out = _named(cands), []
+    for (role, said_), mine in _shared_lines(cands).items():
+        for line in mine:
+            g = Group([[_box(c) for c in line]], "icon", role, shared=said_, where="of", anchor={**line[0], "title": said_, "w": 1, "h": 1})
+            g.elements = {(0, i): c for i, c in enumerate(line)}
+            g.states = {(0, i): str(c["value"]) for i, c in enumerate(line) if c.get("value")}
+            out.append(g)
+    cands = [c for c in cands if not any(c is e for g in out for e in g.elements.values())]
     for role in _ROLES:
         mine = [c for c in cands if _role(c) == role and not _name(c) and SMALL * 0.8 <= min(c.get("w", 0), c.get("h", 0)) and max(c["w"], c["h"]) <= 2 * LARGE]
         mine = [c for c, said in zip(mine, _speaks([_box(c) for c in mine], named)) if not said]
@@ -621,8 +750,27 @@ def _split(g: Group, texts: list[dict]) -> list[Group]:
     return out
 
 
+def _item_rows(g: Group, texts: list[dict]) -> list[Group]:
+    """The star and the bin at the end of each mail are a row of that mail, not a board of 3 x 2: with "3 rows x 2 columns"
+    and "star x3" the planner could not say whose star it meant (2026-12-22). Only icons the page's code has words for."""
+    called = [tuple(_called(g, r, c) for c in range(g.cols)) for r in range(g.rows)]
+    if g.rows < 2 or not 2 <= g.cols <= 5 or not all(called[0]) or len(set(called[0])) < g.cols or len(set(called)) > 1:
+        return []
+    out = []
+    for r, line in enumerate(g.cells):
+        x, y, h = line[0][0], min(c[1] for c in line), max(c[3] for c in line)
+        beside = [t for t in texts if t["x"] + t["w"] <= x + 4 and x - t["x"] - t["w"] <= 600 and min(y + h, t["y"] + t["h"]) - max(y, t["y"]) >= 0.25 * min(h, t["h"])]
+        if not beside:
+            return []
+        one = Group([line], "icon", g.role, where="next to", anchor=min(beside, key=lambda t: (round(t["y"] / 4), t["x"])))
+        one.elements = {(0, c): v for (k, c), v in g.elements.items() if k == r}
+        out.append(one)
+    return out if len({id(o.anchor) for o in out}) == g.rows else []
+
+
 def groups(cands: list[dict], seen: list[Group]) -> list[Group]:
     """What Windows lists and what the picture shows, together: only what has no name, each with the words beside it."""
+    cands = strips.shared(cands, _role, _name)
     named = _named(cands)
     texts = [c for c in named if _usable_anchor(c)]
     listed = in_table(cands)
@@ -635,9 +783,19 @@ def groups(cands: list[dict], seen: list[Group]) -> list[Group]:
         if sum(said) >= (1 if g.rows == 1 else 0.4 * len(cells)) or any(_overlap(g.box, o.box) for o in listed) or board and g.rows > 1 and g.cols > 1:
             continue
         listed.append(g)
-    out = [one for g in listed for one in _split(g, texts)]
-    for g in out:
-        _anchor(g, texts)
+    out = [one for g in listed for one in (_item_rows(g, texts) or _split(g, texts))]
+    pages = [_box(c) for c in cands if _role(c) == "document" and c.get("w", 0) >= 60 and c.get("h", 0) >= 60]
+    page = max(pages, key=lambda b: b[2] * b[3]) if pages else None
+    own = [t for t in texts if page and _inside(t["x"] + t["w"] / 2, t["y"] + t["h"] / 2, page)]
+    for g in out:  # what stands on a page is never told by the browser's own bar ("below the tab group ...", 2026-12-23)
+        if g.shared or g.anchor is not None:
+            continue
+        here = page and _inside(g.box[0] + g.box[2] / 2, g.box[1] + g.box[3] / 2, page)
+        mine = own if here else texts
+        if g.kind == "icon" and g.rows == 1 and g.cols > 1 and g.elements:  # a field over them has a name too
+            mine = mine + [c for c in named if _role(c) in ("field", "edit", "combobox", "AXTextField") and len(_name(c)) >= 2 and (not here or _inside(c["x"] + c["w"] / 2, c["y"] + c["h"] / 2, page))]
+        _anchor(g, mine)
+    out = strips.join(out, own if page else texts)
     _about(out, texts)
     return sorted(out, key=lambda g: (g.box[1], g.box[0]))
 
@@ -661,8 +819,19 @@ def _ticked(g: Group) -> str:
     return f" (ticked: {', '.join(rows_)})"
 
 
+def _on(g: Group) -> str:
+    """Which of these icons are switched on: Windows says it, or their ground has another colour."""
+    told = {c + 1 for (_, c), v in g.states.items() if v in ("on", "selected")}
+    if told or any(v in ("off", "not selected") for v in g.states.values()):
+        return f" (switched on: {', '.join(f'icon {n}' for n in sorted(told)) or 'none'})"
+    return f" (icon {' and '.join(str(n + 1) for n in sorted(g.lit))} looks switched on)" if g.lit else ""
+
+
 def _listed(same: list[Group]) -> str:
-    return ", ".join(f'"{_short(_name(g.anchor))}"' + (f" ({_short(g.about, 48)})" if g.about else "") for g in same[:6])
+    """The rows by their words. Where there are several, each says for itself which icon is on: 2026-12-23 the options of a
+    route and the buttons of its result were one sentence, "avoid hills" was on, and nothing said so."""
+    each = [_on(g) if len(same) > 1 and g.kind == "icon" and (g.lit or g.states) else "" for g in same]
+    return ", ".join(f'"{_short(_name(g.anchor))}"' + (f" ({_short(g.about, 48)})" if g.about else "") + on for g, on in zip(same[:6], each))
 
 
 def said(found: list[Group]) -> list[str]:
@@ -675,11 +844,19 @@ def said(found: list[Group]) -> list[str]:
         if len(boards) > 1 and g.anchor:
             example += f" {g.where} {_short(_name(g.anchor), 24)}"
         out.append(f'{g.kind}{"es" if g.kind == "box" else "s"} without names, {g.rows} rows x {g.cols} columns{at}: say "{example}"{_ticked(g)}{_colours(g)}{_taken(g)}')
+    for g in [g for g in found if g.shared][:3]:
+        name = _short(g.shared, 24)
+        out.append(f'{g.cols} icons all named "{name}" in a {"row" if abs(g.cells[0][0][1] - g.cells[0][-1][1]) <= 3 else "column"}: say "<what it shows>, icon {min(3, g.cols)} of {name}"{_on(g)}')
     lines: dict[tuple, list[Group]] = {}
     for g in found:
+        if g.shared:
+            continue
         if g.rows == 1 and g.cols > 1 and g.anchor:
             called = tuple(_called(g, 0, c) for c in range(g.cols)) if g.kind == "icon" else ()
             lines.setdefault((g.kind, g.cols, g.where, called if all(called) and len(set(called)) == g.cols <= 8 else ()), []).append(g)
+    bare = [g for g in found if g.kind == "icon" and g.rows == 1 and g.cols > 1 and g.elements and not g.anchor and not g.shared]
+    for g in bare[:2]:  # with no words near them
+        out.append(f'{g.cols} icons without names in a row of their own: say "<what it shows> icon"{_on(g)}')
     for (kind, n, where, called), same in list(lines.items())[:3]:
         names = [_short(_name(g.anchor)) for g in same]
         if called:
@@ -689,7 +866,7 @@ def said(found: list[Group]) -> list[str]:
         what = "what it shows, " if kind == "icon" else ""
         out.append(f'{n} {kind}{"es" if kind == "box" else "s"} without names in a row {where} each of ' * (len(names) > 1)
                    + f'{n} {kind}{"es" if kind == "box" else "s"} without names in a row {where} ' * (len(names) == 1)
-                   + _listed(same) + f': say "{what}{kind} {min(3, n)} {where} {names[0]}"')
+                   + _listed(same) + f': say "{what}{kind} {min(3, n)} {where} {names[0]}"' + (_on(same[0]) if len(same) == 1 and kind == "icon" else ""))
     single = [g for g in found if g.rows == g.cols == 1 and g.anchor]
     if single:
         on = [_short(_name(g.anchor), 24) for g in single if g.states.get((0, 0)) in ("on", "selected")]
@@ -855,13 +1032,20 @@ def pick(want: Want, found: list[Group], cands: list[dict]) -> tuple[Group, int,
         g = boards[0]
         r, c = ((want.row * (g.rows - 1) // 2, want.col * (g.cols - 1) // 2) if want.thirds else (want.row - 1, want.col - 1))
         return (g, r, c) if 0 <= r < g.rows and 0 <= c < g.cols and (r, c) not in g.missing else None
+    named_so = [g for g in found if g.shared and fold(want.beside) in (fold(g.shared), fold(_short(g.shared, 24)))]
+    if len(named_so) == 1 and want.kind in ("count", "icon"):
+        g = named_so[0]
+        return (g, 0, want.col - 1) if want.kind == "icon" or 1 <= want.col <= g.cols else None
     owners = _owner(want.beside, cands)
+    if want.kind in ("count", "icon") and not owners:  # words it stands under may be a field's name, which is no text
+        fields = [g for g in found if g.anchor is not None and not g.shared and g.cols > 1 and g.rows == 1 and fold(want.beside) in (fold(_name(g.anchor)), fold(_short(_name(g.anchor), 24)))]
+        owners = [fields[0].anchor] if len(fields) == 1 else owners
     if want.kind == "box":
         mine = [g for g in found if g.role in ("checkbox", "radio") and g.rows == g.cols == 1]
         hits = {id(g): g for o in owners for g in mine if g.anchor is o or _of(o, mine, cands) is g and min(o["y"] + o["h"], g.box[1] + g.box[3]) > max(o["y"], g.box[1])}
         return (next(iter(hits.values())), 0, 0) if len(hits) == 1 else None
-    lines = [g for g in found if g.rows == 1 and g.cols > 1]
-    hits = {id(g): g for o in owners if (g := _of(o, lines, cands)) is not None}
+    lines = [g for g in found if g.rows == 1 and g.cols > 1 and not g.shared]
+    hits = {id(g): g for g in lines if g.where == "next to" and any(g.anchor is o for o in owners)} or {id(g): g for o in owners if (g := _of(o, lines, cands)) is not None}
     if len(hits) != 1:
         return None
     g = next(iter(hits.values()))
@@ -884,6 +1068,7 @@ class Seen:
     cands: list[dict]
     groups: list[Group]
     ms: float = 0.0
+    rows: list = field(default_factory=list)  # rows.table: words with controls on their line
 
 
 def _region(agent, frame, cands: list[dict]) -> tuple[int, int, int, int]:
@@ -929,6 +1114,10 @@ async def look(agent, frame, cands: list[dict] | None, *, sharp: bool = False) -
 
     try:
         found = await asyncio.to_thread(work)
+        if some := [g for g in found if g.kind == "icon" and g.rows == 1 and g.cols >= 3 and g.elements]:
+            whole = await asyncio.to_thread(pixels, frame.jpeg) if rgb is None else rgb
+            for g in some:
+                g.lit = strips.lit(whole, g, at, scale)
     except Exception:  # noqa: BLE001 - never worth a step
         return None
     return Seen(frame, cands, found, (time.perf_counter() - t0) * 1000)
@@ -936,8 +1125,19 @@ async def look(agent, frame, cands: list[dict] | None, *, sharp: bool = False) -
 
 async def names(agent, frame, cands: list[dict] | None) -> list[str]:
     """What to tell the planner about them, and what is remembered for its next lines."""
-    agent._shapes = await look(agent, frame, cands) if cands else None
-    return said(agent._shapes.groups) if agent._shapes else []
+    from . import rows as lists
+
+    cands = lists.clean(cands) if cands else cands
+    seen = agent._shapes = agent._told_shapes = await look(agent, frame, cands) if cands else None
+    if not seen:
+        return []
+    try:
+        told, spoken = lists.told(await asyncio.to_thread(lambda: lists.table(cands, _gray(frame))))
+    except Exception:  # noqa: BLE001 - never worth a step
+        told, spoken = [], set()
+    # The icons of a list are told by the words of their row, not as a board.
+    rest = [g for g in seen.groups if not g.elements or sum(id(e) in spoken for e in g.elements.values()) < 0.6 * len(g.elements)]
+    return said(rest) + told
 
 
 def _gray(frame) -> np.ndarray:
@@ -971,8 +1171,10 @@ def still(before, now, g: Group) -> bool:
 
 def _called(g: Group, r: int, c: int) -> str:
     """What the page's own code calls this icon ("reply", "trash"): the client gives nameless ones the words of their class."""
+    from .resolve import own_part
+
     el = g.elements.get((r, c)) or {}
-    return fold(str(el.get("id") or "")) if not _name(el) else ""
+    return fold(own_part(str(el.get("id") or ""))) if not _name(el) else ""
 
 
 def _by_class(g: Group, what: str) -> int:
@@ -991,6 +1193,24 @@ def others_row(agent, target: str, x: float, y: float) -> bool:
     owners = _owner(want.beside, seen.cands)
     row = next((g for g in seen.groups if g.kind == "icon" and g.rows == 1 and g.cols > 1 and _inside(x, y, g.box)), None)
     return bool(row and owners and row.anchor is not None and all(row.anchor is not o and abs(row.anchor["y"] - o["y"]) > 4 for o in owners))
+
+
+def further_down(target: str, cands: list[dict] | None, known) -> str:
+    """The words of `share next to Mattis amet.` when the screen does not show them now, but the page's text or an earlier
+    screen did (`known`). "": they are here, or nobody knows them. The click model points at the same icon of another post,
+    and that one was answered (2026-12-22)."""
+    want = parse(target)
+    if want is None or want.kind == "board" or not cands or _owner(want.beside, cands):
+        return ""
+    said = _ITEM.sub("", _ITEM.sub("", fold(want.beside))).strip(" '\".")
+    if len(said) < 4 or re.fullmatch(r"\s*(?:the|its|their|his|her)\s+[^\W\d_]+", want.beside):
+        return ""  # "white area below the name" tells where, it names no item (a list had the heading "Name", 2026-12-23)
+    for line in known:
+        line = " ".join(str(line).split())
+        plain = fold(line).strip(" .")
+        if plain == said or len(said) >= 12 and len(plain) <= 200 and (plain.startswith(said) or said.startswith(plain) and len(plain) >= 12):
+            return line
+    return ""
 
 
 async def _own_row(agent, want: Want, seen: Seen):
@@ -1015,39 +1235,282 @@ async def _own_row(agent, want: Want, seen: Seen):
     return seen, None
 
 
-async def _which(agent, frame, g: Group, what: str) -> int:
-    """Which icon of this row is the "heart"? The click model is shown the row alone, enlarged, and has to point into one. -1: not sure."""
+SIDE, GAP = 96, 64  # of an icon in the picture the click model gets
+
+
+PER = 5  # beside each other; a longer row goes on below
+
+
+def _wide(n: int) -> int:
+    return n if n <= 7 else PER
+
+
+def apart(im: Image.Image, boxes: list[Box]) -> Image.Image:
+    """These places of a picture side by side, enlarged and well apart. Of four small icons in a strip as it stands on the page
+    the click model often took the neighbour: 19 of 25 right, and 24 of 25 this way; 56 and 59 of 70 on other pages (2026-12-23)."""
+    x, y = boxes[0][:2]
+    ground = im.getpixel((min(im.width - 1, max(0, int(x) - 2)), min(im.height - 1, max(0, int(y) - 2))))
+    per = _wide(len(boxes))
+    out = Image.new("RGB", (GAP + per * (SIDE + GAP), GAP + -(-len(boxes) // per) * (SIDE + GAP)), ground)
+    for i, (x, y, w, h) in enumerate(boxes):
+        s, cx, cy = max(w, h, 2), x + w / 2, y + h / 2
+        out.paste(im.crop((int(cx - s / 2), int(cy - s / 2), int(cx + s / 2) + 1, int(cy + s / 2) + 1)).resize((SIDE, SIDE), Image.Resampling.BICUBIC),
+                  (GAP + i % per * (SIDE + GAP), GAP + i // per * (SIDE + GAP)))
+    return out
+
+
+SLOW_S = 15
+
+
+async def patient(agent, once, limit: float):
+    """What `once()` answers, asked a second time when the click model was only too late: 2026-12-23, beside another run on the
+    same server, "swap" and "highlight" were not found, and nobody could tell a late answer from "it is not there". None: no
+    answer. Each is counted for the trace: late, again (the second time brought it), failed. A server that was late twice
+    running is not asked twice for the next while: a step makes several looks, and each would wait double."""
+    import httpx
+
+    n = agent.__dict__.setdefault("_looks", Counter())
+    for go in (0, 1) if time.monotonic() >= agent.__dict__.get("_looks_slow_until", 0) else (0,):
+        if (rest := strips.left(agent)) < 0.1:
+            n["cut"] += 1  # the time for this name is up
+            return None
+        try:
+            async with asyncio.timeout(min(limit, rest)):
+                got = await once()
+            n["again"] += go
+            return got
+        except (TimeoutError, httpx.TimeoutException):
+            n["late"] += 1
+        except Exception:  # noqa: BLE001 - no server, a broken answer: the same again would not help
+            n["failed"] += 1
+            return None
+    agent.__dict__["_looks_slow_until"] = time.monotonic() + SLOW_S
+    return None
+
+
+def looks_made(agent) -> dict:
+    """The looks since the last time this was asked, for the trace: yes, no, unsure, spot, nothing, late, again, failed, known (not asked again)."""
+    n = agent.__dict__.pop("_looks", None)
+    return {k: v for k, v in (n or {}).items() if v}
+
+
+def _count(agent, what: str) -> None:
+    agent.__dict__.setdefault("_looks", Counter())[what] += 1
+
+
+async def look_at(agent, frame, box: Box, margin: float, what: str, cells: list[Box] | None = None) -> tuple[float, float] | None:
+    """Where in this part of the frame that is, in frame pixels: the click model is shown the part alone, enlarged. None: not told.
+    `cells`: only these places of it, one beside the other; then the middle of one of them."""
     from . import swoop
 
     grounder = getattr(agent.resolver, "grounder", None)
     if getattr(grounder, "kind", "") not in ("minicpm", "planner") or "capture.crop" not in getattr(agent.s, "capabilities", ()):
-        return -1
-    x, y, w, h = g.box
-    m = max(g.cells[0][0][2:]) * 0.8
+        return None
+    (x, y, w, h), m = box, margin
     x0, y0, x1, y1 = max(0, int(x - m)), max(0, int(y - m)), min(frame.width, int(x + w + m) + 1), min(frame.height, int(y + h + m) + 1)
-    try:
-        import httpx
+    import httpx
 
-        if grounder.kind == "planner":
-            grounder = await grounder.sight()
-        limit = 8 if grounder.kind == "planner" else 3
-        async with asyncio.timeout(limit):
-            part = await agent.s.capture_crop(frame, (x0, y0, x1 - x0, y1 - y0))
-            if part is None:
-                return -1
+    async def once():
+        eyes = await grounder.sight() if grounder.kind == "planner" else grounder
+        part = await agent.s.capture_crop(frame, (x0, y0, x1 - x0, y1 - y0))
+        if part is None:
+            return None
+        if cells:
+            k, z = part.size[0] / frame.width, part.image.width / part.rect[2]
+            image = apart(part.image.convert("RGB"), [((cx * k - part.rect[0]) * z, (cy * k - part.rect[1]) * z, cw * k * z, ch * k * z) for cx, cy, cw, ch in cells])
+        else:
             k = max(1.0, min(4.0, 720 / part.image.width))
             image = part.image.resize((round(part.image.width * k), round(part.image.height * k)), Image.Resampling.LANCZOS)
-            async with httpx.AsyncClient(base_url=grounder.url, timeout=limit, transport=grounder.transport, trust_env=False) as client:
-                if grounder.kind == "planner":
-                    p = await swoop.planner_look(client, image, what, grounder.way)
-                else:
-                    body = swoop.minicpm_body(image, what, detail=True, use_lora=await swoop._has_lora(client))
-                    p, _ = await swoop.minicpm_look(client, body)
-    except Exception:  # noqa: BLE001 - then in the way it was always done
-        return -1
+        async with httpx.AsyncClient(base_url=eyes.url, timeout=limit, transport=eyes.transport, trust_env=False) as client:
+            if grounder.kind == "planner":
+                p = await swoop.planner_look(client, image, what, eyes.way)
+            else:
+                p, _ = await swoop.minicpm_look(client, swoop.minicpm_body(image, what, detail=True, use_lora=await swoop._has_lora(client)))
+        _count(agent, "spot" if p else "nothing")
+        return part, image, p
+
+    limit = 8 if grounder.kind == "planner" else 3
+    if (got := await patient(agent, once, limit)) is None:
+        return None
+    part, image, p = got
     if not p:
-        return -1
+        return None
+    if cells:
+        per = _wide(len(cells))
+        col, row = (max(0, int((v * n - GAP / 2) // (SIDE + GAP))) for v, n in zip(p, image.size))
+        cx, cy, cw, ch = cells[min(len(cells) - 1, row * per + min(per - 1, col))]
+        return cx + cw / 2, cy + ch / 2
     px, py = (v * n for v, n in zip(part.project(*p), (frame.width, frame.height)))
+    return px, py
+
+
+LOOK_S = 2.5
+YES = 0.5  # an icon is clicked for what it shows from here on. 2026-12-23: "not plainly wrong" was enough, and "link" clicked undo
+_ARTICLE = re.compile(r"\b(?:the|icon|button|btn|symbol|small|little|sign)\b|^\s*an?\s", re.I)
+
+
+async def _dots(frame, boxes: list[Box]) -> list[int]:
+    """Which of these icons are the three dots of a menu."""
+    try:
+        return dots.of(await asyncio.to_thread(_gray, frame), boxes)
+    except Exception:  # noqa: BLE001 - no picture: then it is looked at as any other
+        return []
+
+
+async def shows(agent, frame, box: Box, what: str, brief: bool = False) -> tuple[float | None, str]:
+    """(how likely this one icon shows `what`, and when it plainly does not, what it shows instead). None: not known. A row with
+    one icon was clicked whatever was asked for, and that icon may be the bin."""
+    import httpx
+
+    from . import grammars, swoop
+
+    grounder = getattr(agent.resolver, "grounder", None)
+    words = " ".join(_ARTICLE.sub(" ", what).split()).strip(" ,.")
+    if not words or getattr(grounder, "kind", "") != "minicpm" or "capture.crop" not in getattr(agent.s, "capabilities", ()):
+        return None, ""
+    if dots.asked(words) and await _dots(frame, [box]):
+        _count(agent, "yes")
+        return 1.0, ""
+    answered: list[float | None] = []
+
+    async def once():
+        image = await _alone(agent, frame, box)
+        if image is None:
+            return None, ""
+        async with httpx.AsyncClient(base_url=grounder.url, timeout=LOOK_S, transport=grounder.transport, trust_env=False) as client:
+            lora = await swoop._has_lora(client)
+            body = {**swoop.minicpm_request([image], f"Does this icon show: {words}? Answer yes or no.", grammars.CHECK, 3, scores=True, use_lora=lora), "top_logprobs": 5}
+            p = await _asked(agent, client, body, yes)
+            answered[:] = [p]
+            _count(agent, "unsure" if p is None else "yes" if p >= YES else "no" if p < 0.03 else "unsure")
+            if brief or p is None or p >= YES:
+                return p, ""
+            try:  # what it shows instead is only for the planner to read: the "no" stands without it
+                return p, await _open_question(agent, client, image, lora)
+            except Exception:  # noqa: BLE001
+                return p, ""
+
+    return await patient(agent, once, LOOK_S) or (answered[0] if answered else None, "")
+
+
+def _few(said: str) -> str:
+    said = " ".join(re.findall(r"[^\W\d_]+", said)[:3])[:30]
+    return "" if fold(said) in ("none", "nothing", "icon", "unknown") else said
+
+
+async def describe(agent, frame, box: Box) -> str:
+    """What this one icon seems to show, in one to three words. "": not told. A text for the planner and the gate, no more."""
+    import httpx
+
+    from . import swoop
+
+    grounder = getattr(agent.resolver, "grounder", None)
+    if getattr(grounder, "kind", "") != "minicpm" or "capture.crop" not in getattr(agent.s, "capabilities", ()):
+        return ""
+    if await _dots(frame, [box]):
+        return dots.NAME
+
+    async def once():
+        image = await _alone(agent, frame, box)
+        if image is None:
+            return ""
+        async with httpx.AsyncClient(base_url=grounder.url, timeout=LOOK_S, transport=grounder.transport, trust_env=False) as client:
+            return await _open_question(agent, client, image, await swoop._has_lora(client))
+
+    return await patient(agent, once, LOOK_S) or ""
+
+
+async def _alone(agent, frame, box: Box):
+    """This icon alone, enlarged, for the click model."""
+    from . import swoop
+
+    x, y, w, h = box
+    part = await agent.s.capture_crop(frame, (max(0, int(x) - 3), max(0, int(y) - 3), int(w) + 7, int(h) + 7))
+    if part is None:
+        return None
+    k, z = part.size[0] / frame.width, part.image.width / part.rect[2]
+    return swoop.minicpm_image(apart(part.image.convert("RGB"), [((x * k - part.rect[0]) * z, (y * k - part.rect[1]) * z, w * k * z, h * k * z)]), detail=True)
+
+
+KNOWN = 500  # answers kept
+
+
+async def _asked(agent, client, body: dict, read):
+    """The answer to this very request, `read` from the model's choice. The picture in it is the icon as it is right now, so one
+    that looks different in a single pixel is asked about anew; for the same pixels the model, which draws no lots, says the same
+    again. 2026-12-23: 240 of 347 clicks on numbered icons were on one clicked before ("move up", six times), and each waited
+    0.65 s for the same three answers. No answer is never kept."""
+    known = agent.__dict__.setdefault("_icons_known", {})
+    key = hashlib.sha256(json.dumps([str(client.base_url), body], sort_keys=True).encode()).digest()
+    if key in known:
+        _count(agent, "known")
+        return known[key]
+    r = await client.post("/chat/completions", json=body)
+    r.raise_for_status()
+    got = read(r.json()["choices"][0])
+    if got not in (None, ""):
+        if len(known) >= KNOWN:
+            known.clear()
+        known[key] = got
+    return got
+
+
+async def _open_question(agent, client, image, lora: bool) -> str:
+    from . import swoop
+
+    body = swoop.minicpm_request([image], "What does this icon show? Answer in one to three words.", None, 12, use_lora=lora)
+    body.pop("grammar", None)
+    return await _asked(agent, client, body, lambda choice: _few(choice["message"].get("content") or ""))
+
+
+def yes(choice: dict) -> float | None:
+    """How likely the answer is yes, by the first word's scores."""
+    import math
+
+    first = next(iter((choice.get("logprobs") or {}).get("content") or []), None)
+    if not first:
+        return None
+    a = b = 0.0
+    for e in first.get("top_logprobs") or [first]:
+        word, p = str(e.get("token") or "").strip().lower(), math.exp(e["logprob"])
+        a, b = a + p * bool(word and "yes".startswith(word)), b + p * bool(word and "no".startswith(word))
+    return a / (a + b) if a + b > 0 else None
+
+
+def _sighted(agent) -> bool:
+    """Somebody can say how sure it is that an icon shows something."""
+    return getattr(getattr(agent.resolver, "grounder", None), "kind", "") == "minicpm" and "capture.crop" in getattr(agent.s, "capabilities", ())
+
+
+async def _choose(agent, frame, g: Group, what: str, not_this: int = -1) -> int:
+    """The icon of this row that shows it: cut apart first, then the row as it stands on the page, and each choice is looked at
+    alone before it counts. -1: none does."""
+    way = bool(g.elements) and strips.names_a_way(what)
+    if way and (c := await strips.one_by_one(agent, frame, g.cells[0], what)) >= 0:
+        return c
+    if dots.asked(what) and (same := await _dots(frame, g.cells[0])):
+        return same[0] if len(same) == 1 else -1  # one for each of several items: which is not for the click model to say
+    tried = {not_this}
+    for cut in (True, False) if len(g.elements) == g.cols <= 40 else (False,):
+        c = await _which(agent, frame, g, what, cut)
+        if c in tried or c < 0:
+            continue
+        tried.add(c)
+        p, _ = await shows(agent, frame, g.cells[0][c], what, brief=True)
+        if p is not None and p >= YES or p is None and not _sighted(agent):  # the planner's own eyes give no share
+            return c
+    return await strips.one_by_one(agent, frame, g.cells[0], what) if g.elements and not way else -1
+
+
+async def _which(agent, frame, g: Group, what: str, cut: bool = True) -> int:
+    """Which icon of this row is the "heart"? It has to point into one. -1: not sure."""
+    if cut and len(g.elements) == g.cols <= 40:  # Windows tells their places: each alone
+        if (at := await look_at(agent, frame, g.box, 2, what, g.cells[0])) is not None:
+            return min(range(g.cols), key=lambda c: abs(g.at(0, c)[0] - at[0]) + abs(g.at(0, c)[1] - at[1]))
+        return -1
+    if (at := await look_at(agent, frame, g.box, max(g.cells[0][0][2:]) * 0.8, what)) is None:
+        return -1
+    px, py = at
     hits = [c for c, (cx, cy, cw, ch) in enumerate(g.cells[0]) if cx - 0.2 * cw <= px <= cx + 1.2 * cw and cy - 0.3 * ch <= py <= cy + 1.3 * ch]
     return hits[0] if len(hits) == 1 else -1
 
@@ -1107,16 +1570,111 @@ async def _swatch(agent, target: str):
     return Found(*g.at(r, c), target, "shapes", 0, source=frame)
 
 
+def _taken_since(told: Seen | None, frame, g: Group, r: int, c: int) -> bool:
+    """Was this square empty when the planner looked, and is something in it now? Three moves were written in one reply, and
+    the other player answered in between (2026-12-22)."""
+    if not told or told.frame is frame or (told.frame.width, told.frame.height) != (frame.width, frame.height):
+        return False
+    was = next((o for o in told.groups if (o.rows, o.cols) == (g.rows, g.cols) and abs(o.box[0] - g.box[0]) <= 6 and abs(o.box[1] - g.box[1]) <= 6), None)
+    if not was or not was.closed or was.states or (r, c) not in was.fills or (r, c) in was.holds:
+        return False
+    x, y, w, h = was.cells[r][c]
+    part = slice(int(y + 0.1 * h), int(y + 0.9 * h)), slice(int(x + 0.1 * w), int(x + 0.9 * w))
+    a, b = _gray(told.frame)[part].astype(np.int16), _gray(frame)[part].astype(np.int16)
+    # Something drawn in it, not another ground for the whole square: that is only the mouse over it, or a mark.
+    drawn = np.abs(b - np.median(b)) > 60
+    return bool(a.size and drawn.mean() > 0.04 and (np.abs(a - b) > 60).mean() > 0.04)
+
+
+SCREEN_S = 1.2  # what the look at the whole screen needs after that
+TRIES = 3  # times the click model points among nameless icons, each time without those that do not show it
+
+
+async def _loose(agent, target: str):
+    """"swap icon", "bold button in the toolbar": looked for among the page's nameless icons alone. None: said in another way,
+    something has that name, or none of them plainly shows it."""
+    from . import rows as lists
+    from .resolve import Found, mac_roles, match_ax
+
+    what, r = strips.wanted(target), agent.resolver
+    if not what or getattr(r, "ax_query", None) is None or getattr(getattr(r, "grounder", None), "kind", "") != "minicpm":
+        return None
+    t0, ring = time.perf_counter(), agent.s.ring
+    kept = getattr(r, "_take_prefetched", lambda: None)()
+    frame, changes = ring.newest(), getattr(ring, "changes", 0)
+    try:
+        cands = kept[0] if kept else await r.ax_query()
+    except Exception:  # noqa: BLE001
+        return None
+    if not cands or frame is None:
+        return None
+    if hasattr(r, "prefetch"):
+        r.prefetch(cands if kept or getattr(ring, "changes", 0) == changes else None, source=frame)  # for whoever looks next
+    cands = lists.clean(cands)
+    words = {w for w in re.findall(r"\w{3,}", fold(what))}
+    if match_ax(target, mac_roles(cands)) or any(words and words <= set(re.findall(r"\w+", fold(f"{_name(c)} {c.get('help') or ''}"))) for c in cands if _role(c) not in ("text", "heading")):
+        return None
+    rows_ = await asyncio.to_thread(lambda: lists.table(cands, _gray(frame)))
+    some = strips.loose(cands, {(c["x"], c["y"]) for o in rows_ if len(o.run) > 1 for c in o.controls})
+    if not 1 <= len(some) <= 40:
+        return None
+    if dots.asked(what) and not re.search(r",|\b(?:in|on|at|of|from)\b", target) and len(same := await _dots(frame, [_box(c) for c in some])) > 1:
+        r.several = f'{len(same)} icons here are three dots, and nothing was clicked. Say whose: click @"three dots icon next to <the words of the item>"'
+        return None
+    x0, y0 = min(c["x"] for c in some), min(c["y"] for c in some)
+    box = x0, y0, max(c["x"] + c["w"] for c in some) - x0, max(c["y"] + c["h"] for c in some) - y0
+    boxes = [_box(c) for c in some]
+    way = strips.names_a_way(what)
+    n = await strips.one_by_one(agent, frame, boxes, what) if way else -1
+    hit = some[n] if n >= 0 else None
+    left = list(some)
+    while hit is None and left and len(some) - len(left) < TRIES and (at := await look_at(agent, frame, box, 2, target, [_box(c) for c in left])) is not None:
+        spot = min(left, key=lambda c: abs(c["x"] + c["w"] / 2 - at[0]) + abs(c["y"] + c["h"] / 2 - at[1]))
+        p, _ = await shows(agent, frame, _box(spot), what, brief=True)
+        if p is None:
+            break
+        hit = spot if p >= YES else None
+        left.remove(spot)
+    if hit is None:
+        n = -1 if way else await strips.one_by_one(agent, frame, boxes, what)
+        if n < 0:
+            if strips.left(agent) < SCREEN_S:
+                from . import marks
+
+                r.several = strips.out_of_time(what, len(boxes)) + marks.hint(agent)
+            return None  # it is not among them: then on the whole screen, as ever
+        hit = some[n]
+    if (sees := await strips.really(agent, frame, _box(hit))) is None:
+        r.several = strips.NO_ANSWER
+        return None
+    el = mac_roles([hit])[0]
+    return Found(int(hit["x"] + hit["w"] / 2), int(hit["y"] + hit["h"] / 2), target, "ax", (time.perf_counter() - t0) * 1000, 1.0, el.get("role", ""), source=frame, element=el, shows=sees)
+
+
 async def find(agent, target: str, *, uia_only: bool = False):
+    """See `_find`. A bare "icon 3 under ..." that is in no row we know is refused: on the whole screen it would be a guess."""
+    before = getattr(agent.resolver, "several", "")
+    hit = await _find(agent, target, uia_only=uia_only)
+    if hit is None and unsaid(target) and getattr(agent.resolver, "several", "") == before and not getattr(agent, "_only_points", False):
+        agent.resolver.several = f"{target!r}: {NOT_SAID}"
+    return hit
+
+
+async def _find(agent, target: str, *, uia_only: bool = False):
     """The place of a nameless thing the target names by its row and column or by the words beside it, on the screen as it
     is now. None: it is not said that way, not there, or not certain."""
     from .resolve import Found, mac_roles, match_ax
 
-    want = parse(target)
+    known = getattr(agent, "_shapes", None)
+    told = strips.told(target, known.groups) if isinstance(known, Seen) else None
+    want = told or parse(target)
     if want is None and not uia_only and (there := await _swatch(agent, target)) is not None:
         return there
-    if want is None or unsaid(target):
+    if not uia_only and told is None and (there := await _loose(agent, target)) is not None:
+        return there
+    if want is None:
         return None
+    bare = want.kind == "count" and want.noun in ("icon", "button", "symbol") and not re.sub(_WORDS, "", want.icon)  # only a number
     t0, r = time.perf_counter(), agent.resolver
     frame = agent.s.ring.newest()
     if frame is None or getattr(r, "ax_query", None) is None:
@@ -1147,13 +1705,37 @@ async def find(agent, target: str, *, uia_only: bool = False):
             return None
         agent._shapes = seen
     said_so = fold(target)
-    if any(fold(_name(c)) == said_so for c in seen.cands) or want.kind == "icon" and _says_icon(match_ax(target, mac_roles(seen.cands)), want.icon):
+    if any(fold(_name(c)) == said_so or want.kind == "icon" and _role(c) in ("button", "link", "menuitem") and fold(_name(c)) == fold(want.icon) for c in seen.cands) or want.kind == "icon" and _says_icon(match_ax(target, mac_roles(seen.cands)), want.icon):
         return None  # it has that name after all
     g, row, col = hit
+    if want.kind == "board" and await asyncio.to_thread(_taken_since, getattr(agent, "_told_shapes", None), frame, g, row, col):
+        r.several = f"row {row + 1} column {col + 1} is not empty any more: something came there after you looked. Nothing was clicked: look at the board as it is now"
+        return None
+    sees = "" if bare or g.kind != "icon" else want.icon
     if col < 0:
         col = _by_class(g, want.icon)
-    if col < 0 and not uia_only:
-        col = await _which(agent, frame, g, want.icon)
+    if g.kind == "icon" and not uia_only and (col < 0 or _by_class(g, want.icon) != col):
+        sighted = _sighted(agent)
+        if bare:
+            # By its number alone: it is looked at first, so that a bin is asked about like any other way to delete.
+            sees = await strips.really(agent, frame, g.cells[row][col]) if sighted else ""
+            if not sees and not getattr(agent, "_only_points", False):
+                r.several = f"{target!r}: {NOT_SAID}"
+                return None
+        elif want.kind == "count":
+            # Counted by eye: the number is right when that icon shows what was said, else the one that does is meant.
+            p, _ = await shows(agent, frame, g.cells[row][col], want.icon)
+            if p is not None and p < YES:
+                col = await _choose(agent, frame, g, want.icon, not_this=col)
+        else:
+            col = await _choose(agent, frame, g, want.icon)
+        if col < 0:
+            if sighted and g.elements:
+                r.several = await strips.refusal(agent, frame, g, want.icon)
+            return None
+        if sighted and not bare and (sees := await strips.really(agent, frame, g.cells[row][col])) is None:
+            r.several = strips.NO_ANSWER
+            return None
     if col < 0 or uia_only and (row, col) not in g.elements:
         return None
     el = g.elements.get((row, col))
@@ -1161,5 +1743,5 @@ async def find(agent, target: str, *, uia_only: bool = False):
         return None
     x, y = g.at(row, col)
     el = mac_roles([el])[0] if el is not None else None
-    return Found(x, y, target, "ax" if el else "shapes", (time.perf_counter() - t0) * 1000, 1.0, (el or {}).get("role", ""), source=frame, element=el)
+    return Found(x, y, target, "ax" if el else "shapes", (time.perf_counter() - t0) * 1000, 1.0, (el or {}).get("role", ""), source=frame, element=el, shows=sees)
 

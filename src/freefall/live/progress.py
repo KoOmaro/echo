@@ -125,6 +125,7 @@ class Try:
         return quoted(m[1], 60) if m and self.kind != "drag" else self.asked[:90]
 
 
+_MOVES_ON = re.compile(r"press\s+(?:left|right|up|down|page\s?up|page\s?down)$", re.I)
 _LOOKS = re.compile(r"\s*(?:wait|read|remember|plan|check|note\.|inspect|file\.(?:list|read|find)|web\.read|pc\.info)\b", re.I)
 
 
@@ -268,7 +269,7 @@ class Progress:
             return t.effect
         t.effect = "moved" if effect.get("changed") else "dead"
         t.near = effect.get("near_point") is not False
-        if t.effect == "moved" and after is not None and not effect.get("state") and not effect.get("text"):
+        if t.effect == "moved" and after is not None and not any(map(effect.get, ("state", "text", "colour"))):
             self._measure(t, before, after)
         return t.effect
 
@@ -464,16 +465,38 @@ class Progress:
                 if not all(self._alike(x.after, y.before) for x, y in zip(t[-2 * k:], t[-2 * k + 1:])):
                     continue  # something else was done in between (a form was filled in): no round
                 first = t[-2 * k].before
+                if self._number_moved(first, t[-1]):
+                    continue
                 if (k > 1 or t[-1].kind == "click") and self._alike(first, t[-1].after) and (k == 1 or self._alike(first, t[-k].before)):
                     return k
         return 0
 
-    def may_repeat(self, lines, once=lambda text: False) -> bool:
+    @staticmethod
+    def _number_moved(before, last) -> bool:
+        """60 that became 70 beside the button is a few pixels: two clicks on "more" were told as "the screen is as it was
+        before", and the planner went another way (2026-12-23)."""
+        now = last.after
+        if before is None or now is None or not last.points or (before.width, before.height) != (now.width, now.height):
+            return False
+        x, y = last.points[0]
+        box = max(0, x - 120), max(0, y - 40), min(now.width, x + 121), min(now.height, y + 41)
+        try:
+            with Image.open(BytesIO(before.jpeg)) as a, Image.open(BytesIO(now.jpeg)) as b:
+                diff = ImageChops.difference(a.convert("L").crop(box), b.convert("L").crop(box)).point(lambda v: 255 if v >= 50 else 0)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            return False
+        diff.paste(0, (x - box[0] - 16, y - box[1] - 16, x - box[0] + 17, y - box[1] + 17))  # the button itself, under the pointer
+        at = diff.getbbox()
+        return bool(at) and at[2] - at[0] >= 4 and at[3] - at[1] >= 4 and diff.histogram()[255] >= 8
+
+    def may_repeat(self, lines, once=lambda text: False, then=None, now=None) -> bool:
         """The same lines once more: fine when each click of them changed something at its last run and did not just undo the
         one before (next month, +, scrolling). `once` knows by its words what must not happen twice: the asked ones and those
         of what is really there; a click on something without a name is not repeated either."""
         last = [t for t in self.tries if t.step == self.step - 1]
         asked = [ln.strip() for ln in lines if not _LOOKS.match(ln)]
+        if asked and all(map(_MOVES_ON.match, asked)):  # the next picture, one row further: fine as long as it gets somewhere
+            return bool(last) and [t.asked for t in last] == asked and None not in (then, now) and not self._alike(then, now)
         return (bool(asked) and [t.asked for t in last] == asked and all(t.effect == "moved" for t in last)
                 and not any(once(t.asked) or once(t.where) or (t.guessed and not t.where) for t in last)
                 and not self._round())

@@ -19,6 +19,9 @@ recipes   {"goal": "...", "needs": "...", "steps": [{"do": "...", "check": "..."
 Every entry has "status" (unverified, seen, verified, refuted), "from" (docs, explorer, use) and, once tried,
 "langs": the display languages it was tried in. "seen" is a link whose controls are there while nobody pressed the last
 one. Only verified entries reach a planner, and facts marked safe_unverified (true in every language and version).
+
+A fact with "documented": "2026-12-23" had its main point on the page in "url", one of the program's own maker, on that
+day; side remarks in it may be the author's. It says nothing about a try on a PC, so "status" stays as it is.
 """
 from __future__ import annotations
 
@@ -337,6 +340,8 @@ def problems(data: Any, *, private: Iterable[str] = ()) -> tuple[list[str], list
             err.append(f"{where}: {len(text)} characters, at most {MAX_FACT}")
         if _COMMAND.search(text):
             err.append(f"{where}: written as a command line; say it in words (a small model copies command text)")
+        if "documented" in f and not (re.fullmatch(r"\d{4}-\d\d-\d\d", str(f["documented"])) and str(f.get("url", "")).startswith("https://")):
+            err.append(f"{where}: documented must be a day such as 2026-12-23, beside the https address of the maker's page in url")
         if f.get("screen") and f["screen"] not in screens:
             warn.append(f"{where}: screen {f['screen']!r} is not one of the screens")
         if f.get("safe_unverified") and (said := _names_in(text, screens, links)):

@@ -200,9 +200,10 @@
    "from": "docs"
   },
   {
-   "text": "Changing the way of working starts with an empty memory; a new job is best begun in a new chat with Ctrl+N.",
+   "text": "Switching the agent's mode starts with an empty memory: tell it again what it must know.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.grok.com/build/agents-window/help/ai-features/agent"
   },
   {
    "text": "Ctrl and slash changes the AI model; dearer models use up the plan faster.",
@@ -344,7 +345,7 @@
    "from": "docs"
   },
   {
-   "text": "Old versions stop working: from 14 January 2027 at least 3.24 is needed. Ctrl+Shift+P, then Attempt Update.",
+   "text": "Old versions can be blocked from use. To update: Ctrl+Shift+P, then Attempt Update.",
    "status": "unverified",
    "from": "docs"
   },

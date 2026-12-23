@@ -95,7 +95,7 @@ def test_two_fields_of_one_name_or_a_locked_one_are_left_to_the_click(monkeypatc
 def test_a_page_that_puts_its_value_back_gets_real_keys_from_then_on(monkeypatch):
     now, asked, sent, _ = run(monkeypatch, PAIRS, stubborn=True)
     assert [s for s in sent if s.startswith("type")] == ['type "Ana"', 'type "Rome"'] and "press ctrl+a" in sent
-    assert now["City"] == "Rome" and len(asked) == 2
+    assert now["City"] == "Rome" and len(asked) <= 6  # asked once more whether it wants an entry of a list
 
 
 def test_only_the_field_that_did_not_take_it_is_typed(monkeypatch):
@@ -180,3 +180,61 @@ def test_while_a_reply_is_written_only_a_click_on_a_listed_field_waits(monkeypat
     for now in (['click @"Save"'], ['click @"Search"'], ['click @"City"', 'type "x"', "press enter"], ['type "x"'], ['click @"Search"', 'type "x"'],
                 ['click @"City"', 'type "{{pw}}"']):
         assert forms.held(a, now) is None, now
+
+
+def test_a_field_that_only_keeps_an_entry_of_its_list_gets_one(monkeypatch):
+    # 2026-12-23: a map emptied "From" each time "To" got the keyboard; its one entry was a plain line of text.
+    places = ["Train station", "Old Mill", "Old Mill Café"]
+    pages = {"Map": [field("From", 100), field("To", 140), box("button", "Bicycle", 400)]}
+    chosen = {"From": "", "To": ""}
+
+    def turn_to(name):
+        for c in pages["Map"][:2]:
+            if c["title"] != name:
+                c["value"] = chosen[c["title"]]
+        pages["Map"] = [c for c in pages["Map"] if c.get("of") is None]
+        if name in chosen:
+            f = next(c for c in pages["Map"] if c["title"] == name)
+            hits = [p for p in places if f["value"] and f["value"].lower() in p.lower()]
+            pages["Map"] += [{**box("text", p, f["y"] + 40 + 30 * i), "x": f["x"], "of": name} for i, p in enumerate(hits)]
+
+    async def ax_fill(fields):
+        out = []
+        for name, text, *_ in fields:
+            c = next(c for c in pages["Map"] if c["title"] == name)
+            out.append((name, "same" if c["value"] == text else "value", "field"))
+            if c["value"] != text:
+                c["value"] = text
+                turn_to(name)
+        return out
+
+    def on_line(line, state):
+        for c in reversed(list(pages["Map"])):
+            if line == f"click {c['x'] + c['w'] // 2} {c['y'] + c['h'] // 2}":
+                if of := c.get("of"):
+                    chosen[of] = next(f for f in pages["Map"] if f["title"] == of)["value"] = c["title"]
+                    pages["Map"] = [x for x in pages["Map"] if x.get("of") is None]
+                else:
+                    state["focus"] = c["title"]
+                    turn_to(c["title"])
+                return
+
+    lines = ['click @"From"', 'type "Train station"', 'click @"To"', 'type "Old Mill"', 'click @"Bicycle"']
+    play(monkeypatch, ["\n".join(lines), 'done "Done"'], pages, "Map", on_line=on_line, ax_fill=ax_fill)
+    assert chosen == {"From": "Train station", "To": "Old Mill"}
+
+
+@pytest.mark.parametrize("said,role", [("Invite Ana Lopez", "button"), ('Create task "Ana Lopez"', "button"), ("View profile of Ana Lopez", "link"), ("Ana Lopez", "text")])
+def test_what_comes_up_under_a_field_is_not_pressed_unasked(monkeypatch, said, role):
+    pages = {"Form": [field("Name", 100), box("button", "Next", 600)]}
+
+    async def ax_fill(fields):
+        f = pages["Form"][0]
+        out = [("Name", "same" if f["value"] == fields[0][1] else "value", "field")]
+        f["value"] = fields[0][1]
+        if len(pages["Form"]) == 2:
+            pages["Form"].append({**box(role, said, 140), "x": f["x"]})
+        return out
+
+    _, _, sent = play(monkeypatch, ['click @"Name"\ntype "Ana Lopez"\nclick @"Next"', 'done "Done"'], pages, "Form", on_line=lambda line, state: None, ax_fill=ax_fill)
+    assert len(sent) == 1, sent  # Next

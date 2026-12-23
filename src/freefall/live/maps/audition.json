@@ -348,6 +348,18 @@
    "text": "Essential Sound first wants a type, such as Dialogue or Music; only then its tools for that sound show.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "For an MP3 copy: File > Export > File, choose MP3 Audio as format; Change beside Format Settings sets the bitrate.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://helpx.adobe.com/audition/using/saving-exporting-files1.html"
+  },
+  {
+   "text": "File > Save Selection As saves only the selected part of the sound as a new file.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://helpx.adobe.com/audition/using/saving-exporting-files1.html"
   }
  ],
  "programs": {

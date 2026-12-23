@@ -287,7 +287,7 @@
    "from": "docs"
   },
   {
-   "text": "Command line: pycharm64.exe \"folder\" opens a project, pycharm64.exe --line 42 \"file\" opens a file at that line.",
+   "text": "The launcher pycharm64.exe can open a project folder, or a file at a given line with its --line option.",
    "status": "unverified",
    "from": "docs"
   },
@@ -332,7 +332,7 @@
    "from": "docs"
   },
   {
-   "text": "pycharm64.exe format -allowDefaults \"file\" formats files without the window, but only while PyCharm is closed.",
+   "text": "pycharm64.exe format -allowDefaults and a file formats it without the window; PyCharm must be closed for that.",
    "status": "unverified",
    "from": "docs"
   },
@@ -340,6 +340,18 @@
    "text": "Test results get their own tab in the Run panel.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Light or dark theme: Settings (ctrl+alt+s) > Appearance & Behavior > Appearance, the Theme list.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.jetbrains.com/help/idea/user-interface-themes.html"
+  },
+  {
+   "text": "Plugins: Settings (ctrl+alt+s) > Plugins, search the Marketplace and click Install; restart if asked. Installing is the user's decision.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.jetbrains.com/help/idea/managing-plugins.html"
   }
  ],
  "programs": {

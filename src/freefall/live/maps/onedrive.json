@@ -163,6 +163,18 @@
    "text": "In a shared folder, people who can edit can also move, share and delete what is in it.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Stop backing up Desktop or Documents: Settings, Sync and backup, Manage backup, turn it off, choose where files stay. Ask first.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/onedrive/back-up-your-folders-with-onedrive"
+  },
+  {
+   "text": "To take the account off this PC: Settings, Account, Unlink this PC, Unlink account; no files are lost. Ask first.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/onedrive/turn-off-disable-or-uninstall-onedrive"
   }
  ],
  "programs": {
@@ -351,5 +363,15 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Manage backup": {
+   "es": "Administrar copia de seguridad",
+   "from": "docs"
+  },
+  "Unlink this PC": {
+   "es": "Desvincular este equipo",
+   "from": "docs"
+  }
+ }
 }

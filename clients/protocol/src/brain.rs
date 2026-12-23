@@ -301,6 +301,9 @@ pub struct CropResult {
     pub rect: Option<[u32; 4]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<[u32; 2]>,
+    /// Echo: the answer to `text`: the words of each line that was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Vec<Vec<crate::SeenWord>>>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

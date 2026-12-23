@@ -105,7 +105,7 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+t (or ctrl+comma, ctrl+p) opens Code Search for files, types and members of the solution.",
+   "text": "ctrl+t (or ctrl+comma) opens Code Search for files, types and members of the solution.",
    "status": "unverified",
    "from": "docs"
   },
@@ -368,12 +368,12 @@
    "from": "docs"
   },
   {
-   "text": "Command line: devenv \"x.sln\" /Build Release /Out log.txt builds without opening the window; /Rebuild and /Clean work the same way.",
+   "text": "devenv builds a solution without the window: the .sln file, then /Build and Release or Debug; /Rebuild and /Clean work the same way.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "devenv /edit \"file\" opens a file in the Visual Studio that is already running; devenv /diff a b compares two files.",
+   "text": "devenv with /Edit opens a file in the Visual Studio already running; with /Diff it compares two files.",
    "status": "unverified",
    "from": "docs"
   },

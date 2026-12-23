@@ -9,14 +9,14 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use freefall_client_core::open::{self, OpenRequest, OpenResult};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{ERROR_CANCELLED, GetLastError, HWND, PROPERTYKEY};
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
 use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Shell::{
     BHID_EnumItems, FOLDERID_AppsFolder, FOLDERID_Desktop, FOLDERID_PublicDesktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music,
-    FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IEnumShellItems, IShellItem, IShellWindows, IWebBrowser2, KF_FLAG_DEFAULT,
-    PathCreateFromUrlW,
+    FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_Videos, IEnumShellItems, IShellItem, IShellItem2, IShellWindows, IWebBrowser2, KF_FLAG_DEFAULT,
+    PathCreateFromUrlW, SHCreateItemFromParsingName,
     SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING, ShellExecuteW, ShellWindows,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -235,9 +235,13 @@ fn shell_open(file: &str, params: Option<&str>, activate: bool) -> Result<(), St
             show,
         )
     };
+    // SAFETY: a plain read of this thread's last error, before anything else can set it.
+    let why = unsafe { GetLastError() };
     // ShellExecute returns a value above 32 on success.
     if r.0 as isize > 32 {
         Ok(())
+    } else if why == ERROR_CANCELLED {
+        Err(open::CANCELLED.into())
     } else {
         Err(format!(
             "open_failed: Windows could not open it (code {})",
@@ -575,7 +579,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle(before, opened_app.as_deref());
         }
-        Ok(OpenResult { kind, opened_app })
+        Ok(OpenResult { kind, opened_app, note: None })
     };
     // Echo: a new tab in the browser already in front brings no new window
     // forward: waiting for one would always take the full 4 s.
@@ -583,8 +587,10 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             std::thread::sleep(Duration::from_millis(150));
         }
-        Ok(OpenResult { kind, opened_app: None })
+        Ok(OpenResult { kind, opened_app: None, note: None })
     };
+    // Echo: the page is in front already: another tab with it would hide what was filled in there.
+    let there = || Ok(OpenResult { kind: "url", opened_app: None, note: Some(open::ALREADY_OPEN) });
     let link = open::link_url(&req.name).map_err(str::to_string)?;
     // Private mode: only the bound app, and a link only inside it when it is a browser.
     if let (Some(target), Some(target_name)) = (req.target, req.target_name.as_deref()) {
@@ -594,6 +600,9 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
             // Settings link would hand off to another app).
             if !is_web(&url) || !open::is_browser(&exe) {
                 return Err("off_target_app".into());
+            }
+            if req.activate && probe::owner_of(before).0 == target.pid && shows_page(before, &url) {
+                return there();
             }
             shell_open(&exe, Some(&url), req.activate)?;
             return done("url", None);
@@ -605,21 +614,27 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         return Ok(OpenResult {
             kind: "app",
             opened_app: req.activate.then(|| target_name.to_string()),
+            note: None,
         });
     }
-    if let Some(url) = link {
+    let go_to = |url: &str| {
         let kind = if url.get(..7).is_some_and(|s| s.eq_ignore_ascii_case("mailto:")) { "draft" } else { "url" };
-        return if open_link(&url, before, req.activate)? {
+        if req.activate && is_web(url) && shows_page(before, url) {
+            there()
+        } else if open_link(url, before, req.activate)? {
             tab_done(kind)
-        } else if is_web(&url) && req.activate {
+        } else if is_web(url) && req.activate {
             settle_web(before);
-            Ok(OpenResult { kind, opened_app: None })
+            Ok(OpenResult { kind, opened_app: None, note: None })
         } else if req.activate && url.starts_with("ms-settings:") {
             settle_settings();
-            Ok(OpenResult { kind, opened_app: None })
+            Ok(OpenResult { kind, opened_app: None, note: None })
         } else {
             done(kind, None)
-        };
+        }
+    };
+    if let Some(url) = link {
+        return go_to(&url);
     }
     let home = known_path(&FOLDERID_Profile).unwrap_or_default();
     // Echo: a file, by itself (its default app) or "<file> in <app>" (an App
@@ -642,7 +657,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle_for(before, stem.as_deref(), Duration::from_secs(25));
         }
-        return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None } });
+        return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None }, note: None });
     }
     if let Some((dir_spec, app)) = open::folder_in_app(&req.name) {
         let path = open::folder_path(dir_spec, &home)
@@ -661,7 +676,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle_for(before, stem.as_deref(), Duration::from_secs(15));
         }
-        return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None } });
+        return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None }, note: None });
     }
     if open::is_document(&req.name)
         && let Some(path) = file_path(&req.name)
@@ -674,7 +689,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle_file(&old, &path);
         }
-        return Ok(OpenResult { kind: "app", opened_app: None });
+        return Ok(OpenResult { kind: "app", opened_app: None, note: None });
     }
     let folder = open::folder_path(&req.name, &home)
         .or_else(|| open::known_folder(&req.name).and_then(known_folder_path))
@@ -689,7 +704,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         }
         if let Some(h) = req.activate.then(|| explorer_showing(&path)).flatten() {
             force_front(h);
-            return Ok(OpenResult { kind: "folder", opened_app: None });
+            return Ok(OpenResult { kind: "folder", opened_app: None, note: None });
         }
         // Explorer with the folder as its argument: never the folder's own handler.
         let old = window_ids();
@@ -697,7 +712,7 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle_file(&old, path.trim_end_matches('\\'));
         }
-        return Ok(OpenResult { kind: "folder", opened_app: None });
+        return Ok(OpenResult { kind: "folder", opened_app: None, note: None });
     }
     // Never launch a second empty browser window if the requested browser is already running:
     // focus its existing visible window instead (prevents "open a new tab in my Edge window"
@@ -719,27 +734,31 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         return Ok(OpenResult {
             kind: "app",
             opened_app: req.activate.then(|| req.name.clone()),
+            note: None,
         });
     }
-    if let Some(app) = match_cached_app(&req.name)? {
+    let mut start_app = || {
+        let Some(app) = match_cached_app(&req.name)? else { return Ok(None) };
         shell_open(&format!("shell:AppsFolder\\{}", app.id), None, req.activate)?;
-        return done("app", req.activate.then_some(app.name));
-    }
+        done("app", req.activate.then_some(app.name)).map(Some)
+    };
     // Echo: an app that only App Paths knows (Photoshop, Premiere Pro, After
     // Effects 2026), started by its program file.
-    if let Some(path) = match_cached_app_path(&req.name) {
+    let mut program = || {
+        let Some(path) = match_cached_app_path(&req.name) else { return Ok(None) };
         shell_open(&path, None, req.activate)?;
         let stem = std::path::Path::new(&path).file_stem().map(|s| s.to_string_lossy().into_owned());
         // Big apps show a splash first: wait for the program itself.
         if req.activate {
             settle_for(before, stem.as_deref(), Duration::from_secs(25));
         }
-        return Ok(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None } });
-    }
+        Ok(Some(OpenResult { kind: "app", opened_app: if req.activate { stem } else { None }, note: None }))
+    };
     // Echo: an app with no Start entry, only a shortcut on the desktop or the
     // taskbar ("Blender 5.2.lnk" from a zip install), before guessing a website
     // (2026-12-21: "open Blender" went to blender.com, a kitchen-blender site).
-    if let Some(lnk) = shortcut_for(&req.name) {
+    let mut shortcut = || {
+        let Some(lnk) = shortcut_for(&req.name) else { return Ok(None) };
         shell_open(&lnk, None, req.activate)?;
         let stem = open::shortcut_app_name(
             &std::path::Path::new(&lnk).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -747,19 +766,28 @@ pub fn open(req: &OpenRequest) -> Result<OpenResult, String> {
         if req.activate {
             settle_for(before, Some(stem.as_str()), Duration::from_secs(25));
         }
-        return Ok(OpenResult { kind: "app", opened_app: if req.activate { Some(stem) } else { None } });
-    }
-    if let Some(url) = open::website_fallback(&req.name) {
-        return if open_link(&url, before, req.activate)? {
-            tab_done("url")
-        } else if req.activate {
-            settle_web(before);
-            Ok(OpenResult { kind: "url", opened_app: None })
-        } else {
-            done("url", None)
-        };
-    }
-    Err(open::NOT_FOUND.into())
+        Ok(Some(OpenResult { kind: "app", opened_app: if req.activate { Some(stem) } else { None }, note: None }))
+    };
+    let mut website = || open::website_fallback(&req.name).map(|url| go_to(&url)).transpose();
+    // Echo: one that does not start (2026-12-22: WhatsApp's shortcut led to a removed program) is not
+    // the end of it.
+    open::first_that_opens(&mut [&mut start_app, &mut program, &mut shortcut, &mut website])
+}
+
+/// Echo: a shortcut to a file or program that is not there any more. One whose target is no file (a
+/// Store app, a link) or cannot be looked at is not called dead: Windows decides.
+fn is_dead_shortcut(lnk: &str) -> bool {
+    // System.Link.TargetParsingPath
+    let target = PROPERTYKEY { fmtid: GUID::from_u128(0xb9b4b3fc_2b51_4a42_b5d8_324146afcf25), pid: 2 };
+    // SAFETY: COM is initialized by win::init; the returned string is freed by `take`.
+    let path = unsafe {
+        SHCreateItemFromParsingName::<_, _, IShellItem2>(&HSTRING::from(lnk), None).and_then(|i| i.GetString(&target))
+    };
+    path.is_ok_and(|p| {
+        let p = take(p);
+        let b = p.as_bytes();
+        b.len() > 3 && b[1] == b':' && b[2] == b'\\' && matches!(std::path::Path::new(&p).try_exists(), Ok(false))
+    })
 }
 
 /// Echo: a .lnk on the user's or the public desktop, or pinned to the taskbar,
@@ -781,8 +809,9 @@ fn shortcut_for(name: &str) -> Option<String> {
                 continue;
             }
             let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-            if open::shortcut_app_name(&stem).to_lowercase() == want {
-                return Some(p.to_string_lossy().into_owned());
+            let p = p.to_string_lossy().into_owned();
+            if open::shortcut_app_name(&stem).to_lowercase() == want && !is_dead_shortcut(&p) {
+                return Some(p);
             }
         }
     }
@@ -796,12 +825,26 @@ fn is_web(url: &str) -> bool {
     lower.starts_with("http://") || lower.starts_with("https://")
 }
 
+/// Echo: the window in front is a browser and its tab shows exactly this address now.
+fn shows_page(front: HWND, url: &str) -> bool {
+    !front.0.is_null()
+        && probe::image_path(probe::owner_of(front).0).is_some_and(|exe| open::is_browser(&exe))
+        && super::ax::shown_address(front).is_some_and(|shown| open::same_address(&shown, url))
+}
+
 /// Echo (added on top of macOS, which opens links in the default browser):
 /// a web link opens in the browser that is in front, as a new tab, so "open
 /// Chrome, go to YouTube" lands in Chrome even when Edge is the default; a
 /// mail link and any other front app use the default handler.
 /// True when it went to the browser in front (a new tab there).
 fn open_link(url: &str, front: HWND, activate: bool) -> Result<bool, String> {
+    // Tests on this PC use a browser of their own ("program|arguments"), never the user's window and accounts (2026-12-23).
+    if is_web(url)
+        && let Ok(own) = std::env::var("ECHO_TEST_BROWSER")
+        && let Some((exe, args)) = own.split_once('|')
+    {
+        return shell_open(exe, Some(&format!("{args} {url}")), activate).map(|_| true);
+    }
     if is_web(url)
         && !front.0.is_null()
         && let Some(exe) = probe::image_path(probe::owner_of(front).0)
@@ -833,6 +876,38 @@ mod tests {
         assert!(super::app_stem_matches("visualstudiocode", "code"));
         assert!(!super::app_stem_matches("obsstudio", "notepad"));
         assert!(!super::app_stem_matches("calculator", "applicationframehost"));
+    }
+
+    /// Reads the address bar of the browser windows there are (no launch, no input). Run with --ignored.
+    #[test]
+    #[ignore]
+    fn the_address_of_open_browser_windows_is_read() {
+        crate::win::init().unwrap();
+        for w in super::probe::raw_windows().iter().filter(|w| w.visible && !w.cloaked && !w.tool && !w.iconic) {
+            let h = super::probe::hwnd(w.hwnd);
+            let exe = super::probe::image_path(super::probe::owner_of(h).0).unwrap_or_default();
+            if super::open::is_browser(&exe) {
+                let t = std::time::Instant::now();
+                let shown = crate::win::ax::shown_address(h);
+                eprintln!("{exe}: {:?} chars in {:?}", shown.map(|s| s.len()), t.elapsed());
+            }
+        }
+    }
+
+    /// Which shortcuts on this PC lead nowhere (no launch). Run with --ignored.
+    #[test]
+    #[ignore]
+    fn dead_shortcuts_are_told() {
+        crate::win::init().unwrap();
+        for id in [&super::FOLDERID_Desktop, &super::FOLDERID_PublicDesktop] {
+            for e in std::fs::read_dir(super::known_path(id).unwrap()).unwrap().flatten() {
+                let p = e.path().to_string_lossy().into_owned();
+                if p.to_lowercase().ends_with(".lnk") {
+                    eprintln!("{} {p}", if super::is_dead_shortcut(&p) { "DEAD" } else { "ok  " });
+                }
+            }
+        }
+        eprintln!("WhatsApp: {:?}", super::shortcut_for("WhatsApp"));
     }
 
     /// Reads the real App Paths (no launch). Run with --ignored on Windows.

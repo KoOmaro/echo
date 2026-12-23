@@ -228,6 +228,12 @@
    "text": "CLI, the encoder is chosen with -e: x264, x265, svt_av1, or the graphics card with nvenc_h264 or vce_h264.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Only part of a video: change the Range from Chapters to Seconds and set start and end; 60 to 180 gives 2 minutes.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://handbrake.fr/docs/en/latest/advanced/point-to-point.html"
   }
  ],
  "programs": {

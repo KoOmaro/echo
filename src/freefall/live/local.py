@@ -58,6 +58,7 @@ _LEARNED = [(what, lang, re.compile(r"^(?:(?:hey\s+)?echo[,.]?\s+)?(?:please\s+|
     ("last", "en", r"forget\s+that(?:\s+one)?"),
     ("last", "es", r"olvida\s+(?:eso|esto|[eé]s[ae])"))]
 _YES = re.compile(r"^\W*(?:yes|yeah|yep|yes\s+please|yes,?\s+(?:do\s+it|forget\s+(?:it|everything))|do\s+it|s[ií]|s[ií],?\s+(?:por\s+favor|hazlo|b[oó]rralo|olv[ií]dalo)|claro|hazlo)\W*$", re.I)
+_ACK = re.compile(r"^\W*(?:(?:oh|ah|uh|um|hm+|mhm|yeah|yep|yup|right|okay|ok|alright|all right|cool|nice|great|i see|sure|vale|ya|bueno|s[ií]|ajá)\W*){1,3}$", re.I)
 _NO = re.compile(r"^\W*(?:no|nope|no\s+(?:thanks|thank\s+you|gracias)|don'?t|cancel|stop|never\s*mind|cancela|d[eé]jalo|para)\W*$", re.I)
 
 
@@ -116,6 +117,9 @@ def _short_done_reply(summary: str, goal: str = "") -> str:
         return "Done."
     if _re.search(r"\?|\b(?:what|who|where|when|why|how|which|tell\s+me|read\s+me|explain|summarize|convert)\b", goal or "", _re.I):
         return s[:220]
+    # What was left out or not found is news: "Moved three files, but Budget.xlsx is open in Excel" is no "Done." (2026-12-23).
+    if _re.search(r"\b(?:not|no|only|except|but|without|missing|already|cannot|instead|however|skipped|left out)\b|n['\u2019]t\b", s, _re.I):
+        return s[:300]
     if len(s) > 48 or _re.match(r"^(?:opened|navigated|clicked|typed|scrolled|created|saved|switched|set|went)\b", s, _re.I):
         return "Done."
     return s[:120]
@@ -661,6 +665,9 @@ class LocalLiveBackend:
                 self.host.clear_paused(notify=True)
                 await self._say("Okay, stopped.")
                 return
+            if _ACK.match(text):  # "yeah", said while a task waits, is no new request: the task stays paused
+                self.host.hold(False)
+                return
             # A brand-new spoken request supersedes the paused task.
             if len(text.strip(" .!?,")) >= 3 and text.lower().strip(" .!") not in NOISE:
                 self.host.clear_paused()
@@ -1033,12 +1040,12 @@ class LocalLiveBackend:
                 # day." was followed by "Done." (2026-12-23).
                 await self._say("Done." if result.get("cards") else said if said and result.get("talk") else _short_done_reply(said, self._goal))
             elif result.get("ok"):
-                await self._say("I couldn't confirm whether it worked.")
+                await self._say(self._not_seen() or "I couldn't confirm whether it worked.")
             elif self._tries < (POPUP_RETRIES if result.get("popup") else RETRIES):
                 self._tries += 1
                 prev = f" You previously reported: {self._summary[:160]}." if getattr(self, "_summary", "") else ""
                 # What the check saw (a dialog still open, a missing file): the retry must know.
-                why = f" {str(result['error'])[:240]}" if result.get("error") else ""
+                why = f" {str(result['error'])[:520]}" if result.get("error") else ""
                 await self._call(
                     "operate",
                     {
@@ -1052,7 +1059,13 @@ class LocalLiveBackend:
                     },
                 )
             else:
-                await self._say("I tried, but the screen does not show it done.")
+                await self._say(self._not_seen() or "I tried, but the screen does not show it done.")
+
+    def _not_seen(self) -> str:
+        """What was done and found, when the check of the screen did not see it. 2026-12-23: ten seats were green and saved, and all
+        the user heard was "I tried": not that one name on the list has no seat."""
+        said = re.sub(r"^\s*(?:all )?done[.!:]?\s*", "", getattr(self, "_summary", "") or "", flags=re.I).strip()
+        return f"{said.rstrip('.!')}. I couldn't confirm it on the screen, so please have a look." if len(said) >= 8 else ""
 
     async def events(self) -> AsyncIterator[LiveEvent]:
         while not self._closed:

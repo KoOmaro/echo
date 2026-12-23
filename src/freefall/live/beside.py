@@ -10,7 +10,7 @@ from .uimap import fold
 _JOIN = re.compile(r"\s+(?:next to|beside|near|below|under|for|of|with|at|in|on|from)\s+", re.I)
 _LEAD = re.compile(r"^(?:the\s+)?(?:(?:row|line|card|item|result|entry|one)\s+(?:of|with|for|that says)\s+)?(?:the\s+)?", re.I)
 _TAIL = re.compile(r"\s+(?:row|line|card|item|result|entry|product|one)$", re.I)
-_KIND = re.compile(r"^the\s+|\s+(?:button|link|icon|checkbox|check box|box|switch)$", re.I)
+_KIND = re.compile(r"^the\s+|\s+(?:button|link|icon|checkbox|check box|box|switch|cell)$", re.I)
 _CONTROLS = ("button", "link", "checkbox", "radio", "menuitem", "combobox", "field", "image")
 _LISTED = re.compile(rf"""^(tab|row|cell|slider|{'|'.join(_CONTROLS)})\s+['"]?(.+?)['"]?$""")
 _COPIED = re.compile(r"^(.+?)\s+x([2-9]|[1-9]\d)(?:\s+\([^)]*\))*$")  # as owl_plan.names_from writes it
@@ -22,7 +22,11 @@ def _role(c: dict) -> str:
 
 
 def _names(c: dict) -> list[str]:
-    return [n for k in ("title", "label", "placeholder") if (n := fold(str(c.get(k) or "")))]
+    """Its names; of a thing known only by its place in the program's code the last part, as the list tells it."""
+    from .resolve import own_part
+
+    names, ident = [n for k in ("title", "label", "placeholder") if (n := fold(str(c.get(k) or "")))], str(c.get("id") or "")
+    return names or ([fold(part)] if ident and (part := own_part(ident)) != ident else [])
 
 
 def _called(c: dict) -> list[str]:
@@ -51,6 +55,43 @@ def _owned(anchor: dict, controls: list[dict]) -> dict | None:
     return best if best["y"] - ay0 < pitch else None  # farther away it is the next item's: this one has none
 
 
+_CELLS = ("cell", "text", "AXCell", "AXStaticText", "columnheader", "header")
+
+
+def _same_row(a: dict, b: dict) -> bool:
+    return min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]) > 0.5 * min(a["h"], b["h"])
+
+
+def _over(a: dict, b: dict) -> bool:
+    return min(a["x"] + a["w"], b["x"] + b["w"]) > max(a["x"], b["x"])
+
+
+def _in_table(name: str, item: str, seen: list[dict], headings: bool = True) -> dict | None:
+    """The cell of a table: "15 next to Chives" is the 15 in the row of Chives, "Order amount of Chives" what stands in her row
+    under that heading. The click model was asked for it and changed the row of Sage (2026-12-23)."""
+    cells = [c for c in seen if _role(c) in _CELLS]
+    rows = [c for c in cells if item in _names(c)]
+    if not name or not rows or not all(_same_row(rows[0], c) for c in rows):
+        return None  # these words stand in several rows
+    row = [c for c in seen if _role(c) in (*_CELLS, *_CONTROLS) and not _over(rows[0], c) and _same_row(rows[0], c)]
+    same = [c for c in row if name in _names(c)]
+    if not same and headings:
+        heads = [c for c in cells if name in _names(c) and c["y"] + c["h"] <= rows[0]["y"] + 4]
+        head = min(heads, key=lambda c: c["y"], default=None)
+        if head is None or not any(_same_row(head, c) for c in cells if c is not head):
+            return None
+        if not all(_over(head, c) for c in heads):
+            return None  # two columns are called so, or two tables have one
+        if _role(head) in ("text", "AXStaticText") and not any(_same_row(head, c) and _over(rows[0], c) for c in cells):
+            return None  # plain words, and none beside them over the item: no row of headings
+        same = [c for c in row if min(head["x"] + head["w"], c["x"] + c["w"]) - max(head["x"], c["x"]) > 0.5 * min(head["w"], c["w"])]
+    # A cell and the words or the field in it lie on one another: one place, the smallest of them.
+    best = min(same, key=lambda c: (_role(c) not in _CONTROLS, c["w"] * c["h"]), default=None)
+    if best is None or not all(_same_row(best, c) and _over(best, c) for c in same):
+        return None
+    return best
+
+
 def pick(target: str, candidates: list[dict]) -> dict | None:
     """The control `target` means, when it names one and the item it belongs to. None: not said that way, or not sure."""
     want = fold(target)
@@ -61,7 +102,11 @@ def pick(target: str, candidates: list[dict]) -> dict | None:
         name = fold(_KIND.sub("", target[:m.start()].strip()))
         item = fold(_TAIL.sub("", _LEAD.sub("", target[m.end():].strip()))).strip("'\"")
         controls = [c for c in seen if _role(c) in _CONTROLS and name and (name.removeprefix("image ") in _called(c) if _role(c) == "image" else name in _names(c))]
-        if not controls or len(item) < 2:
+        if len(item) < 2:
+            continue
+        if cell := _in_table(name, item, seen, headings=not controls):  # "15" is a page number under the table too
+            return cell
+        if not controls:
             continue
         rx = re.compile(rf"(?<!\w){re.escape(item)}(?!\w)(?![.,]\d)")
         said = [(c, n) for c in seen if c not in controls and _role(c) != "document" for n in _names(c) if len(n) <= 200 and rx.search(n)]
@@ -111,6 +156,18 @@ def _around(c: dict, same: list[dict], candidates: list[dict]) -> list[str]:
     above = [t for t in texts if top - 2 <= t["y"] and t["y"] + t["h"] <= c["y"] + 3 and c["x"] - 300 < t["x"] + t["w"] and t["x"] < c["x"] + c["w"] + 40]
     near = sorted(row, key=lambda t: (max(c["x"] - t["x"] - t["w"], t["x"] - c["x"] - c["w"]) > 300, t["x"])) or sorted(above, key=lambda t: (-round(t["y"] / 6), t["x"]))
     return list(dict.fromkeys(map(_short, near)))[:8]
+
+
+def none_of_them(target: str, candidates: list[dict] | None, x: float, y: float) -> str:
+    """Several controls have this very name, and the place a look found is on none of them: that is something else. The question
+    which one is meant. 2026-12-23: "Tom Becker", the picture on eight cards, was clicked on the card of Tina Wolf, twice.
+    Not for boxes to tick: their words beside them do the same."""
+    from .resolve import match_ax
+
+    name, same = alike(target, candidates or [])
+    if len(same) < 2 or _role(same[0]) not in ("button", "link", "menuitem", "image") or any(c["x"] - 6 <= x <= c["x"] + c["w"] + 6 and c["y"] - 6 <= y <= c["y"] + c["h"] + 6 for c in same):
+        return ""
+    return question(name, same, candidates, match_ax) or f'{len(same)} things here are called {name!r} and nothing was clicked. Say which: click @"{name} next to <words that stand beside it>"'
 
 
 def question(name: str, same: list[dict], candidates: list[dict], find) -> str:

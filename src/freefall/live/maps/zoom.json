@@ -1,7 +1,7 @@
 {
  "format": 1,
  "app": "zoom",
-  "sends_with_enter": true,
+ "sends_with_enter": true,
  "name": "Zoom Workplace",
  "seen_version": null,
  "docs_version": "Zoom desktop app for Windows, articles read 2026-12-22",
@@ -73,7 +73,9 @@
   {
    "text": "alt+a turns the user's microphone on or off, and alt+v the camera; the same key does both directions.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "Read whether the button says Mute or Unmute before pressing alt+a: it only flips the state.",
@@ -83,57 +85,79 @@
   {
    "text": "alt+h shows or hides the chat of the meeting, and alt+u the list of participants.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+s opens the window for sharing the screen, or stops sharing; it works only while the meeting controls have the focus.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+t pauses and goes on with sharing, also only while the meeting controls have the focus; ctrl+alt+shift puts it there.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+y raises or lowers the hand.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+f1 shows the speaker large and alt+f2 shows everyone in a grid; pageup and pagedown turn the grid's pages.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+f goes to full screen and back.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "Pressing alt alone switches whether the meeting controls stay visible; without it they hide by themselves.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+q asks whether to end or leave the meeting; for the host, ending closes it for everybody.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+m mutes everyone else and works only for the host.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+r starts or stops a recording on this PC, alt+c one in the cloud, and alt+p pauses it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+shift+i copies the invitation link without sending it; alt+i opens the window for inviting people.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "Settings, Keyboard Shortcuts can let a shortcut work also while another program is in front; without that it does not.",
@@ -143,34 +167,46 @@
   {
    "text": "alt+n switches to the next camera.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+shift+4 to alt+shift+9 send reactions that everyone sees, so do not press them to try something.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Zoom's phone part ctrl+p calls a marked number at once: it is not print there.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "In team chat ctrl+n begins a new chat and ctrl+up or ctrl+down goes to the previous or next one.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f goes to the search of the Zoom window and ctrl+tab to the next tab.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+1, ctrl+2 and so on open the tabs of the Zoom window by their order.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050",
+   "documented": "2026-12-23"
   },
   {
    "text": "If Home is not in the bar at the top, it is under More.",
@@ -248,6 +284,12 @@
    "text": "The page zoom.us/test leads through a test of video, loudspeaker and microphone and then into a test meeting.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Background or blur: arrow beside Video, Video & effect settings, Virtual backgrounds; in a running meeting others see the change at once.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0060387"
   }
  ],
  "programs": {
@@ -503,5 +545,15 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Schedule": {
+   "es": "Programar",
+   "from": "docs"
+  },
+  "New event": {
+   "es": "Nuevo evento",
+   "from": "docs"
+  }
+ }
 }

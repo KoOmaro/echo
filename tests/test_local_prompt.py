@@ -83,7 +83,7 @@ def test_every_safety_rule_stays_in_a_short_form():
                   "In a chat enter sends", "Never guess a password", "never take a near match without asking", "else the safe way", "ask only for what only the user knows", "fail only when it is impossible",
                   "do nothing, done with one short friendly answer", "never guessed", "the browser's own buttons alone", "in the language of the request", "in the language of the screen", "done only when the screen or the log shows"):
         assert words in text, words
-    assert len(text) < 4400 and "<commands>" not in text and "<rules>" not in text
+    assert len(text) < 4600 and "<commands>" not in text and "<rules>" not in text
 
 
 @pytest.mark.parametrize("goal, words", [

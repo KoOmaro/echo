@@ -156,19 +156,25 @@
    "screen": "display",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Some desktop PCs show no brightness slider: an external monitor has its own buttons for that.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-display-brightness-and-color-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:nightlight is Night light: its strength and the hours when it is on.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Low resolutions look less sharp; the choice marked Recommended is usually the right one, also for scale.",
@@ -180,13 +186,17 @@
    "text": "ms-settings:sound chooses the speaker and the microphone; ms-settings:apps-volume is the mixer for each app.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:notifications has the switch for each app and also Do not disturb.",
    "screen": "notifications",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "With Do not disturb on, messages wait in the notification center (win+n); alarms and reminders still show.",
@@ -197,7 +207,9 @@
    "text": "ms-settings:powersleep has the times for screen off and sleep, power mode and the battery.",
    "screen": "power",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Screen and sleep times are separate for battery and for plugged in; check both when someone asks.",
@@ -210,7 +222,9 @@
    "text": "ms-settings:storagesense shows what fills the disk; Storage Sense, the automatic cleaning, is one part of that page.",
    "screen": "storage",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Storage Sense works only on the Windows drive and is off at first; it can empty the Recycle Bin, so change it only if asked.",
@@ -221,7 +235,9 @@
    "text": "ms-settings:clipboard has clipboard history; win+v shows the history itself.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Clipboard history keeps 25 entries and forgets them at a restart, except for pinned ones.",
@@ -233,55 +249,73 @@
    "text": "ms-settings:about has the facts about this PC and its Windows version.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:bluetooth is for wireless devices, ms-settings:printers for printers and scanners.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:mousetouchpad is the mouse page; ms-settings:devices-touchpad is the touchpad of a laptop.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:network-status is the start for network questions; ms-settings:network-wifi is only Wi-Fi.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Saved Wi-Fi networks are at ms-settings:network-wifisettings, a page of its own.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "VPN, proxy, hotspot and airplane mode: ms-settings:network- followed by vpn, proxy, mobilehotspot or airplanemode.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:personalization-background is the desktop picture, ms-settings:lockscreen the lock screen.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dark mode is at ms-settings:colors, in the list Choose your mode: Light, Dark or Custom.",
    "screen": "colors",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Custom mode at Colors sets Windows and the apps apart, so one can be dark and the other light.",
    "screen": "colors",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/personalization/personalize-your-colors-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Some apps have their own dark mode and do not follow the one of Windows.",
@@ -293,77 +327,103 @@
    "text": "ms-settings:taskbar is the taskbar, ms-settings:personalization-start the Start menu, ms-settings:themes the themes.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:appsfeatures is the page Installed apps, where apps are removed; opening the page removes nothing.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:defaultapps sets which app opens a kind of file: search the ending, such as .pdf, or pick an app.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "The default browser is set on the page of that browser inside Default apps.",
    "screen": "default_apps",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:startupapps lists apps that start with Windows; one missing there may be in the Startup folder.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:dateandtime is time zone and clock; ms-settings:regionformatting is how dates and numbers look.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:regionlanguage is for display language and keyboards.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:easeofaccess-display is Text size: it makes text larger without changing the resolution.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Mouse pointer size and colour are at ms-settings:easeofaccess-mousepointer, not on the mouse page.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Contrast themes, colour filters, magnifier and narrator: ms-settings:easeofaccess- plus highcontrast, colorfilter, magnifier or narrator.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Whether apps may use camera, microphone or location: ms-settings:privacy- plus webcam, microphone or location.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:windowsupdate is Windows Update; adding -history to it shows what was installed.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:recovery, ms-settings:activation and ms-settings:troubleshoot each go straight to the page of that name.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ms-settings:signinoptions has PIN, face and fingerprint; the user must change those himself.",
@@ -375,7 +435,9 @@
    "text": "ms-settings:gaming-gamemode is Game Mode, ms-settings:gaming-gamedvr is Captures.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "The old addresses for tablet mode and for the backup page do not lead to those pages in Windows 11.",
@@ -398,7 +460,9 @@
    "text": "Scale, Display resolution and Display orientation are together on the Display page under Scale & layout.",
    "screen": "display",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-your-screen-resolution-and-layout-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "With several screens choose the right one in the picture at the top of the Display page first; the choices below are for that one.",
@@ -416,7 +480,9 @@
    "text": "If a connected screen does not show, open Multiple displays on the Display page and press Detect.",
    "screen": "display",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/display-graphics/how-to-use-multiple-monitors-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Multiple displays also decides whether windows remember their screen and shrink when it is unplugged.",
@@ -427,12 +493,16 @@
   {
    "text": "Brightness is quickest in the quick settings: click the network icon at the right of the taskbar.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-display-brightness-and-color-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Night light has Strength and Schedule night light: from sunset to sunrise or at set hours.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-display-brightness-and-color-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Screen Tint, a colour over the whole screen against glare, is a page of its own under Accessibility in new versions.",
@@ -459,7 +529,9 @@
   {
    "text": "Double-click speed and pointer trails are in the old window Mouse Properties: Mouse page, Additional mouse settings.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/input-devices/change-mouse-settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Mouse pointer and touch under Accessibility has Size, Style and Mouse indicator, a circle that shows when ctrl is pressed.",
@@ -479,7 +551,9 @@
   {
    "text": "Taskbar alignment, Center or Left, and hiding the taskbar automatically are in Taskbar behaviors.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/personalization/customize-the-taskbar-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "The newest Windows 11 (26H2, given out in steps) can put the taskbar at the top, left or right; if the setting is missing, it cannot yet.",
@@ -507,25 +581,33 @@
    "text": "Screen and sleep times are behind the line Screen, sleep & hibernate timeouts on the power page.",
    "screen": "power",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/power-battery/power-settings-in-windows-11",
+   "documented": "2026-12-23"
   },
   {
    "text": "Power Mode with Best Power Efficiency saves battery; Energy saver on the same page also dims the screen.",
    "screen": "power",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/power-battery/power-settings-in-windows-11",
+   "documented": "2026-12-23"
   },
   {
    "text": "Cleanup recommendations on the Storage page lists temporary, large, unused and synced files and unused apps with sizes.",
    "screen": "storage",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/free-up-drive-space-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Space on other drives: Storage, Advanced storage settings, Storage used on other drives.",
    "screen": "storage",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/manage-drive-space-with-storage-sense",
+   "documented": "2026-12-23"
   },
   {
    "text": "Storage Sense can be told to empty Downloads after some time; that part is off unless someone chose it.",
@@ -543,7 +625,9 @@
    "text": "Default apps, Set defaults for applications, then the browser: the button Set default is at the top of its page.",
    "screen": "default_apps",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/apps/change-default-apps-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Task Manager, Startup apps, shows the same list as the Startup page and also how much each app slows the start.",
@@ -564,6 +648,29 @@
    "text": "Quick settings, win+a, has Wi-Fi, Bluetooth, volume, brightness and energy saver without opening Settings.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "win+space switches between the installed keyboard layouts.",
+   "safe_unverified": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/input-devices/manage-the-language-and-keyboard-input-layout-settings-in-windows"
+  },
+  {
+   "text": "ms-settings:windowsupdate-options is Advanced options; ms-settings:windowsupdate-optionalupdates has optional updates such as drivers.",
+   "safe_unverified": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "ms-settings:sound-devices lists all sound devices; ms-settings:network-ethernet is the wired network.",
+   "safe_unverified": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-settings",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {
@@ -1285,6 +1392,164 @@
    "usual_mistake": "Changing the volume when the wrong device is chosen",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "goal": "Pair a Bluetooth device such as headphones or a mouse",
+   "needs": "The device, switched on and in pairing mode",
+   "steps": [
+    {
+     "do": "Go to ms-settings:bluetooth and see that Bluetooth is on",
+     "check": "The switch is on"
+    },
+    {
+     "do": "Choose Add device, then Bluetooth",
+     "check": "A list of nearby devices shows"
+    },
+    {
+     "do": "Click the device by its name and follow what is asked",
+     "check": "It says that the device is ready"
+    },
+    {
+     "do": "Choose Done",
+     "check": "The device is listed on the page"
+    }
+   ],
+   "usual_mistake": "Searching before the device is in pairing mode",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/bluetooth/pair-a-bluetooth-device-in-windows"
+  },
+  {
+   "goal": "Connect to a Wi-Fi network",
+   "needs": "The network name; its password from the user",
+   "steps": [
+    {
+     "do": "Press win+a and choose Manage Wi-Fi connections",
+     "check": "A list of networks shows"
+    },
+    {
+     "do": "Choose the network and Connect; refresh the list if it is missing",
+     "check": "A password box or Connected shows"
+    },
+    {
+     "do": "If a password is asked, use the one the user gave or let the user type it",
+     "check": "The network shows as connected"
+    }
+   ],
+   "usual_mistake": "Choosing a network with a similar name",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/connectivity-networking/connect-to-a-wi-fi-network-in-windows"
+  },
+  {
+   "goal": "Add a printer",
+   "needs": "The printer, on and connected by cable or to the same network",
+   "steps": [
+    {
+     "do": "Go to ms-settings:printers",
+     "check": "Printers already installed show"
+    },
+    {
+     "do": "If it is not listed, choose Add device and wait",
+     "check": "The printer appears in the list"
+    },
+    {
+     "do": "Choose Add device next to the printer's name",
+     "check": "It is listed as installed"
+    }
+   ],
+   "usual_mistake": "Adding it again when it is already listed",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/printer/add-or-install-a-printer-in-windows"
+  },
+  {
+   "goal": "Set the default printer",
+   "needs": "The name of the printer",
+   "steps": [
+    {
+     "do": "Go to ms-settings:printers",
+     "check": "The printers show"
+    },
+    {
+     "do": "Turn off Let Windows manage my default printer",
+     "check": "The switch is off"
+    },
+    {
+     "do": "Click the printer, then Set as default",
+     "check": "Its printer status says Default"
+    }
+   ],
+   "usual_mistake": "Looking for Set as default while Windows still manages the default",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/printer/set-a-default-printer-in-windows"
+  },
+  {
+   "goal": "Uninstall or remove an app",
+   "needs": "The exact name of the app; only if the user asked",
+   "steps": [
+    {
+     "do": "Go to ms-settings:appsfeatures",
+     "check": "The page Installed apps shows"
+    },
+    {
+     "do": "Find the app and open its three dots",
+     "check": "Uninstall is offered; if it is grey, look in Programs and Features of Control Panel"
+    },
+    {
+     "do": "Choose Uninstall and confirm",
+     "check": "The app is gone from the list"
+    }
+   ],
+   "usual_mistake": "Removing a different app with a similar name",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/uninstall-or-remove-apps-and-programs-in-windows-4b55f974-2cc6-2d2b-d092-5905080eaf98"
+  },
+  {
+   "goal": "Add a keyboard layout",
+   "needs": "The language of the layout",
+   "steps": [
+    {
+     "do": "Go to ms-settings:regionlanguage",
+     "check": "Preferred languages show"
+    },
+    {
+     "do": "Open the three dots of the language and choose Language options",
+     "check": "The part Keyboards shows"
+    },
+    {
+     "do": "Choose Add a keyboard and pick the layout",
+     "check": "The layout is listed under Keyboards"
+    }
+   ],
+   "usual_mistake": "Changing the display language instead of the keyboard",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/hardware/input-devices/manage-the-language-and-keyboard-input-layout-settings-in-windows"
+  },
+  {
+   "goal": "Change the desktop wallpaper",
+   "needs": "The picture or the colour",
+   "steps": [
+    {
+     "do": "Go to ms-settings:personalization-background",
+     "check": "Personalize your background shows"
+    },
+    {
+     "do": "Choose Picture, then a shown picture or browse to the file",
+     "check": "The preview changes"
+    },
+    {
+     "do": "Pick a fit such as Fill or Fit if it looks wrong",
+     "check": "The desktop shows the picture well"
+    }
+   ],
+   "usual_mistake": "Changing the lock screen instead",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/personalization/change-the-desktop-background-in-windows"
   }
  ]
 }

@@ -154,12 +154,12 @@
    "from": "docs"
   },
   {
-   "text": "Command line: qbittorrent \"file or magnet link\" adds it; --save-path=FOLDER sets the place.",
+   "text": "Started with a .torrent file or magnet link, qBittorrent adds it; the --save-path option sets the folder.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: --add-stopped=true adds without starting, --skip-dialog=false shows the add window.",
+   "text": "Launch options: --add-stopped=true adds without starting, --skip-dialog=false shows the add window.",
    "status": "unverified",
    "from": "docs"
   }

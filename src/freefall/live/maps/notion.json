@@ -302,6 +302,12 @@
    "screen": "share",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "The star at the top of a page adds it to Favorites in the sidebar; a second click takes it out.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.notion.com/help/navigate-with-the-sidebar"
   }
  ],
  "programs": {

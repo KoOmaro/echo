@@ -66,39 +66,53 @@
   {
    "text": "alt+up goes to the parent folder, alt+left back and alt+right forward; backspace also goes back, not up.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Search boxes: ctrl+e, ctrl+f and f3 all go to the search box of the folder that is open.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+n makes a new folder in the open folder; plain ctrl+n opens a new window instead.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+t opens a new tab, ctrl+tab goes to the next one, and ctrl+1 to ctrl+9 go to a tab by its number.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+w closes only the tab in front, but it closes the whole window when that is the last tab.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "delete moves the selected item to the Recycle Bin; shift+delete removes it for good, without the bin.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+enter shows the properties of the selected item, such as its size and dates.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift with a number changes the view: 2 is large icons and 6 is the details list with columns.",
@@ -109,7 +123,9 @@
   {
    "text": "alt+p shows or hides the preview pane; alt+shift+p does the same for the details pane.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dragging a file with ctrl held copies it, with shift held moves it, and with alt held makes a shortcut to it.",
@@ -120,13 +136,17 @@
   {
    "text": "The Windows 11 context menu is short; Show more options, or shift with a right click, gives the full older menu.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+f10 opens the context menu of the selected item without the mouse.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Cut, Copy, Paste, Rename, Share and Delete are icons at the top of the context menu; their names show on hover.",
@@ -141,7 +161,9 @@
   {
    "text": "Hidden files appear after View, then Show, then Hidden items; the same menu has Item check boxes.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "If the folder list at the left is gone, View, then Show, then Navigation pane brings it back.",
@@ -151,17 +173,23 @@
   {
    "text": "Since Windows 11 22H2, Desktop, Documents and the other user folders are under Quick access, no longer under This PC.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "To make Explorer start in This PC, use See more, then Options, then the list Open File Explorer to.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Files listed in Quick access cannot be cut and pasted there; open the item's real location first.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Zip: in the context menu use Compress to; older versions have it under Show more options, Send to.",
@@ -177,7 +205,9 @@
    "text": "Windows 11 24H2 opens ZIP, RAR, 7z and TAR archives, but not encrypted ones as a rule.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files",
+   "documented": "2026-12-23"
   },
   {
    "text": "Zipping JPEG photos saves almost no space, because they are compressed already.",
@@ -189,7 +219,9 @@
    "text": "A file name cannot contain < > : \" / \\ | ? * and must not end with a space or a period.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file",
+   "documented": "2026-12-23"
   },
   {
    "text": "Upper and lower case make no difference in Windows file names: Report.txt and report.txt are the same file.",
@@ -228,28 +260,38 @@
   {
    "text": "The key right arrow opens a folder in the left tree and left arrow closes it; ctrl+shift+e expands the tree.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "f5 reads the folder again when a new file does not show yet.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl with a click selects single files, shift with a click everything between; ctrl+a selects all in the folder.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "With the keyboard ctrl+arrow moves without selecting, and space adds the item to the selection.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "f2 renames the selected item; the ending stays unmarked, so typing changes only the name.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "While renaming, the Tab key goes on to the name of the next file.",
@@ -289,17 +331,23 @@
   {
    "text": "View, Compact view, reduces the space between the lines.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl with the mouse wheel changes the size of the icons.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/windows/keyboard-shortcuts-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Pin to Quick access in the context menu keeps a folder at the left; Unpin from Quick access removes only the pin.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/windows/experience/fileexplorer/file-explorer-in-windows",
+   "documented": "2026-12-23"
   },
   {
    "text": "Home shows Quick access, favourites and recent files; the files themselves stay in their own folders.",
@@ -357,9 +405,11 @@
    "from": "docs"
   },
   {
-   "text": "Restore puts a file back to the folder it was deleted from; look there, not on the desktop.",
+   "text": "win+e opens a window of files and folders from anywhere.",
+   "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/es-es/windows/experience/fileexplorer/file-explorer-in-windows"
   }
  ],
  "programs": {

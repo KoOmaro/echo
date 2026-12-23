@@ -64,3 +64,7 @@ def test_a_web_answer_is_checked_against_the_finished_page(monkeypatch):
     assert not ask(read_t=5.5)[0]
     assert not ask(app="notepad.exe")[0]
     assert not ask(request="Rename the file to 12", said="Renamed to 12")[0]
+    # No list to pick from, and the finished page says that very number: it is answered at once (2026-12-23).
+    assert not ask(request="How much is the flight?", said="It costs 415 euros")[0]
+    assert ask(request="How much is the flight?", said="It costs 526 euros")[0]
+    assert ask(said="It costs 415 euros")[0]  # "the cheapest": looked at once more

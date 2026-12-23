@@ -302,7 +302,7 @@
    "from": "docs"
   },
   {
-   "text": "Clip (ctrl+m) hides all of an object that lies outside the shape on top; alt+m gives it back.",
+   "text": "Object > Clip > Set Clip (ctrl+m) hides all of an object that lies outside the shape on top; Release Clip (alt+m) gives it back.",
    "status": "unverified",
    "from": "docs"
   },

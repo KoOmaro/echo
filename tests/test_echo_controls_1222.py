@@ -176,18 +176,28 @@ def test_look_without_a_resolver_is_no_error():
     assert asyncio.run(forms.look(SimpleNamespace())) is None
 
 
-@pytest.mark.parametrize("client", ["focus", "missing"])
-def test_a_whole_step_picks_the_date_with_real_clicks_and_goes_on(monkeypatch, client):
-    """Through the agent's own click path: its checks, its waits, its history."""
-    pages, now = {}, {"m": 2016 * 12 + 11, "open": False}
+@pytest.mark.parametrize("client, slides", [("focus", 0), ("missing", 0), ("focus", 2)])
+def test_a_whole_step_picks_the_date_with_real_clicks_and_goes_on(monkeypatch, client, slides):
+    """Through the agent's own click path: its checks, its waits, its history. A calendar that still slides open (its days
+    lie lower with every look) is not clicked before it stands still: the 30 was taken for the 16 (2026-12-23)."""
+    pages, now, real = {}, {"m": 2016 * 12 + 10 + (not slides), "open": False, "slides": slides}, controls._look
     where = {**field(None, 40), "id": "datepicker"}
     button = box("button", "Search", 700)
 
     def draw():
         y, m = divmod(now["m"] - 1, 12)
         cal = [el("text", f"{calendar.month_name[m + 1]} {y}", 160, 100, 90), el("button", None, 100, 100, 20), el("button", None, 290, 100, 20),
-               *month_grid(y, m + 1, x=100, y=140)] if now["open"] else []
+               *month_grid(y, m + 1, x=100, y=140 - 26 * now["slides"])] if now["open"] else []
         pages["Flights"] = [where, *cal, button]
+
+    async def look(a):
+        table = await real(a)
+        if now["open"] and now["slides"]:
+            now["slides"] -= 1
+            draw()
+        return table
+
+    monkeypatch.setattr(controls, "_look", look)
 
     def on_line(line, state):
         if not line.startswith("click"):
@@ -214,3 +224,26 @@ def test_a_whole_step_picks_the_date_with_real_clicks_and_goes_on(monkeypatch, c
     assert where["value"] == "10/29/2016" and out["ok"], (out, sent)
     assert sent[-1] == "click 160 712" and len(sent) == (3 if client == "focus" else 4), sent
     assert '/ click @"Search"], result: ok' in prompts[1] and "field 'datepicker' = \"10/29/2016\"" in prompts[1]
+
+
+def test_a_day_is_clicked_by_its_date_when_two_months_are_shown():
+    """Two nines side by side: "second 9" was the one in July (2026-12-23)."""
+    table = [el("text", "July 2027", 60, 60), el("text", "August 2027", 360, 60), *month_grid(2027, 7), *month_grid(2027, 8, x=300)]
+    august = dates.calendars(table)[1].days
+    for said in ("9 August 2027", "Aug 9", "August 9, 2027", "Monday 9 August", "the 9 in August"):
+        assert dates.day_shown(said, table) is august[9], said
+    for said in ("9", "second 9", "9 September 2027", "9 August 2026", "August 2027", "Flight on 9 August", "9 to 20 August"):
+        assert dates.day_shown(said, table) is None, said
+    assert 'shows July 2027 and August 2027. Click a day in it by its whole date: click @"9 August 2027"' in dates.days_hint(table)
+    assert dates.days_hint([]) == "" and dates.day_shown("9 August", []) is None
+
+
+def test_the_boxes_of_a_time_field_are_not_called_sliders():
+    """"slider 'Hours'" was dragged (2026-12-23)."""
+    row = [el("slider", n, 100 + i * 24, 80, 20, 18) for i, n in enumerate(("Hours", "Minutes", "AM/PM"))]
+    volume = el("slider", "Volume", 100, 200, 60, 18)
+    told, how = controls.called_boxes([*row, volume], ["button 'Submit'", "slider 'Hours' = \"0\"", "slider 'Minutes' = \"0\"", "slider 'AM/PM' = \"0\"", "slider 'Volume' = \"3\""])
+    assert told == ["button 'Submit'", "number box 'Hours' = \"0\"", "number box 'Minutes' = \"0\"", "number box 'AM/PM' = \"0\"", "slider 'Volume' = \"3\""]
+    assert how.endswith('fill "Hours" "<its part>" "Minutes" "<its part>" "AM/PM" "<its part>"')
+    assert [k for *_, k in controls.clock_parts(row, [("number box Hours", "1"), ("Minutes", "34"), ("AM/PM", "PM")])] == ["01", "34", "p"]
+    assert controls.called_boxes([volume], ["slider 'Volume'"]) == (["slider 'Volume'"], "") and controls.called_boxes(None, []) == ([], "")

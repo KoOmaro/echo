@@ -201,7 +201,7 @@
    "from": "docs"
   },
   {
-   "text": "Command line: github \"folder\" opens that folder's repository in GitHub Desktop; github . the present folder.",
+   "text": "The github launcher opens a folder's repository in GitHub Desktop when given that folder.",
    "status": "unverified",
    "from": "docs"
   },

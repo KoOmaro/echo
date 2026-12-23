@@ -300,6 +300,7 @@ def test_asks_that_only_say_not_found():
     from freefall.live.agent import _FOLDER_GOAL, _NOT_FOUND_ASK
 
     for said in ("There is no dotted A5 notebook in the shop. Should I buy two of those instead?",
+                 "No dotted A5 notebook is on this shop. Should I add two of those, or do you want something else?",
                  "I can't find a folder called 'Trip Stuff' in your Desktop. Where is it?", "No hay cuadernos A5, ¿cuál quieres?"):
         assert _NOT_FOUND_ASK.search(said), said
     for said in ("Which of the two reports do you want?", "What is the password of this file?"):

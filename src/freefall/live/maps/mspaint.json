@@ -171,7 +171,9 @@
   {
    "text": "Save as has its own list of formats: PNG, JPEG, BMP and GIF picture, and Other format.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://www.microsoft.com/en-us/windows/paint",
+   "documented": "2026-12-23"
   },
   {
    "text": "Save as project keeps the layers in Paint's own file type; the picture formats hold one flat image.",
@@ -403,7 +405,9 @@
   {
    "text": "Opening a damaged or unknown file shows an error message; the picture is then not loaded.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/release-notes/apps/paint",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dark or light look of Paint is behind the cogwheel at the upper right, App theme.",

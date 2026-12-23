@@ -23,6 +23,8 @@ pub struct FakeCapture {
     pub grabs: Rc<RefCell<u32>>,
     /// Echo: the changed_rect each next grab reports (then None).
     pub changes: Rc<RefCell<std::collections::VecDeque<Vec<i64>>>>,
+    /// Echo: what `read_text` finds in every picture. None: not supported.
+    pub words: Rc<RefCell<Option<crate::backend::ReadLines>>>,
 }
 
 impl FakeCapture {
@@ -39,6 +41,7 @@ impl FakeCapture {
             owner: None,
             grabs: Rc::new(RefCell::new(0)),
             changes: Rc::default(),
+            words: Rc::default(),
         }
     }
 }
@@ -77,6 +80,14 @@ impl Capture for FakeCapture {
             changed_rect: self.changes.borrow_mut().pop_front(),
             changed_pixels: None,
         })
+    }
+    fn supports_text(&self) -> bool {
+        self.words.borrow().is_some()
+    }
+    fn read_text(&mut self, _: u32, _: u32, _: [u32; 4]) -> Option<std::sync::mpsc::Receiver<crate::backend::ReadLines>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        tx.send(self.words.borrow().clone()?).ok()?;
+        Some(rx)
     }
 }
 
@@ -122,6 +133,8 @@ pub struct FakeInput {
     pub opened: Rc<RefCell<Vec<crate::open::OpenRequest>>>,
     /// Echo: whether this fake opens (false: like a client without a launcher).
     pub open_works: Rc<RefCell<bool>>,
+    /// Echo: the note its `open` comes back with.
+    pub open_note: Rc<RefCell<Option<&'static str>>>,
 }
 
 impl Input for FakeInput {
@@ -166,6 +179,7 @@ impl Input for FakeInput {
                 None => "app",
             },
             opened_app: (req.activate && link.is_none()).then(|| req.name.clone()),
+            note: *self.open_note.borrow(),
         })
     }
     fn can_open(&self) -> bool {
@@ -228,8 +242,11 @@ pub struct FakeHandles {
     /// Echo: `open` requests, and whether the fake opens at all.
     pub opened: Rc<RefCell<Vec<crate::open::OpenRequest>>>,
     pub open_works: Rc<RefCell<bool>>,
+    pub open_note: Rc<RefCell<Option<&'static str>>>,
     /// Echo: the fake probe's front app.
     pub front: Rc<RefCell<Option<TargetBinding>>>,
+    /// Echo: the words the fake reads in a picture.
+    pub words: Rc<RefCell<Option<crate::backend::ReadLines>>>,
 }
 
 /// Fake backends. `target` makes the fake capture report frames from that
@@ -262,7 +279,9 @@ pub fn backends(target: Option<TargetBinding>) -> (Backends, FakeHandles) {
         alive: probe.alive.clone(),
         opened: input.opened.clone(),
         open_works: input.open_works.clone(),
+        open_note: input.open_note.clone(),
         front: probe.front.clone(),
+        words: capture.words.clone(),
     };
     (
         Backends {

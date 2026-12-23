@@ -181,7 +181,7 @@ def test_which_icon_of_a_row(pc):
 
     def ask(g):
         agent = SimpleNamespace(resolver=SimpleNamespace(grounder=g), s=SimpleNamespace(capabilities=("capture.crop",), capture_crop=crop))
-        row = SimpleNamespace(box=(100, 100, 230, 30), cells=[[(100 + 100 * i, 100, 30, 30) for i in range(3)]])
+        row = shapes.Group([[(100 + 100 * i, 100, 30, 30) for i in range(3)]], kind="icon")
         return asyncio.run(shapes._which(agent, frame(), row, "heart"))
 
     # The picture is the row with 24 pixels around it: 76..354 across, 76..154 down.

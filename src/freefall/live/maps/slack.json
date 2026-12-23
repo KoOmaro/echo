@@ -1,7 +1,7 @@
 {
  "format": 1,
  "app": "slack",
-  "sends_with_enter": true,
+ "sends_with_enter": true,
  "name": "Slack",
  "seen_version": null,
  "docs_version": "Slack desktop app for Windows, help pages read 2026-12-22 (no version number given; they announce a simpler message field from December 2026)",
@@ -98,13 +98,17 @@
    "text": "ctrl+k jumps to a channel or person by name; the same box also starts a search over everything.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f searches only the conversation that is open; ctrl+g starts a search in the whole workspace.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "Enter sends a message and shift+enter starts a new line, unless the user swapped them in the preferences.",
@@ -128,7 +132,9 @@
    "text": "ctrl+z right after sending takes the message back only within 15 seconds, with an empty box and the chat still open.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/202395258",
+   "documented": "2026-12-23"
   },
   {
    "text": "The up arrow in an empty message box opens the user's last message for editing.",
@@ -140,7 +146,9 @@
    "text": "With a message in focus, single letters act on it: e edits, t opens its thread, f forwards, p pins, u marks unread.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "Click the message box before typing: letters typed onto a focused message are taken as commands, and delete deletes it.",
@@ -164,31 +172,41 @@
    "text": "escape marks the open conversation as read and shift+escape marks ALL conversations as read.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+h starts or joins a huddle, a live call with the open conversation: never press it to look around.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+a shows all unread messages together, ctrl+shift+t the threads and ctrl+shift+m the activity.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+2 lists the direct messages and ctrl+shift+1 goes back to the home view.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+1, ctrl+2 and so on switch between workspaces, not between views; the number is under the workspace's icon.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "The same channel name can exist in two workspaces, so check which workspace is open before writing.",
@@ -200,25 +218,33 @@
    "text": "alt+left goes back to the conversation opened before and alt+right forward again.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+shift+down goes to the next conversation with unread messages, and opening it can mark it as read.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+i opens the details of the conversation: use them to check which channel or person it is.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+o adds a file from the PC in the desktop app; it waits on the message until the message is sent.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "Up to 10 files can be dropped on the message box at once, and one file may be up to 1 GB.",
@@ -230,7 +256,9 @@
    "text": "The Files & links tab at the top of a conversation lists everything shared there.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201330736",
+   "documented": "2026-12-23"
   },
   {
    "text": "In a search, in:#channel and from:@name limit the hits; a minus before them leaves those out.",
@@ -248,7 +276,9 @@
    "text": "before:, after: and on: take a date in a search, during: a month or a year.",
    "screen": "results",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/202528808",
+   "documented": "2026-12-23"
   },
   {
    "text": "is:thread searches in threads, has:pin finds pinned messages and is:saved the user's saved ones.",
@@ -260,25 +290,33 @@
    "text": "with:@name finds threads and direct messages with that person.",
    "screen": "results",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/202528808",
+   "documented": "2026-12-23"
   },
   {
    "text": "A search result page has tabs for messages, files, people and channels, and a Filters button.",
    "screen": "results",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/202528808",
+   "documented": "2026-12-23"
   },
   {
    "text": "The formatting buttons can be hidden; the formatting icon in the message field shows them.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/202288908",
+   "documented": "2026-12-23"
   },
   {
    "text": "On selected text: ctrl+b bold, ctrl+i italic, ctrl+shift+x strikethrough, ctrl+shift+c code.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "A star or a 1. with a space at the start of a line makes a bullet or numbered list.",
@@ -296,23 +334,42 @@
    "text": "A line that begins with / in the message field is a command, not a message.",
    "screen": "conversation",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/360057554553",
+   "documented": "2026-12-23"
   },
   {
    "text": "The status is visible to everyone in the workspace, sometimes also to other companies in shared channels.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201864558",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+j lists downloaded files.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://slack.com/help/articles/201374536-Slack-keyboard-shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "A link slack.com/app_redirect?channel= with a channel's name or id opens that channel, if the user is a member.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Mute a channel or group chat: open it, click the notifications icon at its top, then Mute and hide. In a chat with one person the click alone mutes.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://slack.com/help/articles/204411433-Mute-channels-and-direct-messages",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "Pause notifications: own picture in the sidebar, point to Notifications, pick a time; Resume notifications ends it.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://slack.com/help/articles/214908388-Pause-notifications-with-Do-Not-Disturb"
   }
  ],
  "programs": {
@@ -760,5 +817,15 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Drafts & sent": {
+   "es": "Borradores y enviados",
+   "from": "docs"
+  },
+  "Scheduled": {
+   "es": "Programados",
+   "from": "docs"
+  }
+ }
 }

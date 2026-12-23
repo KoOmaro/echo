@@ -454,7 +454,9 @@
    "text": "Nearly every action has a name in the Command Palette: ctrl+shift+p or f1, type part of the name, enter.",
    "screen": "palette",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "With VS Code in another language, the palette still finds a command by its English name.",
@@ -467,25 +469,33 @@
    "screen": "quick_open",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/getting-started/userinterface",
+   "documented": "2026-12-23"
   },
   {
    "text": "Typing ? in the ctrl+p box lists what else that box can search for.",
    "screen": "quick_open",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/getting-started/tips-and-tricks",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+g goes to a line: type 42, or 42:5 for line 42 column 5, then enter. A text file must be open.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+o lists the functions, classes or Markdown headings of the file; type to filter, enter jumps there.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/languages/markdown",
+   "documented": "2026-12-23"
   },
   {
    "text": "The window title begins with the name of the file in front, then the open folder: read it to see where you are.",
@@ -496,13 +506,17 @@
    "text": "A dot on a file's tab means the changes are not saved to disk yet; ctrl+s saves the file in front.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Typing changes only the screen until ctrl+s, unless File > Auto Save is on; then saving happens by itself.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Unsaved edits come back after a normal exit: VS Code keeps a backup, but the file on disk is still the old one.",
@@ -512,13 +526,17 @@
   {
    "text": "ctrl+1, ctrl+2 and ctrl+3 put the cursor in the first, second or third editor group, away from side panels.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/getting-started/userinterface",
+   "documented": "2026-12-23"
   },
   {
    "text": "Two-part shortcuts such as ctrl+k ctrl+s are pressed one after the other: first ctrl+k, then the second key.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Shortcuts with symbols (` \\ / [ ]) sit on other keys on non-US keyboards; use the palette or a menu there.",
@@ -533,7 +551,9 @@
   {
    "text": "Opening another file shows it in the editor group that is active; click the right-hand one first to open it there.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/getting-started/userinterface",
+   "documented": "2026-12-23"
   },
   {
    "text": "A new folder may open in Restricted Mode: terminal, tasks, debugging, many extensions and some settings are off.",
@@ -545,7 +565,9 @@
    "text": "Trusting a folder lets its code run on the PC: only the user decides that; reading and editing works without it.",
    "screen": "trust_question",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/workspaces/workspace-trust",
+   "documented": "2026-12-23"
   },
   {
    "text": "If running, debugging or a terminal does nothing, look for the Restricted Mode badge in the status bar.",
@@ -568,13 +590,17 @@
    "text": "Type @id: and the setting's ID in the Settings search to get exactly one setting, e.g. @id:editor.fontSize.",
    "screen": "settings",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "@modified in the Settings search shows only what was changed from the default.",
    "screen": "settings",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "User settings count everywhere; Workspace settings count only in this folder and win over the user's value.",
@@ -586,12 +612,16 @@
    "text": "If a changed setting has no effect, a Workspace or language-specific value may be overriding the User one.",
    "screen": "settings",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "User settings are the file %APPDATA%\\Code\\User\\settings.json (default profile); project ones .vscode\\settings.json.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/settings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Undo one setting with the gear beside it, Reset Setting; emptying settings.json loses every setting for good.",
@@ -602,18 +632,24 @@
   {
    "text": "Auto save: files.autoSave is off, afterDelay, onFocusChange or onWindowChange.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Format on save is off by default: the setting is editor.formatOnSave.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Color theme: ctrl+k then ctrl+t; the arrow keys only preview a theme, enter keeps it.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/themes",
+   "documented": "2026-12-23"
   },
   {
    "text": "With window.autoDetectColorScheme on, VS Code follows Windows' light or dark mode, not one fixed theme.",
@@ -636,7 +672,9 @@
    "screen": "find",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "In the find box: enter next hit, shift+enter previous, alt+c match case, alt+w whole word, alt+r regular expression.",
@@ -661,24 +699,32 @@
    "text": "ctrl+shift+f does not search in node_modules and other excluded folders unless the exclude switch is turned off.",
    "screen": "search",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Find in Folder in an Explorer folder's right-click menu limits the search to that folder.",
    "screen": "explorer",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+d selects the next place with the same text; ctrl+shift+l selects all of them, to edit them together.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "f2 on a variable or function renames the symbol itself, not every piece of text that looks the same.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Lines: alt+up or alt+down moves, shift+alt+down copies, ctrl+shift+k deletes; no selecting is needed.",
@@ -695,12 +741,16 @@
    "text": "shift+alt+f formats the file only if there is a formatter for its language; otherwise a message says there is none.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Built-in formatters cover JavaScript, TypeScript, JSON, HTML and CSS; Python and others need an extension.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "Sort Lines Ascending and Delete Duplicate Lines (palette) use the whole file unless several lines are selected.",
@@ -711,7 +761,9 @@
    "text": "alt+z switches the wrapping of long lines on or off.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "The status bar's right end shows the file's language; clicking it lets you choose another.",
@@ -721,7 +773,9 @@
   {
    "text": "ctrl+space shows suggestions; tab or enter accepts one, so close the list with escape before typing a new line.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "In code, VS Code adds closing brackets and quotes itself: typed text can end up with a double one.",
@@ -731,7 +785,9 @@
   {
    "text": "alt+click adds a second cursor: everything typed then appears in several places.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/editing/codebasics",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+v shows a Markdown file as a formatted page; ctrl+k then v shows it beside the text.",
@@ -742,7 +798,9 @@
   {
    "text": "ctrl+shift+t reopens the tab that was closed last; ctrl+f4 closes the one in front.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "Program output is in the Terminal or the Debug Console, depending on the debugger; look at both tabs.",
@@ -754,7 +812,9 @@
    "text": "f5 runs with the debugger and stops at breakpoints, ctrl+f5 runs without it, f9 sets a breakpoint on the line.",
    "screen": "run",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "VS Code can debug JavaScript and TypeScript by itself; Python, C++, Java and C# need their extension and tools.",
@@ -766,7 +826,9 @@
    "text": "A hollow grey breakpoint is not active: that line has no runnable code or the debugger does not support the file.",
    "screen": "run",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/debugtest/debugging",
+   "documented": "2026-12-23"
   },
   {
    "text": "While paused, the highlighted line has not run yet, so a variable it sets still shows its old value.",
@@ -777,24 +839,32 @@
   {
    "text": "The play button at the top right runs the Python file in the terminal; it comes from the Python extension.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/python/run",
+   "documented": "2026-12-23"
   },
   {
    "text": "Problems (ctrl+shift+m) lists errors and warnings; f8 goes to the next one.",
    "screen": "problems",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   },
   {
    "text": "The Debug Console evaluates expressions while paused; it is not a place for shell commands.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/debugtest/debugging",
+   "documented": "2026-12-23"
   },
   {
    "text": "Save, stage, commit and push are four separate steps: a commit stays on this PC until it is pushed.",
    "screen": "scm",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/sourcecontrol/staging-commits",
+   "documented": "2026-12-23"
   },
   {
    "text": "A commit takes what is staged; later edits must be staged again. With nothing staged it may offer to take all: stage first.",
@@ -806,7 +876,9 @@
    "text": "In Source Control, U is a new untracked file, M modified, D deleted.",
    "screen": "scm",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/sourcecontrol/staging-commits",
+   "documented": "2026-12-23"
   },
   {
    "text": "Unstage keeps the edits, Discard Changes throws them away and may not be recoverable: ask first.",
@@ -818,7 +890,9 @@
    "text": "Sync pulls first and then pushes, so it both changes local files and uploads; it is not a harmless refresh.",
    "screen": "scm",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/sourcecontrol/repos-remotes",
+   "documented": "2026-12-23"
   },
   {
    "text": "Git must be installed separately; without it Source Control cannot make a repository.",
@@ -830,19 +904,25 @@
    "text": "Pressing Commit with an empty message opens a COMMIT_EDITMSG tab: write the message there, or cancel.",
    "screen": "scm",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/sourcecontrol/staging-commits",
+   "documented": "2026-12-23"
   },
   {
    "text": "Publish to GitHub creates a repository in the user's account and uploads the code: only if asked.",
    "screen": "scm",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/sourcecontrol/quickstart",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Extensions (ctrl+shift+x), Install becomes a gear once it is installed; a new publisher asks for trust first.",
    "screen": "extensions",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/configure/extensions/extension-marketplace",
+   "documented": "2026-12-23"
   },
   {
    "text": "@id:publisher.name in the extension search finds exactly that extension among similar names.",
@@ -851,9 +931,29 @@
    "from": "docs"
   },
   {
-   "text": "Command line: code -g file:line:column opens at a place, code -d a b compares, code -n makes a new window.",
+   "text": "The code command can also open a file at a place (-g file:line:column), compare two files (-d and both files) or open a new window (-n).",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "f12 jumps to where the name under the cursor is defined; alt+left goes back.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings"
+  },
+  {
+   "text": "ctrl+/ (US keyboard) or Edit, Toggle Line Comment comments out the line or selected lines, and again brings them back.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "ctrl+b hides or shows the side bar with the file list.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://code.visualstudio.com/docs/reference/default-keybindings",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {

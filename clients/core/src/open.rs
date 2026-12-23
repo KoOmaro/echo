@@ -34,11 +34,63 @@ pub struct OpenRequest {
 pub struct OpenResult {
     pub kind: &'static str,
     pub opened_app: Option<String>,
+    /// Echo: what the planner should know about it (`observed.note`).
+    pub note: Option<&'static str>,
+}
+
+/// Echo: `OpenResult::note` for an address that is in front already.
+pub const ALREADY_OPEN: &str = "already open in front, not opened or loaded again";
+
+/// Echo: do two web addresses name the same page, as a browser's address bar writes them? It leaves
+/// out `https://`, `www.` and the last slash. The query and the fragment count: they are other pages.
+pub fn same_address(a: &str, b: &str) -> bool {
+    fn plain(s: &str) -> Option<String> {
+        let s = s.trim();
+        let lower = s.to_ascii_lowercase();
+        let from = ["https://", "http://"].iter().find(|p| lower.starts_with(**p)).map_or(0, |p| p.len());
+        let from = from + if lower[from..].starts_with("www.") { 4 } else { 0 };
+        let end = from + s[from..].find(['/', '?', '#']).unwrap_or(s.len() - from);
+        let (host, rest) = (&lower[from..end], &s[end..]);
+        // Words typed in the bar, a file or a page of the browser's own ("edge://...") are no web address.
+        let port_ok = host.rsplit_once(':').is_none_or(|(_, p)| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()));
+        if host.is_empty() || s.contains(char::is_whitespace) || !port_ok {
+            return None;
+        }
+        // "/" before a query, and at the end: a.com/?q=1 is a.com?q=1. Any other path stays as it is.
+        let rest = match rest.strip_prefix('/') {
+            Some(r) if r.is_empty() || r.starts_with(['?', '#']) => r,
+            _ if rest.contains(['?', '#']) => rest,
+            _ => rest.strip_suffix('/').unwrap_or(rest),
+        };
+        Some(format!("{host}{rest}"))
+    }
+    plain(a).is_some_and(|x| plain(b) == Some(x))
 }
 
 pub const SCHEME_REFUSED: &str = "open_scheme_refused";
 pub const INVALID_URL: &str = "open_invalid_url";
 pub const NOT_FOUND: &str = "open_not_found";
+
+/// Echo: the user said no to Windows' own question ("Do you want to allow this app ...").
+pub const CANCELLED: &str = "open_cancelled: the user said no when Windows asked";
+
+/// Echo: open a thing the first way that works. A way gives None when there is none of its kind and
+/// Err when it did not work (a shortcut to a program that is gone): then the next one is tried. The
+/// first error is told only when nothing opened. After the user's own no, nothing else is tried.
+pub fn first_that_opens<T>(ways: &mut [&mut dyn FnMut() -> Result<Option<T>, String>]) -> Result<T, String> {
+    let mut failed = None;
+    for way in ways {
+        match way() {
+            Ok(Some(opened)) => return Ok(opened),
+            Ok(None) => {}
+            Err(e) if e == CANCELLED => return Err(e),
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    Err(failed.unwrap_or_else(|| NOT_FOUND.into()))
+}
 
 /// `Ok(Some(url))` for a link to open, `Ok(None)` when `name` is no link
 /// (an app or folder name, or a drive path), `Err` for a refused one.
@@ -453,6 +505,63 @@ pub fn is_browser(exe: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_that_fails_leaves_it_to_the_next_one() {
+        type Way = Result<Option<&'static str>, String>;
+        fn run(ways: &[Way]) -> (Result<&'static str, String>, usize) {
+            let tried = std::cell::Cell::new(0);
+            let mut calls: Vec<Box<dyn FnMut() -> Way + '_>> = ways
+                .iter()
+                .map(|w| {
+                    let tried = &tried;
+                    Box::new(move || {
+                        tried.set(tried.get() + 1);
+                        w.clone()
+                    }) as Box<dyn FnMut() -> Way>
+                })
+                .collect();
+            let mut ways: Vec<&mut dyn FnMut() -> Way> = calls.iter_mut().map(|c| c.as_mut() as _).collect();
+            let got = first_that_opens(&mut ways);
+            (got, tried.get())
+        }
+        let bad = |s: &str| -> Way { Err(s.into()) };
+        // "open WhatsApp": a shortcut to a removed program, then the website.
+        assert_eq!(run(&[Ok(None), bad("code 5"), Ok(Some("web"))]), (Ok("web"), 3));
+        assert_eq!(run(&[Ok(Some("app")), Ok(Some("web"))]), (Ok("app"), 1), "only one is opened");
+        assert_eq!(run(&[bad("code 5"), Ok(None), bad("code 2")]), (Err("code 5".into()), 3));
+        assert_eq!(run(&[Ok(None), Ok(None)]), (Err(NOT_FOUND.into()), 2));
+        assert_eq!(run(&[bad(CANCELLED), Ok(Some("web"))]), (Err(CANCELLED.into()), 1), "a no is a no");
+    }
+
+    #[test]
+    fn the_same_page_is_known_by_its_address() {
+        for (a, b) in [
+            ("https://web.whatsapp.com", "https://web.whatsapp.com/"),
+            ("http://localhost:8979/form", "localhost:8979/form"),
+            ("https://www.Example.com/Shop/", "example.com/Shop"),
+            ("https://example.com/?q=1", "example.com?q=1"),
+            ("https://example.com/a?x=1#top", "https://www.example.com/a?x=1#top"),
+        ] {
+            assert!(same_address(a, b), "{a} {b}");
+        }
+        for (a, b) in [
+            ("https://example.com/a", "example.com/A"),
+            ("https://example.com/a?x=1", "example.com/a"),
+            ("https://example.com/a?x=1/", "example.com/a?x=1"),
+            ("https://example.com/a#b", "example.com/a"),
+            ("https://example.com/a", "example.com/a/b"),
+            ("https://example.com", "mail.example.com"),
+            ("http://localhost:8979", "localhost:8978"),
+            ("https://example.com", ""),
+            ("", ""),
+            ("https://", "https://"),
+            ("chrome://settings", "chrome://settings"),
+            ("cheap flights", "cheap flights"),
+        ] {
+            assert!(!same_address(a, b), "{a} {b}");
+        }
+    }
 
     #[test]
     fn documents_and_file_in_app() {

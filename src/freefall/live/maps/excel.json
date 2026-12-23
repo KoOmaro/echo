@@ -567,19 +567,25 @@
    "text": "f5 opens the box for going to a place: a cell or range such as B2:D40 typed there and confirmed selects it, wherever the sheet is scrolled.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+end goes to the last used cell, in the lowest used row and the rightmost used column; ctrl+home goes back to the start.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+arrow key jumps to the edge of the current block of data; with shift held it selects up to there.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+space selects the whole column and shift+space the whole row of the active cell.",
@@ -590,36 +596,48 @@
   {
    "text": "ctrl+a inside data selects only the block around the cell; up to three presses take the whole sheet. In Spanish ctrl+a opens files.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+page down and ctrl+page up change the sheet.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "With several sheet tabs selected some boxes are blocked, for example the rows to repeat; right-click a tab and choose Ungroup Sheets.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/print-rows-with-column-headers-on-top-of-every-page",
+   "documented": "2026-12-23"
   },
   {
    "text": "f8 switches on extending the selection: arrows and clicks then grow it. The status bar shows it, and f8 again ends it.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "end switches End mode on, shown in the status bar: the next arrow key then jumps to the edge of the data instead of one cell.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "f2 opens the content of the active cell for editing, with the cursor at its end; use it when only a part has to change.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "An entry only counts after enter or tab; while a cell is being edited many commands are greyed out, for example Print Titles.",
@@ -637,24 +655,32 @@
    "text": "enter confirms and moves down, shift+enter moves up, tab moves right. A user can change where enter goes.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+enter starts a new line inside the cell.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+enter puts the typed entry into all selected cells at once.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+d copies the top cell of the selection, with its format, into the selected cells below it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Flash Fill continues a pattern shown in the cells beside it: ctrl+e, in Spanish Excel ctrl+shift+e.",
@@ -669,7 +695,9 @@
   {
    "text": "ctrl+minus opens the box for deleting cells, rows or columns, which moves the rest; that is not the same as emptying them.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dates and times are stored as numbers and only shown as dates; a date shown as 45000-odd just needs a date format.",
@@ -695,7 +723,9 @@
   {
    "text": "The percent format multiplies a number already in the cell by 100; format first and then type if that is not wanted.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/main/Office/Client/excel/format-cells-settings.md",
+   "documented": "2026-12-23"
   },
   {
    "text": "A number in a column that is too narrow is shown differently from what is stored; use Home, Format, AutoFit Column Width before reading it.",
@@ -706,7 +736,9 @@
    "text": "What a cell shows and what it holds can differ: rounding in the format does not change the stored number.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/main/Office/Client/excel/format-cells-settings.md",
+   "documented": "2026-12-23"
   },
   {
    "text": "Tiny differences such as 0.1+0.2 not equal to 0.3 come from how computers store numbers; compare with ROUND.",
@@ -733,7 +765,9 @@
    "text": "f4 while editing a formula turns the reference A1 into $A$1, A$1, $A1 and back; outside a formula it repeats the last command.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+` shows the formulas instead of the results and back; on other keyboard layouts the key sits elsewhere.",
@@ -753,17 +787,23 @@
   {
    "text": "Results that do not change after an edit usually mean manual calculation: set Formulas, Calculation Options to Automatic, or press f9.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/main/Office/Client/excel/current-mode-of-calculation.md",
+   "documented": "2026-12-23"
   },
   {
    "text": "The calculation mode comes from the first workbook opened and then counts for every workbook that is open.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/main/Office/Client/excel/current-mode-of-calculation.md",
+   "documented": "2026-12-23"
   },
   {
    "text": "A SUM(IF(...)) formula over ranges is an array formula: enter is enough in Microsoft 365 and 2021 or later; older Excel needs ctrl+shift+enter.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/dynamic-array-formulas-and-spilled-array-behavior",
+   "documented": "2026-12-23"
   },
   {
    "text": "Function names are translated in the program: Spanish Excel wants the Spanish names when typing, while files and scripts use the English ones.",
@@ -783,7 +823,9 @@
   {
    "text": "ctrl+t turns the block around the active cell into a table, with filters and growing references. Ctrl+l does the same in English Excel.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "The tab Table Design is only there while a cell of a table is selected; charts and pivot tables have such tabs of their own.",
@@ -820,7 +862,9 @@
    "text": "alt+down on a header with a filter arrow, or on a cell with a drop-down list, opens the list.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Remove Duplicates takes the repeated rows out of the list itself; copy the sheet or the file first.",
@@ -840,7 +884,9 @@
   {
    "text": "A pivot table does not follow changes in its data by itself: refresh it with ctrl+alt+f5 or Refresh All on Data.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "In a pivot table every column of the source becomes a field, so each column needs a name in the header row.",
@@ -851,7 +897,9 @@
    "text": "With the data selected, alt+f1 puts a chart on the same sheet and f11 on a sheet of its own.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Recommended Charts on Insert opens the Insert Chart box, where the type can be chosen with a preview of the real data.",
@@ -881,12 +929,16 @@
   {
    "text": "Freeze Panes keeps the rows above and the columns left of the selected cell, so select the first cell that should scroll.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/get-started/freeze-panes-to-lock-rows-and-columns",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+f11 adds a new sheet; Rename Sheet, Move or Copy Sheet, Tab Color and Hide & Unhide are all under Home, Format.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Deleting a sheet asks for a confirmation first; never confirm it without the user, and keep a copy of the workbook.",
@@ -907,7 +959,9 @@
    "text": "On a protected sheet only unlocked cells can be changed; tab jumps from one to the next.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Without its password a protected sheet or workbook cannot be unprotected again. Never set one unless the user gave it.",
@@ -922,7 +976,9 @@
   {
    "text": "Print Titles on Page Layout repeats header rows on every page: $1:$1 in Rows to repeat at top repeats row 1.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/print-rows-with-column-headers-on-top-of-every-page",
+   "documented": "2026-12-23"
   },
   {
    "text": "To get everything on one page wide, set Width to 1 page on Page Layout and leave Height on Automatic.",
@@ -972,9 +1028,11 @@
    "from": "docs"
   },
   {
-   "text": "Paste Special is ctrl+alt+v after copying; then v picks values only, t formats, w column widths.",
+   "text": "Paste Special is ctrl+alt+v after copying; then, in English Excel, v picks values only, t formats, w column widths.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/excel/keyboard-shortcuts-in-excel",
+   "documented": "2026-12-23"
   },
   {
    "text": "Paste Special looks different or lacks choices when the two workbooks run in two separate Excel programs; open both from one Excel.",
@@ -984,7 +1042,9 @@
   {
    "text": "A copy of parts that are not in the same rows or columns fails; copy the ranges one by one.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/MicrosoftDocs/SupportArticles-docs/main/Office/Client/excel/command-cannot-be-used-on-selections.md",
+   "documented": "2026-12-23"
   },
   {
    "text": "Mail merge and other programs get the stored numbers, not how the cells show them, so prices or dates may look different there.",
@@ -992,22 +1052,25 @@
    "from": "docs"
   },
   {
-   "text": "Automation route for other tools, not callable from Echo today: Range.RemoveDuplicates, Range.TextToColumns, Range.Sort and AutoFilter by COM.",
-   "route": "COM",
+   "text": "Long text in a cell: select the cells and click Wrap Text on the Home tab.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/wrap-text-in-a-cell-in-excel",
+   "documented": "2026-12-23"
   },
   {
-   "text": "By COM, Workbook.ExportAsFixedFormat with Type xlTypePDF and a FileName makes a PDF, and SaveCopyAs a copy, without touching the original.",
-   "route": "COM",
+   "text": "Insert a row or column: click a cell there, then Home, Insert, Insert Sheet Rows or Insert Sheet Columns.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/office/insert-or-delete-rows-and-columns-6f40e6e4-85af-45e0-b39d-65dd504a3246",
+   "documented": "2026-12-23"
   },
   {
-   "text": "By COM, PivotCaches.Create and CreatePivotTable build a pivot table, and ListObjects.Add a table, more surely than clicking.",
-   "route": "COM",
+   "text": "Open password for a workbook: File, Info, Protect Workbook, Encrypt with Password. Only use a password the user gave.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/excel/get-started/protect-an-excel-file",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {

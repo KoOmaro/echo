@@ -420,24 +420,6 @@
    "from": "docs"
   },
   {
-   "text": "By COM, Document.ExportAsFixedFormat with OutputFileName and ExportFormat makes a PDF. Echo cannot call COM today.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "By COM, Application.CompareDocuments gives a new document with the differences of two versions, without touching either.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "By COM, TablesOfContents.Add and Fields.Update build and refresh contents and fields, and ComputeStatistics counts words and pages.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
    "text": "Typing replaces whatever is selected, unless that option is off. Click or press an arrow key first to drop a selection.",
    "safe_unverified": true,
    "status": "unverified",
@@ -447,7 +429,9 @@
    "text": "ctrl+home and ctrl+end go to the start and the end of the document; with shift held they select up to there.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+arrow selects word by word, or paragraph by paragraph with up and down.",
@@ -459,34 +443,46 @@
    "text": "shift+f5 jumps back to the last place that was changed, also right after opening a document.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f opens the Navigation pane at the side, not a window; ctrl+h opens the window that replaces.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "f5 opens the go-to window for a page, section, bookmark, footnote or comment.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Paste text without its old look: ctrl+shift+v takes the text only.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+alt+c copies the look of the selected text and ctrl+alt+v puts it on other text.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Shift+f12 saves the document in English and Spanish Word; f12 opens Save As.",
    "safe_unverified": false,
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Spanish Word: bold ctrl+n, italic ctrl+k, new ctrl+u, open ctrl+a, find ctrl+b, select all ctrl+e, center ctrl+t, left ctrl+q.",
@@ -504,7 +500,9 @@
    "text": "Real headings come from the styles Heading 1 to 3: ctrl+alt+1, 2 and 3 in English and Spanish. Big bold text is not a heading for Word.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Headings feed the table of contents and the Navigation pane, so set them before either is needed.",
@@ -515,7 +513,9 @@
    "text": "ctrl+shift+n puts a paragraph back to the Normal style, in English and Spanish.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+space takes manual formatting off the selected letters, ctrl+q off the paragraph (in Spanish ctrl+q is align left).",
@@ -525,12 +525,16 @@
   {
    "text": "ctrl+alt+shift+s opens the Styles pane; changing a style there changes every paragraph that uses it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+f1 opens Reveal Formatting, which lists where the look of the selected text comes from.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Paragraph marks, tabs, spaces and breaks become visible with ctrl+shift+8; do that when a layout behaves oddly.",
@@ -558,7 +562,9 @@
    "text": "shift+f3 changes the selected text between small letters, capitals and capitals at the start.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Orientation, margins, columns, headers, footers and page numbers belong to a section, not to a single page.",
@@ -618,18 +624,24 @@
   {
    "text": "f9 refreshes only the fields inside the selection, so select all first to refresh the whole text.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+f9 shows field codes in braces instead of their results; press it again when the document suddenly looks full of codes.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+f9 turns a field into plain text for good; it never updates again.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "A caption made with Insert Caption counts by itself and can be listed with Insert Table of Figures; typed numbers cannot.",
@@ -644,7 +656,9 @@
   {
    "text": "Footnotes: ctrl+alt+f, endnotes ctrl+alt+d. They renumber themselves when text is moved.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Bookmark names are one word of letters, digits and underscores and at most 40 characters.",
@@ -655,7 +669,9 @@
    "text": "tab goes to the next cell and in the last cell adds a row; ctrl+tab puts a real tab into a cell.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "The tabs Table Design and Table Layout are only there while the cursor is in a table.",
@@ -695,7 +711,9 @@
   {
    "text": "alt+f10 opens the Selection pane, which lists pictures and shapes, also hidden ones or ones under others.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "In the find and replace window ^p stands for a paragraph mark and ^t for a tab.",
@@ -716,7 +734,9 @@
    "text": "Track Changes is ctrl+shift+e in English and Spanish. While it is on every edit is marked, also Echo's own.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Simple Markup and No Markup only hide the changes; they stay in the file until each one is accepted or rejected.",
@@ -732,7 +752,9 @@
    "text": "ctrl+alt+m adds a comment to the selected text, in English and Spanish.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "A new comment may need a click on its post button or ctrl+enter before it counts; escape throws the draft away.",
@@ -758,7 +780,9 @@
   {
    "text": "f7 starts the spelling and grammar check; in newer versions it opens at the side as the Editor.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Mail merge order: Start Mail Merge, Select Recipients, Insert Merge Field, Preview Results, Finish & Merge. Earlier steps enable later ones.",
@@ -778,7 +802,9 @@
   {
    "text": "PDF: f12, choose PDF in Save as type, give a new name and Save. The Word document stays as it is.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/word/keyboard-shortcuts-in-word",
+   "documented": "2026-12-23"
   },
   {
    "text": "Print to PDF loses information that screen readers need; Save As with type PDF can keep it: Options, structure tags for accessibility.",
@@ -789,6 +815,26 @@
    "text": "If typing does nothing, the document may be protected so that only some regions or form fields can be edited; see Restrict Editing.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Line spacing: select the paragraphs, open the Paragraph box from the Home tab, tab Indents and Spacing. Page margins: Layout, Margins.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/word/adjust-indents-and-spacing-in-word",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "Open password: File, Info, Protect Document, Encrypt with Password. A lost password cannot be recovered, so only use one the user gave.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/office/protect-a-document-with-a-password-05084cc3-300d-4c1a-8416-38d3e37d6826",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "A document closed without saving may come back: File, Info, Manage Document, Recover Unsaved Documents.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://learn.microsoft.com/office/troubleshoot/word/recover-lost-document"
   }
  ],
  "programs": {

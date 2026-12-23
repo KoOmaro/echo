@@ -323,12 +323,12 @@
    "from": "docs"
   },
   {
-   "text": "Command line: notepad++ -n120 \"file\" opens the file at line 120; -ro opens it read-only.",
+   "text": "Launch options of Notepad++: -n120 opens a file at line 120, -ro opens it read-only.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: -multiInst opens a second window, -nosession starts without the old tabs.",
+   "text": "Launch options: -multiInst opens a second window, -nosession starts without the old tabs.",
    "status": "unverified",
    "from": "docs"
   },
@@ -341,6 +341,12 @@
    "text": "Settings and the kept unsaved tabs are in %AppData%\\Notepad++.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Dark mode: Settings > Preferences, page Dark Mode; it can also follow the Windows setting.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://npp-user-manual.org/docs/preferences/"
   }
  ],
  "programs": {

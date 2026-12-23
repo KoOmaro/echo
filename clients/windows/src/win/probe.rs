@@ -158,6 +158,25 @@ pub fn owner_of(h: HWND) -> (u32, isize) {
     winlist::owner(&raw)
 }
 
+/// Echo: the windows `h` belongs to, nearest first, while they can be used beside it. A window that is switched off
+/// waits for a dialog: only the dialog counts then.
+pub fn owners(h: HWND) -> Vec<isize> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
+    use windows::Win32::UI::WindowsAndMessaging::{GW_OWNER, GetWindow};
+    let (pid, mut out, mut at) = (pid_of(h), Vec::new(), h);
+    // SAFETY: read-only queries on window handles; a stale handle fails harmlessly.
+    unsafe {
+        while let Ok(o) = GetWindow(at, GW_OWNER) {
+            if o.0.is_null() || out.len() >= 8 || pid_of(o) != pid || !IsWindowEnabled(o).as_bool() {
+                break;
+            }
+            out.push(o.0 as isize);
+            at = o;
+        }
+    }
+    out
+}
+
 /// The window's process is ApplicationFrameHost.exe; only asked for windows
 /// of the Store frame class (an image path read per frame, not per window).
 fn frame_host(pid: u32, class: &str) -> bool {

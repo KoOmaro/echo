@@ -6,6 +6,32 @@
  "seen_version": "27.10",
  "docs_version": "Adobe web help for 28.x read 2026-12-22; menu names and shortcuts read from the files of an installed 27.10 (English)",
  "note": "Shortcuts are the Windows defaults for a US keyboard; Edit > Keyboard Shortcuts or another workspace can change them. A Photoshop script line works on the document in front, counts in pixels and does jobs with exact numbers better than clicking. Programs whose name ends in _copy work on a duplicate or on a new layer, so the original stays.",
+ "names": {
+  "Image": {
+   "es": "Imagen",
+   "from": "docs"
+  },
+  "Canvas Size": {
+   "es": "Tamaño de lienzo",
+   "from": "docs"
+  },
+  "Layer": {
+   "es": "Capa",
+   "from": "docs"
+  },
+  "New": {
+   "es": "Nueva",
+   "from": "docs"
+  },
+  "Layer from Background": {
+   "es": "Capa a partir de fondo",
+   "from": "docs"
+  },
+  "Duplicate Layer": {
+   "es": "Duplicar capa",
+   "from": "docs"
+  }
+ },
  "screens": {
   "main": {
    "kind": "main",
@@ -431,7 +457,9 @@
    "text": "In Image Size, with Resample off only the print size and resolution change and the pixel count stays; turn it on to change pixels.",
    "screen": "image_size",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/image-size-resolution-and-resampling.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Image Size, Width and Height are linked: set one and the other follows. The unit list beside them must say Pixels for pixel numbers.",
@@ -474,7 +502,9 @@
   {
    "text": "File > Automate > Crop and Straighten Photos splits one scan with several photos into separate documents.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/crop-resize-transform/resize-adjust-resolution/crop-and-straighten-images.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Image > Adjustments changes pixels for good; Layer > New Adjustment Layer gives the same tools as a layer you can edit, hide or delete later.",
@@ -512,7 +542,9 @@
   {
    "text": "Shift+click on a mask's thumbnail in the Layers panel turns the mask off or on without deleting it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/disable-or-enable-layer-masks.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Ctrl+click on a layer's small picture selects its visible pixels; a plain click on the layer's row selects the layer.",
@@ -533,7 +565,9 @@
   {
    "text": "The Discover panel (ctrl+f) finds a tool or command by name and has quick actions such as Remove Background; it needs the internet.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/get-started/learn-the-basics/access-discover-panel.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Remove Background needs an unlocked, active layer with pixels; it adds a mask and deletes nothing.",
@@ -575,7 +609,9 @@
   {
    "text": "Clone Stamp and Healing Brush do nothing until a source point is set with alt+click.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/repair-retouch/heal-clone/retouch-images-with-the-clone-stamp-tool.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Generative Fill, Generative Expand and Generate Image are Firefly AI tools that use up the user's credits; Content-Aware Fill does not.",
@@ -590,7 +626,9 @@
   {
    "text": "Filters on a Smart Object become Smart Filters in the Layers panel: they can be changed, hidden or removed later.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/effects-filters/get-started-with-filters/filters-overview.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Filters greyed out? Check the color mode first: most need RGB, and 16 or 32 bits per channel switch many of them off.",
@@ -633,7 +671,9 @@
   {
    "text": "To change text color or size without opening the text, select its layer and use the Properties or Character panel.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/text-typography/get-started-with-text/change-text-color.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Find and Replace Text works on the visible, unlocked text layers only; words inside a picture are pixels and cannot be found.",
@@ -654,7 +694,9 @@
   {
    "text": "Opacity in the Layers panel fades the whole layer with its effects; Fill fades only the content and keeps shadow and stroke.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/set-layer-opacity-and-blending-modes.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Ctrl+j copies the active layer, or only the selected part when a selection is active, to a new layer in the same place.",
@@ -679,12 +721,16 @@
   {
    "text": "Paste in Place (ctrl+shift+v) keeps the position; a normal paste goes to the middle of the canvas.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/copy-and-paste-layers.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dragging or placing a file into an open document makes a Smart Object layer with a frame; press enter to finish placing it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-open-import-images/import-files/place-a-file-in-photoshop.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Ctrl+[ and ctrl+] move the active layer down or up; with shift it goes to the bottom or top.",
@@ -694,7 +740,9 @@
   {
    "text": "With the Move tool (V) arrow keys move the layer by 1 pixel, with shift by 10.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/transform-manipulate-layers/reorder-and-move-layers.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "With Auto-Select on, the Move tool grabs whatever is under the pointer, not the layer you chose in the Layers panel.",
@@ -704,7 +752,9 @@
   {
    "text": "Align and Distribute need two or more layers selected; with one layer and a selection of the whole canvas it aligns to the canvas.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/align-content-of-layers-and-groups.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Save As offers formats that keep layers; for PNG or JPEG use Save a Copy or File > Export, which leave the open document as it is.",
@@ -715,7 +765,9 @@
    "text": "JPEG keeps no layers and no transparency; PNG keeps transparency; PSD and TIFF keep layers.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/create-manage-layers/smart-objects/create-embedded-smart-objects.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Ctrl+s on an opened JPEG or PNG writes over that file. Use Save As or Export with a new name to keep the original.",
@@ -746,7 +798,9 @@
   {
    "text": "Undo is ctrl+z, repeated for more steps; redo is ctrl+shift+z. The History panel lists the steps; it is emptied when the file is closed.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/get-started/set-up-toolbars-panels/use-undo-redo-commands.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Image Processor (File > Scripts) turns a folder of pictures into JPEG, PSD or TIFF in new subfolders, with an optional maximum size.",
@@ -756,7 +810,9 @@
   {
    "text": "In File > Automate > Batch, the Save and Close destination overwrites the originals: choose Folder instead.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/automate-tasks/process-a-batch-of-files/batch-process-files.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "All panels gone? The tab key hides and shows them, so press it outside a text box.",
@@ -772,7 +828,9 @@
   {
    "text": "A tool behaves oddly: right-click its icon in the options bar and choose Reset Tool.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/photoshop/desktop/troubleshoot/tool-feature-issues/fix-unexpected-tool-behavior-in-photoshop.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "A brush shown as a small cross instead of a circle means Caps Lock is on.",

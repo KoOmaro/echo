@@ -359,7 +359,8 @@ def blocks(md: str) -> list[tuple]:
 
     def flush():
         if para:
-            out.append(("p", " ".join(para)))
+            # A short line ends where it ends (an address, one fact under the other); a long one was only wrapped.
+            out.append(("p", "".join(s + ("" if i == len(para) - 1 else " " if len(s) > 65 else "\n") for i, s in enumerate(para))))
             para.clear()
         if table:
             out.append(("table", [r[:] for r in table]))
@@ -460,6 +461,93 @@ _LOOKS = {"light": ("FFFFFF", "1F2A44", "3D4560", "3B6FF0"), "dark": ("12172A", 
           "warm": ("FFF9F2", "4A2B1A", "6B5244", "E2703A"), "green": ("F5FAF6", "163B2A", "3C5A4B", "2E9E6B")}
 
 
+def paragraphs(p: Path):
+    """A Word or PowerPoint file and every paragraph in it, tables and groups included."""
+    if p.suffix.lower() == ".docx":
+        import docx
+
+        d = docx.Document(str(p))
+        return d, list(d.paragraphs) + [q for t in d.tables for r in t.rows for c in r.cells for q in c.paragraphs]
+    import pptx
+
+    d = pptx.Presentation(str(p))
+
+    def inside(shapes):
+        for sh in shapes:
+            if hasattr(sh, "shapes"):
+                yield from inside(sh.shapes)
+            elif sh.has_text_frame:
+                yield from sh.text_frame.paragraphs
+            elif getattr(sh, "has_table", False) and sh.has_table:
+                yield from (q for r in sh.table.rows for c in r.cells for q in c.text_frame.paragraphs)
+    return d, [q for s in d.slides for q in inside(s.shapes)]
+
+
+def swap(runs, old: str, new: str) -> int:
+    """old becomes new, also where it is spread over several runs; every run keeps its look."""
+    runs, n = list(runs), 0
+    end = len("".join(r.text for r in runs))
+    while old and (at := "".join(r.text for r in runs).rfind(old, 0, end)) >= 0:
+        n, end, left, put, begin = n + 1, at, len(old), new, 0
+        for r in runs:
+            text, here = r.text, max(0, at - begin)
+            begin += len(text)
+            if left and here < len(text):
+                gone = min(left, len(text) - here)
+                r.text = text[:here] + put + text[here + gone:]
+                left, put, at = left - gone, "", at + gone
+    return n
+
+
+def edit_pptx(p: Path, order=None, add=None):
+    """order: the numbers of the slides that stay, in the order wanted. add: {number: line or lines} at the end of that
+    slide's text. All numbers are those of the file as it is now."""
+    import copy
+
+    import pptx
+
+    if p.suffix.lower() != ".pptx":
+        raise DocError(f"edit_slides changes .pptx files, not {p.suffix or 'this'}")
+    d = pptx.Presentation(str(p))
+    slides, ids, did = list(d.slides), list(d.slides._sldIdLst), []
+    nums = [int(x) for x in (order or range(1, len(slides) + 1))]
+    lines = {int(k): [v] if isinstance(v, str) else list(v) for k, v in (add or {}).items()}
+    if bad := [x for x in (*nums, *lines) if not 1 <= x <= len(slides)] or [x for x in nums if nums.count(x) > 1]:
+        raise DocError(f"there is no slide {bad[0]}: it has {len(slides)}" if not 1 <= bad[0] <= len(slides) else f"slide {bad[0]} stands twice in order")
+    for k, new in lines.items():
+        s = slides[k - 1]
+        boxes = [sh for sh in s.shapes if sh.has_text_frame and sh.text_frame.text.strip()
+                 and not (sh.is_placeholder and sh.placeholder_format.type.name in ("TITLE", "CENTER_TITLE", "VERTICAL_TITLE", "DATE", "FOOTER", "HEADER", "SLIDE_NUMBER"))]
+        if not boxes:
+            raise DocError(f"slide {k} has no text under its title to add to")
+        body = max(boxes, key=lambda sh: (sh.is_placeholder, len(sh.text_frame.paragraphs), len(sh.text_frame.text)))
+        last = [q for q in body.text_frame.paragraphs if q.text.strip()][-1]
+        for line in new:
+            el = copy.deepcopy(last._p)
+            last._p.addnext(el)
+            last = next(q for q in body.text_frame.paragraphs if q._p is el)
+            for r in last.runs[1:]:
+                r._r.getparent().remove(r._r)
+            if last.runs:
+                last.runs[0].text = str(line)
+            else:
+                last.text = str(line)
+        did.append(f"added to slide {k}: " + "; ".join(map(str, new)))
+    if nums != list(range(1, len(slides) + 1)):
+        holder = d.slides._sldIdLst
+        for el in ids:
+            holder.remove(el)
+        for x in nums:
+            holder.append(ids[x - 1])
+        for x, el in enumerate(ids, 1):
+            if x not in nums:
+                d.part.drop_rel(el.rId)
+        did.append(f"slides now in the order {nums} of their old numbers" + (f", {len(slides) - len(nums)} taken out" if len(nums) < len(slides) else ""))
+    if not did:
+        raise DocError("say what to change: order=[1, 3, 2] or add={2: 'one more line'}")
+    return d, "; ".join(did)
+
+
 def save_pptx(p: Path, md: str, picture, look: str = "light") -> str:
     """One slide per # or ## heading; lists, paragraphs, a table or pictures under it."""
     import pptx
@@ -470,7 +558,7 @@ def save_pptx(p: Path, md: str, picture, look: str = "light") -> str:
     from pptx.util import Inches, Pt
 
     slides: list[list] = []
-    for b in blocks(md):
+    for b in [x for b in blocks(md) for x in ([("p", s) for s in b[1].split("\n")] if b[0] == "p" else [b])]:
         if b[0] == "br":
             continue
         if b[0] == "h" and b[1] <= 2:
@@ -575,7 +663,7 @@ def html_page(md: str, picture) -> str:
         if b[0] == "h":
             out.append(f"<h{min(b[1], 4)}>{line(b[2])}</h{min(b[1], 4)}>")
         elif b[0] in ("p", "li"):
-            out.append(f"<{b[0]}>{line(b[1])}</{b[0]}>")
+            out.append(f"<{b[0]}>{line(b[1]).replace(chr(10), '<br>')}</{b[0]}>")
         elif b[0] == "br":
             out.append('<div style="break-after:page"></div>')
         elif b[0] == "img":

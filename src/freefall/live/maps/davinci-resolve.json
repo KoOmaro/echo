@@ -222,7 +222,7 @@
    "source_strength": "older version"
   },
   {
-   "text": "n turned snapping on and off and ctrl+\\ split a clip in version 11; later books use ctrl+b for the split.",
+   "text": "n turns snapping on or off on the Edit page; ctrl+\\ splits every clip under the playhead on tracks with auto select on.",
    "status": "unverified",
    "from": "docs",
    "source_strength": "older version"
@@ -343,24 +343,6 @@
    "text": "Photoshop files with layers can be split so that each layer is on a track of its own.",
    "status": "unverified",
    "from": "docs"
-  },
-  {
-   "text": "Python can steer a running Resolve, from 21.1 only the paid Studio one: scriptapp(\"Resolve\"), then GetProjectManager(); preferences must allow it.",
-   "status": "unverified",
-   "from": "docs",
-   "source_strength": "weak"
-  },
-  {
-   "text": "Script for export: project.LoadRenderPreset(name), project.SetRenderSettings({...}), project.AddRenderJob(), project.StartRendering().",
-   "status": "unverified",
-   "from": "docs",
-   "source_strength": "weak"
-  },
-  {
-   "text": "Script for a rough cut: mediaPool.ImportMedia([paths]), then mediaPool.CreateTimelineFromClips(name, clips).",
-   "status": "unverified",
-   "from": "docs",
-   "source_strength": "weak"
   }
  ],
  "programs": {

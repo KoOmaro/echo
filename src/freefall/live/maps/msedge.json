@@ -109,19 +109,25 @@
    "text": "ctrl+l, alt+d or f4 selects the address bar; ctrl+e or ctrl+k starts a search from it.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+t opens a new tab, ctrl+w closes the tab in front, ctrl+shift+t brings back the tab closed last.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+w and alt+f4 close the whole window with all its tabs, not one tab.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+1 to ctrl+8 go to the tab at that position; ctrl+9 goes to the LAST tab, not to the ninth.",
@@ -133,25 +139,33 @@
    "text": "ctrl+tab goes to the next tab, ctrl+shift+tab to the previous one.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+k makes a copy of the tab in front.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+m turns the sound of the tab in front off, and on again.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+n opens an InPrivate window; ctrl+n opens a normal one.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f or f3 searches the open page; ctrl+g goes to the next match and ctrl+shift+g to the previous one.",
@@ -169,7 +183,9 @@
    "text": "ctrl+plus and ctrl+minus change the zoom of the page, ctrl+0 sets it back.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+r or f5 loads the page again; ctrl+shift+r or shift+f5 also skips the stored copy when the page looks outdated.",
@@ -181,20 +197,26 @@
    "text": "alt+left goes back and alt+right goes forward.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+f or alt+e opens the menu Settings and more, the three dots at the top right.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+j opens the list of downloads, with buttons to search it and to open the downloads folder.",
    "screen": "downloads",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "In the downloads list Remove from list only takes the entry away; Delete file removes the file itself from the disk.",
@@ -230,26 +252,34 @@
    "text": "ctrl+d saves the page as a favorite; ctrl+shift+b shows or hides the favorites bar.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+delete opens the choices for deleting browsing data; use it only when the user asked for that.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+v pastes without formatting. ctrl+shift+l opens a copied address, or searches for copied words.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+p opens the print preview of Edge; ctrl+shift+p opens the Windows print dialog instead.",
    "screen": "print",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "To make a PDF, choose Save as PDF in the Printer list of the print preview; then the file dialog of Windows asks for a name.",
@@ -267,23 +297,31 @@
    "text": "Custom pages in the print preview take ranges such as 1-5, 8, 11-13.",
    "screen": "print",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/edge/print-in-microsoft-edge",
+   "documented": "2026-12-23"
   },
   {
    "text": "To print only a part of a page, select it, right-click it and choose Print.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/edge/print-in-microsoft-edge",
+   "documented": "2026-12-23"
   },
   {
    "text": "f9 opens the page in Immersive Reader, without ads and menus, and closes it again. It is not offered on every page.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "Where Immersive Reader is not offered, select the text, right-click it and choose Open in Immersive Reader.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/education/learning-accelerators/use-immersive-reader-in-microsoft-edge-1",
+   "documented": "2026-12-23"
   },
   {
    "text": "For a printout without ads, open the page in Immersive Reader first and print from there.",
@@ -294,24 +332,32 @@
    "text": "ctrl+shift+u starts reading the page aloud and stops it.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/microsoft-edge/keyboard-shortcuts-in-microsoft-edge-50d3edab-30d9-c7e4-21ce-37fe2713cfad",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+s takes a screenshot inside Edge; Capture full page also takes the part below the screen.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://explore.microsoft.com/en-us/edge/features/screenshot",
+   "documented": "2026-12-23"
   },
   {
    "text": "Split screen shows two pages side by side in one tab; leave it with Separate two tabs in its More options.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://explore.microsoft.com/en-us/edge/features/split-screen",
+   "documented": "2026-12-23"
   },
   {
    "text": "With vertical tabs the tab list stands at the left side of the window, not at the top; ctrl+shift+comma switches it.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://explore.microsoft.com/en-us/edge/features/vertical-tabs",
+   "documented": "2026-12-23"
   },
   {
    "text": "A PDF opens in Edge itself, with a toolbar on top for page number, search, zoom, drawing, highlighting and Add text.",

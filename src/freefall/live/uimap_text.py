@@ -11,6 +11,7 @@ import json
 import math
 import re
 from collections import Counter, deque
+from functools import lru_cache
 from pathlib import Path
 
 from .skills import _stems
@@ -25,6 +26,14 @@ UNTRIED = "From documentation, not tried here:"  # said before every recipe and 
 MAX_WAYS = 3
 _FEW_WORDS = {"image", "tab", "size", "box", "app", "file", "document", "window", "button", "menu", "text", "page", "screen", "setting", "item", "work", "thing", "turn",
               "para", "por", "con", "que", "del", "los", "las", "una", "abre", "pon", "haz"}
+# Words of any request, whatever it is about. Few maps use some of them, so the table below takes them for a topic:
+# "do this only on the page in front" brought the shortcut of the find bar, "the last one" the last tab.
+_EVERYDAY = """above again already also always another anything around away back because before behind below best between both bring button
+click current different done down each either else end every everything exact exactly few field fill first five following four front give goes going
+good here icon instead itself keep kind know last later less like list long look made many may maybe message more most move much must near never new
+next nothing now number off often once order other over own part place previous same say second see several she short should show since small some
+something soon start stay stop submit such sure take tell than their them there these thing think third those three through time today together too
+two under until upon wait way well were where whether which while who whole why within without word work would write wrong yes yet""".split()
 # In which share of all maps a word stands, for the words in a tenth of them or more. "Turn" is in half of them and
 # "subtitle" in three: only the second says what a request is about, however often one map uses it.
 # Made by: python -m freefall.live.uimap_text FOLDER_WITH_MAPS
@@ -33,7 +42,7 @@ try:
     _SHARE: dict[str, float] = json.loads(WORDS_FILE.read_text(encoding="utf-8"))["share"]
 except (OSError, ValueError, KeyError):
     _SHARE = {}
-_COMMON = {s for w in _FEW_WORDS for s in _stems(w)} | {w for w, share in _SHARE.items() if share >= 0.6}
+_COMMON = {s for w in (*_FEW_WORDS, *_EVERYDAY) for s in _stems(w)} | {w for w, share in _SHARE.items() if share >= 0.6}
 
 
 def _weight(word: str) -> float:
@@ -52,22 +61,50 @@ def _words(text: str) -> set[str]:
     return _stems(said) | ({"pag"} if re.search(r"\bpages?\b", said) else set())  # nothing in a browser tip, but "page numbers" in Word
 
 
+_ADDRESS = re.compile(r"\bhttps?://\S+|\b(?:localhost|127\.0\.0\.1)\S*", re.I)
+_PATH = re.compile(r"\b[a-z]:\\[^\s\"',;]*|(?:[\w.-]+\\)+[\w.-]*", re.I)
+_WHERE = re.compile(r"(?:\bdo (?:this|it|that) )?\bonly (?:on|in) the (?:page|window|tab|app)\b[^.\n]*\bin front\b\.?", re.I)
+# What a browser's own map is about. Any other request in a browser is about the web page in it, and there these facts only distract.
+_OF_THE_BROWSER = re.compile(
+    r"\b(?:tabs?|bookmark\w*|favou?rites?|reading list|history|brows(?:er|ing) \w+|downloads?|downloaded|incognito|inprivate|private (?:window|tab|brows\w+)|new window"
+    r"|zoom\w*|(?:page|text|letters|everything) (?:bigger|larger|smaller)|print (?:this|it|out|the (?:page|article|site|tab))|print(?:er|ing| preview)|pdf|translat\w*|extensions?|add-?ons?|cookies?|cache|reload|refresh|address bar|search engine|home ?page"
+    r"|start-?up|read(?:ing)? (?:\w+ ){0,3}aloud|reader|screenshots?|full ?screen|notifications?|default browser|(?:saved?|stored|show my|forgot\w*) (?:\w+ )?passwords?"
+    r"|password manager|autofill|(?:un)?mute|sound|profiles?|sidebar|collections|developer tools|devtools|source code|task manager|flags"
+    r"|(?:camera|microphone|location|pop-?ups?) (?:permission|access|block\w*)|(?:allow|block)\w* (?:\w+ ){0,3}(?:camera|microphone|location|pop-?ups?)"
+    r"|save (?:this|the|that) (?:page|image|picture|photo|site|website)|find .* on (?:this|the) page|(?:chrome|edge|firefox|browser)(?:'s)? settings|dark mode|update (?:chrome|edge|firefox))\b", re.I)
+
+
+_AGAIN = re.compile(r"\(The screen check did not confirm.*", re.S)  # Echo's own words, added when a task is tried again
+
+
+@lru_cache(maxsize=64)
+def _plain(request: str) -> str:
+    """The request without what says nothing about its topic: web addresses, folders (the kind of file stays) and the
+    sentence that says which window it is about."""
+    said = _WHERE.sub(" ", _ADDRESS.sub(" ", _AGAIN.sub(" ", request)))
+    return _PATH.sub(lambda m: " " + (re.search(r"\.[a-z0-9]{2,4}$", m[0], re.I) or [""])[0] + " ", said)
+
+
+def _of_the_browser(request: str) -> bool:
+    return not _WHERE.search(request) and bool(_OF_THE_BROWSER.search(_plain(request)))
+
+
 def _worth(request: str, texts: list[set[str]]) -> dict[str, float]:
     """The request's words that occur in the map. Everyday words say little; one that few entries have says a bit more."""
     out = {}
-    for w in _words(request):
+    for w in _words(_plain(request)):
         n = sum(w in t for t in texts)
         if n:
             out[w] = _weight(w) / n**0.25
     return out
 
 
-def _about(request: str, said: set[str]) -> bool:
+def _about(request: str, said: set[str], own: set[str] | frozenset = frozenset()) -> bool:
     """Do these words speak of the request? One word that few apps use is enough ("subtitles"), or most of the request
-    in everyday ones ("add page numbers")."""
-    asked = _words(request)
+    in everyday ones ("add page numbers"). `own`: the words of the app's name, which its whole map is about."""
+    asked = _words(_plain(request))
     shared = asked & said
-    return bool(shared - _COMMON) or (len(shared) >= 2 and len(shared) >= 0.6 * len(asked))
+    return bool(shared - _COMMON - own) or (len(shared) >= 2 and len(shared) >= 0.6 * len(asked))
 
 
 def _sendable(fact: dict, lang: str) -> bool:
@@ -168,7 +205,7 @@ def _asked(request: str, hit: set[str]) -> str:
 def _recipe(app_map: dict, request: str, lang: str, unverified: bool) -> dict | None:
     """The one recipe that is clearly about this request: most words of its goal are asked for, and no other is as near."""
     options = [r for r in app_map.get("recipes") or [] if usable(r, lang) or (unverified and r.get("status") != "refuted")]
-    asked, goals = _words(request), [_words(r["goal"]) for r in options]
+    asked, goals = _words(_plain(request)), [_words(r["goal"]) for r in options]
     worth = _worth(request, goals)
     ranked = []
     for r, goal in zip(options, goals):
@@ -235,8 +272,8 @@ def log_entry(app_map: dict | None, request: str, view: list[Seen] | None = None
             line.add(f"{_name_of(app_map, sid, lang)} is reached by {', then '.join(_step_words(x, lang) for x in chain)}.", True)
     facts = [f for f in app_map.get("facts") or [] if _sendable(f, lang) or (allow_unverified and f.get("status") != "refuted" and not f.get("other_language"))]
     said = [_words(f["text"]) for f in facts]
-    worth = _worth(request, said)
-    ranked = sorted(((sum(worth[w] for w in worth if w in s), i) for i, s in enumerate(said) if (set(worth) & s if on_screen else _about(request, s))),
+    worth, own = _worth(request, said), _words(f"{_title(app_map)} {app_map.get('app') or ''}")
+    ranked = sorted(((sum(worth[w] for w in worth if w in s), i) for i, s in enumerate(said) if (set(worth) & s if on_screen else _about(request, s, own))),
                     key=lambda x: (-x[0], x[1]))
     n = 0
     for score, i in ranked:
@@ -259,7 +296,7 @@ def entries_for(maps, app: str, request: str, view: list[Seen], *, lang: str = "
     site = inside if inside != app else ""
     if site and site not in sent:  # the app inside comes before the program around it
         out.append((site, log_entry(maps.get(site), request, view, lang=lang, allow_unverified=allow_unverified)))
-    if app and app not in sent:
+    if app and app not in sent and (app not in BROWSERS or _of_the_browser(request)):
         out.append((app, log_entry(maps.get(app, exe), request, view, lang=lang, allow_unverified=allow_unverified)))
     dialog = maps.file_dialog() if "file_dialog" not in sent else None
     if dialog and current_screen(dialog, view, trusted=not allow_unverified):

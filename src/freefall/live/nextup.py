@@ -26,6 +26,9 @@ CELL = 20  # frame pixels
 REST_S, MOVED_REST_S = 0.12, 0.4  # how long a thing stays put before it is clicked; one that was listed before flies in from there
 STILL_S = 1.0  # the screen has changed, and since then nothing: it is not coming
 _KIND = re.compile(r"\s+(?:button|link|tab|item|menu item|field|option|icon)$", re.I)
+_WHERE = re.compile(r"\s+(?:in|on) the (?:[\w'\u2019 -]{1,40} )?(?:menu|submenu|list|drop-?down|pop-?up|popover|panel|dialog)$", re.I)
+_PRESSED = {"button", "link", "menuitem", "listitem", "option", "tab", "checkbox", "radio", "switch", "treeitem",
+            "AXButton", "AXLink", "AXMenuItem", "AXCheckBox", "AXRadioButton"}
 _CLICK = re.compile(r"""^\s*click\s+@["'\u201c](.+?)["'\u201d]\s*$""", re.I)
 _WAIT = re.compile(r"""^\s*wait\s+for\s+["'\u201c](.+?)["'\u201d]""", re.I)
 _PICTURE = re.compile(r"\b(?:icon|logo|picture|image|photo|thumbnail|symbol|arrow|chevron|heart|star|bin|trash(?: can)?|gear|cog|pencil|"
@@ -56,9 +59,43 @@ def _inside(a: dict, b: dict) -> bool:
     return b["x"] <= x < b["x"] + b["w"] and b["y"] <= y < b["y"] + b["h"]
 
 
+def _wanted(name: str, table=()) -> set[str]:
+    """What it may be called. Without its place ("in the ... menu") only when nothing in the table has the whole name."""
+    whole = {_fold(name), _fold(_KIND.sub("", name.strip()))}
+    return whole if any(_names(c) & whole for c in table or ()) else whole | {_fold(_KIND.sub("", _WHERE.sub("", name.strip())))}
+
+
+def _nearer(c: dict, table) -> tuple[bool, bool]:
+    """(it lies on top: a menu, a dialog; it is in a web page)"""
+    return bool(c.get("layer") or c.get("dialog")), any(
+        (d.get("win_role") or d.get("role")) in ("document", "AXWebArea") and d.get("w", 0) > 0 and d.get("h", 0) > 0 and _inside(c, d) for d in table)
+
+
+def _begun(name: str, table) -> list[dict]:
+    """For a name with its place ("Share in the menu"): what lies on top and begins with it, "Share..."."""
+    place = _WHERE.search(name.strip())
+    plain = _fold(name.strip()[:place.start()]) if place else ""
+    return [c for c in table if plain and (c.get("layer") or c.get("dialog")) and any(n.startswith(plain) for n in _names(c))]
+
+
+def only_control(name: str, table) -> dict | None:
+    """The one of that name that can be pressed, when all the others are pictures and words: a menu with "Lea Brandt" stood
+    open, and her picture on a card was clicked, or none of the five, for four minutes (2026-12-23)."""
+    for want in ({_fold(name)}, _wanted(name, table)):
+        hits = [c for c in table or [] if _names(c) & want and c.get("w", 0) > 0 and c.get("h", 0) > 0]
+        can = [c for c in hits if (c.get("win_role") or c.get("role")) in _PRESSED]
+        if hits:
+            inert = all((c.get("win_role") or c.get("role")) in ("text", "image", "AXStaticText", "AXImage") for c in hits if c not in can)
+            if len(can) != 1 or not inert or can[0].get("enabled") is False:
+                return None
+            # Not one behind an open dialog, or on the browser's own bar, for a picture that is in it.
+            return None if any(_nearer(c, table) > _nearer(can[0], table) for c in (*hits, *_begun(name, table))) else can[0]
+    return None
+
+
 def the_one(name: str, before, now) -> tuple[dict | None, int]:
     """(the only thing called that, how many there are). What the click before brought up goes before what stood there."""
-    want = {_fold(name), _fold(_KIND.sub("", name.strip()))}
+    want = _wanted(name, now)
     hits = [c for c in now if _names(c) & want and c.get("w", 0) > 0 and c.get("h", 0) > 0 and c.get("role") not in ("document", "window", "AXWebArea")]
     old = {(str(c.get("role")), *_place(c)) for c in before if _names(c) & want}
     hits = [c for c in hits if (str(c.get("role")), *_place(c)) not in old] or hits
@@ -67,6 +104,8 @@ def the_one(name: str, before, now) -> tuple[dict | None, int]:
     hits = controls + [t for t in hits if t.get("role") in _TEXT and not any(_inside(t, c) for c in controls)]
     if len(controls) == 1:
         return controls[0], 1
+    if len(hits) > 1 and (c := only_control(name, hits)) is not None:
+        return c, 1
     return (hits[0], 1) if len(hits) == 1 else (None, len(hits))
 
 
@@ -84,6 +123,16 @@ def without_bar(before, now) -> list[dict]:
 def waited(a, line: str) -> None:
     m = _WAIT.match(line)
     a._awaited = _fold(m[1]) if m else ""
+
+
+def here_already(a, lines: list) -> list:
+    """`next click` before anything was done in this step, for a name in the list the planner was shown: there is
+    nothing to wait for. It waited for a menu that stood open to come up (2026-12-23)."""
+    m = LINE.match(lines[0]) if lines and isinstance(lines[0], str) else None
+    acted = getattr(a, "_clicked", ()) or getattr(a, "last_act_t", None) != getattr(a, "_step_act", None)  # also a key, a menu
+    if m is None or acted or not _wanted(m[1]) & (getattr(a, "_listed", None) or set()):
+        return lines
+    return [f'click @"{m[1]}"', *lines[1:]]
 
 
 def is_next(a, line: str) -> bool:
@@ -133,8 +182,19 @@ async def _by_sight(a, words: str) -> dict | None:
     return {"x": pt[0] - 1, "y": pt[1] - 1, "w": 2, "h": 2, "role": "", "via": f"grounder:{finder.name}"}
 
 
+async def _by_look(a, words: str, table) -> dict | None:
+    """What came up and Windows does not list: a label that is drawn there, or an icon found by its look."""
+    from . import inpicture
+
+    if inpicture._can(a) and a.s.ring.newest() is not None:
+        part = await asyncio.to_thread(new_part, getattr(a, "_frame_was", None), a.s.ring.newest())
+        if (spot := await inpicture.fresh(a, words, table, part)) is not None:
+            return spot
+    return await _by_sight(a, words) if _PICTURE.search(words) else None
+
+
 def _names_it(name: str, c: dict) -> bool:
-    return bool({_fold(name), _fold(_KIND.sub("", name.strip()))} & _names(c))
+    return bool(_wanted(name) & _names(c))
 
 
 def _same_look(then, now, el: dict) -> bool:
@@ -189,18 +249,26 @@ async def click(a, line: str) -> dict:
                 held, then = now, pic
             elif now - held >= rest:
                 a._was_there = tuple(table)
+                from .agent import _clean_text, _window_title, element_name
+
+                # Its own name, as the click itself asks: with "Add to cart button" it was held there and told as clicked.
+                if hasattr(a, "_in_cart_already") and (why := a._in_cart_already(_clean_text(element_name(el)))):
+                    return stop(why.removeprefix("not clicked: "))
+                from .results import page_name
+
+                on = page_name(_window_title())
                 if not await controls.press(a, el, m[1]):
                     return stop("it was there, but the click did not go through")
-                return {"ok": True, "done": [f"{said} -> clicked, {now - t0:.1f} s after it was due"]}
+                return {"ok": True, "done": [f"{said} -> clicked{f' on "{on[:60]}"' if on else ""}, {now - t0:.1f} s after it was due"]}
             found = el
             if mark != last:
                 last, since = mark, now
         if a.steer_notes or getattr(a, "heard_stop", False):
             return stop("the user spoke")
         settled = last is not None and last != first and now - since >= 0.3
-        if found is None and many == 0 and settled and not looked and _PICTURE.search(m[1]):
+        if found is None and many == 0 and settled and not looked:
             looked = True
-            if (spot := await _by_sight(a, m[1])) is not None:
+            if (spot := await _by_look(a, m[1], table)) is not None:
                 if not await controls.press(a, spot, m[1]):
                     return stop("it was there, but the click did not go through")
                 return {"ok": True, "done": [f"{said} -> clicked where the screen had changed"]}

@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
+from collections import Counter
 from urllib.parse import unquote, urlsplit
 
 from ..decide.local import normalize, risky, strip_marks
@@ -120,6 +121,35 @@ def remember_shown(a, title: str, text: str) -> None:
     if not isinstance(seen, dict):
         seen = a._read_seen = {}
     seen.setdefault(title, set()).update(_plain(ln) for ln in text.split("\n"))
+
+
+def changes(a, title: str, whole: str) -> str:
+    """What this page says now that it did not at its last read, and what is gone. "" at the first read, when nothing changed or
+    when it is another page altogether. 2026-12-23: a map showed the time by bus and by bike in turn; both had been read once, so
+    "nothing you do not have" was said nine times while the time changed each time."""
+    last = getattr(a, "_read_last", None)
+    if not isinstance(last, dict):
+        last = a._read_last = {}
+    now, was = Counter(ln.strip() for ln in whole.split("\n") if ln.strip()), last.get(title)
+    if whole.startswith(UNREADABLE) or not now:
+        return ""
+    last[title] = now
+    before = a.__dict__.setdefault("_read_states", {}).setdefault(title, [])
+    state, again = frozenset(now.items()), was is not None and now != was
+    again = again and before.count(state)
+    a._circling = again > 1  # the next step thinks a little longer
+    before.append(state)
+    if was is None:
+        return ""
+    new, gone = list(now - was), list(was - now)
+    if not new and not gone or len(new) + len(gone) > max(8, len(now) // 2):
+        return ""
+    # Bike, bus, bike, bus: ten times the same two numbers, and then the wrong ones in the file (2026-12-23).
+    back = ("" if not again else ". You have read exactly this page before" if again == 1 else
+            f". You have read exactly this page {again} times before: switching back and forth shows nothing new. Write down with remember which "
+            "of the numbers belongs to what, and go on with the next part of the request")
+    show = lambda lines: ", ".join(f'"{ln[:60]}"' for ln in lines[:4]) + (f" and {len(lines) - 4} more" if len(lines) > 4 else "")  # noqa: E731
+    return "since your last read of it" + (f" it now says {show(new)}" if new else "") + (" and" if new and gone else "") + (f" it no longer says {show(gone)}" if gone else "") + back
 
 
 def nothing_new(a, title: str, whole: str, untouched: bool) -> bool:

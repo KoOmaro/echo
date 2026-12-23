@@ -497,6 +497,12 @@
    "text": "Python can steer Audacity through mod-script-pipe with the macro commands; it is off, and turning it on lowers security: ask.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Faster or slower without changing the pitch: Effect > Pitch and Tempo > Change Tempo. Change Speed and Pitch changes both.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://manual.audacityteam.org/man/change_tempo.html"
   }
  ],
  "programs": {

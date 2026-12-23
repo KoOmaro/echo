@@ -4,6 +4,7 @@ A list on the left with a fixed text above it: "scroll down 5" went to the middl
 moved nothing, eight times until the time was up (2026-12-22)."""
 
 import asyncio
+from dataclasses import replace
 from contextlib import nullcontext
 from io import BytesIO
 from types import SimpleNamespace
@@ -40,7 +41,7 @@ def said(*areas):
     out = ["ok"]
     for p in areas:
         x0, y0, x1, y1 = (round(v * 10000 / of) for v, of in ((p.x, W), (p.y, H), (p.x + p.w, W), (p.y + p.h, H)))
-        out.append(f"{x0} {y0} {x1} {y1} {int(p.page)} {p.left} {p.whole}")
+        out.append(f"{x0} {y0} {x1} {y1} {int(p.page)} {p.left} {p.whole}" + (f" {p.notches}" if p.notches else ""))
     return out
 
 
@@ -101,13 +102,29 @@ def test_a_text_outside_the_list_scrolls_the_list_too(monkeypatch):
 
 
 def test_the_next_scroll_goes_there_at_once(monkeypatch):
-    sent, _, a, asked = play(monkeypatch, "scroll down 5", "scroll down 5")
-    assert sent[2:] == ["scroll 120 200 0 600"] and len([j for j in asked if j["do"] == "areas"]) == 1
+    sent, _, a, _ = play(monkeypatch, "scroll down 5", "scroll down 5")
+    assert sent[2:] == ["scroll 120 200 0 600"]
 
 
-def test_a_scroll_that_works_asks_nothing(monkeypatch):
+def test_a_scroll_that_works_asks_only_how_high_the_part_is(monkeypatch):
+    sent, _, _, asked = play(monkeypatch, "scroll down 5", moves=PAGE)
+    assert len(sent) == 1 and not asked  # not a page: a turn of the wheel is something else there
+    monkeypatch.setattr(LiveAgent, "_app", lambda self: "chrome")
     sent, (out,), a, asked = play(monkeypatch, "scroll down 5", moves=PAGE)
-    assert len(sent) == 1 and not asked and "dead" not in out and a._scrolled[1:] == (320, 180)
+    assert len(sent) == 1 and len(asked) == 1 and "dead" not in out and a._scrolled[1:] == (320, 180)
+    sent, _, _, asked = play(monkeypatch, "scroll down 1", moves=PAGE)
+    assert len(sent) == 1 and not asked
+
+
+def test_a_scroll_goes_no_further_than_what_is_shown_at_once(monkeypatch):
+    """Five turns in a small box of posts went past three of them (2026-12-23)."""
+    monkeypatch.setattr(LiveAgent, "_app", lambda self: "chrome")
+    small, page = replace(LIST, notches=3.6), replace(PAGE, notches=7.0)
+    row = {"role": "text", "title": "Quis. Sem.", "x": 30, "y": 150, "w": 100, "h": 20}
+    for said_, areas_, sent_ in (('scroll @"Quis. Sem." down 5', (page, small), "scroll 80 160 0 360"), ('scroll @"Quis. Sem." up 5', (page, small), "scroll 80 160 0 -360"),
+                                 ('scroll @"Quis. Sem." down 2', (page, small), "scroll 80 160 0 240"), ('scroll @"Quis. Sem." down 30', (page, small), "scroll 80 160 0 3600"),
+                                 ('scroll @"Quis. Sem." down 5', None, "scroll 80 160 0 600"), ("scroll down 10", (page,), "scroll 320 180 0 720")):
+        assert play(monkeypatch, said_, areas=areas_, moves=PAGE, cands=[row] if "@" in said_ else ())[0][0] == sent_, said_
 
 
 @pytest.mark.parametrize("areas, words", [

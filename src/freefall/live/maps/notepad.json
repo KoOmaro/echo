@@ -200,13 +200,17 @@
   {
    "text": "Text that is selected when Find opens is put into the search box.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/archive/new-for-business",
+   "documented": "2026-12-23"
   },
   {
    "text": "Match case and Wrap around are in the options of the find bar.",
    "screen": "find",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/archive/new-for-business",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+h opens the find bar with a second box, Replace; Replace all changes every match at once.",
@@ -233,7 +237,9 @@
   {
    "text": "ctrl+plus, ctrl+minus and ctrl+0 change only the zoom of the view, never the size of the text in the file.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/archive/new-for-business",
+   "documented": "2026-12-23"
   },
   {
    "text": "New files are saved as UTF-8 without BOM; the Encoding list in the save window has the other encodings.",
@@ -263,7 +269,9 @@
   {
    "text": "View, then Markdown, switches between the formatted text and the Markdown signs behind it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/05/30/text-formatting-in-notepad-begin-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+i is italic, ctrl+k a link and ctrl+space clears formatting; the tooltip of Bold shows its key, which may vary by language.",
@@ -284,7 +292,6 @@
   },
   {
    "text": "First line .LOG adds time and date at the end at each opening, but only if Settings start Notepad with a new session.",
-   "safe_unverified": true,
    "status": "unverified",
    "from": "docs"
   },
@@ -296,7 +303,9 @@
   {
    "text": "Misspelled words have a red line below; a click or shift+f10 on the word shows suggestions.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2024/03/21/spellcheck-in-notepad-begins-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "A suggestion that is chosen replaces the word at once; the same menu can ignore the word or add it to the dictionary.",
@@ -311,22 +320,30 @@
   {
    "text": "Spell check can be switched for one file in the context menu, and for all files or by file type in Settings.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2024/03/21/spellcheck-in-notepad-begins-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "The formatting toolbar has headings, lists, bold, italic, strikethrough, links and tables.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/05/30/text-formatting-in-notepad-begin-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "Clear all formatting is in the formatting toolbar and in the Edit menu and gives plain text again.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/05/30/text-formatting-in-notepad-begin-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "A button in the status bar switches between formatted text and Markdown signs, like the View menu.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/05/30/text-formatting-in-notepad-begin-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "Formatting can be switched off completely in Settings; Notepad is then a plain text editor.",
@@ -337,7 +354,9 @@
   {
    "text": "Tables come from Table in the formatting toolbar; rows and columns are added in its menu or by a right click in the table.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/11/21/notepad-update-begins-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "Lists can have levels: Increase indent moves an item one level in.",
@@ -348,7 +367,9 @@
    "text": "When a search finds nothing the find bar says so; without Wrap around it also says that the end or beginning was reached.",
    "screen": "find",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/release-notes/apps/notepad",
+   "documented": "2026-12-23"
   },
   {
    "text": "Replace all also changes the text inside longer words; look at Match case and at a few hits first.",
@@ -359,12 +380,16 @@
   {
    "text": "Write, Rewrite and Summarize need the user's Microsoft account; everything else in Notepad works without it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://blogs.windows.com/windows-insider/2025/11/21/notepad-update-begins-rolling-out-to-windows-insiders/",
+   "documented": "2026-12-23"
   },
   {
    "text": "Formatting works for files ending in .md or .markdown.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/release-notes/apps/notepad",
+   "documented": "2026-12-23"
   },
   {
    "text": "Markdown signs such as # or ** in a file are formatting, not mistakes; the formatted view hides them.",
@@ -374,7 +399,9 @@
   {
    "text": "The plus button beside the tabs makes a new tab, the same as ctrl+n.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/windows-insider/release-notes/apps/notepad",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {

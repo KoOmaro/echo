@@ -367,17 +367,23 @@
   {
    "text": "space plays or pauses; s stops; n is the next item of the playlist and p the previous one.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+s takes a picture of the video frame; the PNG goes to the Pictures folder, named vlcsnap- and more.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "Jumps: shift+left or right 3 seconds, alt 10 seconds, ctrl 1 minute, ctrl+alt 5 minutes.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+t opens Go to Time; its time field starts at the current position and is split into hours, minutes, seconds.",
@@ -389,12 +395,16 @@
   {
    "text": "e shows the next single frame of the video, for finding an exact moment.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "+ plays faster, - slower, = back to normal speed; the new speed is shown on the video.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "l goes round three states: repeat all, repeat one, off; the word on the video tells which one is on now.",
@@ -409,7 +419,9 @@
   {
    "text": "m mutes; ctrl+up and ctrl+down change VLC's own volume, not the volume of Windows.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "VLC's volume slider goes past 100 percent, up to 125 by default.",
@@ -419,7 +431,9 @@
   {
    "text": "f switches full screen; escape only leaves it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/video.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "v goes to the next subtitle track and shift+v switches subtitles on or off; b goes to the next audio track.",
@@ -429,12 +443,16 @@
   {
    "text": "Subtitle shift: h shows subtitles later and g earlier, 50 milliseconds a press.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "Lip sync: k delays the sound, j brings it forward, 50 milliseconds a press; the total is shown on the video.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "Under Tools, Track Synchronization the delays can be typed as numbers instead of pressing keys many times.",
@@ -460,7 +478,9 @@
   {
    "text": "Jumping between chapters: shift+n next, shift+p previous; n and p alone change the file.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+l shows or hides the playlist inside the main window; pressing it a second time takes it away again.",
@@ -493,7 +513,9 @@
    "text": "ctrl+o opens one file or several and plays them; ctrl+shift+o is the longer dialog with subtitles and options.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/modules/gui/qt/menus.cpp",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Open Media, Show more options sets a start time and can add a second file, such as another sound track.",
@@ -510,7 +532,9 @@
   {
    "text": "Stream in the Media menu sends the video over the network; saving a file is Convert / Save.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/tipsandtricks/index.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Convert the destination box cannot be typed into: use Browse, then give the name in the save window.",
@@ -522,7 +546,9 @@
    "text": "Convert never overwrites: if the destination exists already the conversion fails, so choose a new name.",
    "screen": "convert",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/modules/gui/qt/dialogs/convert.cpp",
+   "documented": "2026-12-23"
   },
   {
    "text": "Convert adds the right ending only to a name without a dot; Start stays grey until a destination is chosen.",
@@ -545,18 +571,24 @@
   {
    "text": "Record (shift+r) saves what is being played from now on; pressing it again ends the recording.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/src/libvlc-module.c",
+   "documented": "2026-12-23"
   },
   {
    "text": "Recordings go to the Videos or Music folder with names that start with vlc-record-.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/recording/playing.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Where snapshots go is under Preferences, Video; where recordings go is under Input / Codecs.",
    "screen": "preferences",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.videolan.me/vlc-user/desktop/3.0/en/basic/recording/playing.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Preferences change only with Save; closing the window or Cancel throws the changes away.",
@@ -605,14 +637,18 @@
    "screen": "media_info",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/modules/gui/qt/menus.cpp",
+   "documented": "2026-12-23"
   },
   {
    "text": "If a file does not play, ctrl+m opens Messages with the reason.",
    "screen": "messages",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://raw.githubusercontent.com/videolan/vlc/3.0.x/modules/gui/qt/menus.cpp",
+   "documented": "2026-12-23"
   },
   {
    "text": "Edit Bookmarks (ctrl+b): Create marks the current place, Clear removes all marks at once.",
@@ -639,7 +675,9 @@
   {
    "text": "Command line: vlc --start-time=90 --stop-time=120 --fullscreen file; times are in seconds.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://wiki.videolan.org/VLC_command-line_help/",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {
@@ -1101,5 +1139,8 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "resources": {
+  "gettext": "%ProgramFiles%/VideoLAN/VLC/locale/{lang}/LC_MESSAGES/vlc.mo"
+ }
 }

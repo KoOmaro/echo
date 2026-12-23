@@ -34,7 +34,7 @@ from ..commands import POINTER, Command, parse_line
 from ..elements import ElementStore, ElementTable
 from ..providers.base import Message
 from ..types import Frame
-from . import beside
+from . import bar, beside, nextup, stay
 from .crop import covered, covering
 from .mentions import mend, only_mentions, only_said, repeated
 from .pending import same_patch
@@ -256,6 +256,7 @@ class Found:
     job_id: int = 0
     foreground: tuple = ()
     element: dict | None = None
+    shows: str = ""  # an icon that Windows has no name for: what it shows, for the safety gate
 
     @property
     def frame_seq(self):
@@ -298,8 +299,17 @@ def hidden_name(target: str, cands: list[dict]) -> bool:
     return first.lower() not in ids and any(n and n[1].lower() == m[1].lower() for n in map(_NUMBERED.fullmatch, ids))
 
 
+_CODE_PATH = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*){2,}")
+
+
+def own_part(ident: str) -> str:
+    """Programs made with Qt give a thing without a name its whole place in the code, "App.Main.dock.AudioMixer.muteButton".
+    The list cut that off after the part they all share: three switches had one and the same name (OBS, 2026-12-23)."""
+    return ident.rsplit(".", 1)[1] if _CODE_PATH.fullmatch(ident) else ident
+
+
 def describe(c: dict) -> str:
-    name = next((c[k] for k in ("title", "label", "placeholder", "id") if c.get(k)), "")
+    name = next((c[k] for k in ("title", "label", "placeholder") if c.get(k)), "") or own_part(str(c.get("id") or ""))
     return f"{c.get('role', '')} '{name}'".strip()
 
 
@@ -366,7 +376,7 @@ def as_listed(target: str, candidates: list[dict]) -> dict | None:
         return None
     name = " ".join(m[3].split()).lower()
     hits = [c for c in candidates if m[1] == (c.get("win_role") or c.get("role")) and c.get("w", 0) > 0
-            and name == " ".join(str(next((c[k] for k in ("title", "label", "placeholder", "id") if c.get(k)), "")).split()).lower()]
+            and name == " ".join(str(next((c[k] for k in ("title", "label", "placeholder") if c.get(k)), "") or own_part(str(c.get("id") or ""))).split()).lower()]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -378,6 +388,8 @@ def match_ax(target: str, candidates: list[dict], threshold: float = 0.5) -> tup
     if (c := beside.pick(target, candidates)) is not None:
         return c, 1.0
     if (c := as_listed(target, candidates)) is not None:
+        return c, 1.0
+    if (c := nextup.only_control(target, candidates)) is not None:
         return c, 1.0
     candidates = [c for c in candidates if not not_its_words(target, c)]
     toks = words(target)
@@ -811,6 +823,7 @@ class Resolver:
         self.max_choices = max_choices
         self.stats = {"ax": 0, "ax_choice": 0, "grounder": 0, "miss": 0}
         self.last_cands: list[dict] = []
+        self.greyed: set[str] = set()  # the names of what was switched off then
         self.request = ""  # what the user asked, while a plain click is looked for: then words in a sentence are no target (mentions.only_said)
         self.spoken = ""  # the sentence that was ruled out
         self.sure = ""  # "copied": ask which one when "x3" was copied from the list with the name; "all": also for a plain name that several have
@@ -895,9 +908,14 @@ class Resolver:
         return out
 
     def _found(self, c: dict, via: str, t0: float, score: float) -> Found:
+        at = None
+        if str(c.get("win_role") or c.get("role")) in ("cell", "AXCell") and self.ring is not None:
+            from .shapes import ink
+            at = ink(self.ring.newest(), c)
+        x, y = at or (int(c["x"] + c["w"] / 2), int(c["y"] + c["h"] / 2))
         return Found(
-            int(c["x"] + c["w"] / 2),
-            int(c["y"] + c["h"] / 2),
+            x,
+            y,
             describe(c),
             via,
             (time.perf_counter() - t0) * 1000,
@@ -1056,8 +1074,11 @@ class Resolver:
                 if cands is None:  # client cannot answer AX queries
                     break
                 # Echo (BRIEF-13): the Windows table marks disabled controls enabled=false; never click one.
-                cands = [c for c in mac_roles(cands) if c.get("enabled") is not False]
+                cands = mac_roles(cands)
+                self.greyed = {str(c.get(k) or "").strip().lower() for c in cands if c.get("enabled") is False for k in ("title", "label", "placeholder")} - {""}
+                cands = [c for c in cands if c.get("enabled") is not False]
                 self.last_cands = cands
+                cands = bar.without(target, cands)
                 if self.request:
                     cands = self._not_the_request(target, cands)
                 name = beside.copied(target, cands) if self.sure else ""
@@ -1200,8 +1221,10 @@ class Resolver:
         return pt
 
     def _left_page(self, target: str, frame, pt):
-        """One look at a small browser window took the browser's own bar for something in the page: the page, to look only there."""
-        if (getattr(self.grounder, "looks", None) or {}).get("mode") != "window" or _BAR_WORDS.search(target):
+        """One look at a small browser window took the browser's own bar for something in the page: the page, to look only there.
+        So does any look when the user said to stay on the page, or when a bare sign is meant: the second "+" of a file tree was
+        the browser's new tab (2026-12-23)."""
+        if _BAR_WORDS.search(target) or (getattr(self.grounder, "looks", None) or {}).get("mode") != "window" and not self._page_only(target):
             return None
         for c in getattr(self, "last_cands", None) or []:
             if (c.get("role") in ("document", "AXWebArea") or c.get("win_role") == "document") and c.get("w", 0) > 200 and c.get("h", 0) > 100:
@@ -1209,6 +1232,9 @@ class Resolver:
                 if x <= pt[0] < r and pt[1] < y:
                     return x, y, r, b
         return None
+
+    def _page_only(self, target: str) -> bool:
+        return bool(self.request) and (stay.asked(self.request) or not re.search(r"\w", target))
 
     def which(self, target: str, cands: list[dict], copied: bool = False) -> str:
         """Several things have this name and nothing settles which is meant: the question for the planner. The click model took
@@ -1295,7 +1321,8 @@ class Resolver:
                 pt = await self.grounder.locate(target, frame)
                 pt = self._stay_in_page(target, frame, pt)
                 if pt is not None and (page := self._left_page(target, frame, pt)):
-                    pt = await self.grounder.locate(target, frame, within=page) or pt
+                    again = await self.grounder.locate(target, frame, within=page) if isinstance(self.grounder, SwoopGrounder) else None
+                    pt = again or (None if self._page_only(target) else pt)
                 if pt is not None and self.request and (said := only_said(self.last_cands, *pt, target, self.request)):
                     pt = await self._elsewhere(target, frame, pt, *said)
         except asyncio.CancelledError:

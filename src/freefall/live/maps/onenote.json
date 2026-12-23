@@ -86,7 +86,8 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+n adds a page at the end of the section that is open, not beside the present page.",
+   "text": "ctrl+n (ctrl+u in Spanish OneNote) adds a page at the end of the open section, not beside the present page.",
+   "any_language": true,
    "status": "unverified",
    "from": "docs"
   },
@@ -181,7 +182,8 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+alt+h highlights marked text, ctrl+k makes a link, alt+- strikes it through.",
+   "text": "ctrl+alt+h highlights marked text, ctrl+k (ctrl+alt+k in Spanish) makes a link, alt+- strikes it through.",
+   "any_language": true,
    "status": "unverified",
    "from": "docs"
   },
@@ -191,7 +193,8 @@
    "from": "docs"
   },
   {
-   "text": "alt+shift+d writes today's date, alt+shift+t the time and alt+shift+f both.",
+   "text": "alt+shift+d writes today's date, alt+shift+t the time (alt+shift+h in Spanish) and alt+shift+f both.",
+   "any_language": true,
    "status": "unverified",
    "from": "docs"
   },
@@ -301,7 +304,8 @@
    "changes": "document",
    "note": "At the end of the section that is open: check notebook and section first.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "ui_language": "en"
   },
   "search_all_notebooks": {
    "args": [
@@ -521,7 +525,7 @@
      "check": "both names are marked"
     },
     {
-     "do": "Press ctrl+n and write the title",
+     "do": "Press ctrl+n (ctrl+u in Spanish OneNote) and write the title",
      "check": "the title is at the top and in the list of pages"
     },
     {

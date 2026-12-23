@@ -3,7 +3,7 @@
 
 use crate::plan::PlannedEvent;
 use crate::privacy::{AxNode, CapturePlan, ProcessProbe, TargetBinding, WindowInfo};
-use crate::protocol::{AxElement, DisplayInfo, Mode};
+use crate::protocol::{AxElement, DisplayInfo, Mode, SeenWord};
 
 /// One encoded frame.
 #[derive(Debug, Clone)]
@@ -44,6 +44,9 @@ pub struct NativeCrop {
     pub size: [u32; 2],
 }
 
+/// Echo: the lines of words read in a part of the picture, in frame pixels.
+pub type ReadLines = Vec<Vec<SeenWord>>;
+
 pub trait Capture {
     /// Optional Live foreground identity, including owner instance and geometry.
     fn window_stamp(&self) -> Option<String> {
@@ -55,6 +58,16 @@ pub trait Capture {
     /// Bind only a sent image to a sequence, never a skipped grab.
     fn sent(&mut self, _display: u32, _seq: u32, _windows: &[WindowInfo]) {}
     fn crop(&self, _display: u32, _seq: u32, _rect: [u32; 4]) -> Option<NativeCrop> {
+        None
+    }
+    /// Echo: can `read_text` be used on this system?
+    fn supports_text(&self) -> bool {
+        false
+    }
+    /// Echo: read the words in a part of the sent image, on another thread (a
+    /// tenth of a second or two): the answer comes through the channel. None
+    /// when that image is gone, as for `crop`.
+    fn read_text(&mut self, _display: u32, _seq: u32, _rect: [u32; 4]) -> Option<std::sync::mpsc::Receiver<ReadLines>> {
         None
     }
 
@@ -104,6 +117,11 @@ pub trait Accessibility {
     /// Returns value, same or focus (see `AxFilled`). Never a password field.
     fn fill(&mut self, _target: TargetBinding, _element: &AxElement, _text: &str) -> Result<&'static str, String> {
         Err("unsupported".into())
+    }
+    /// Echo: `fill` for a date or time that is only there as its number boxes ("Hours Time", "Minutes
+    /// Time"). None when those boxes are no date or time.
+    fn fill_parts(&mut self, _target: TargetBinding, _boxes: &[&AxElement], _text: &str) -> Option<Result<&'static str, String>> {
+        None
     }
     /// Echo: the bound target's focused element (what Space or Return would
     /// press), for client.state `ax_focus`. Role and name only, never a

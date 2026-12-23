@@ -340,12 +340,16 @@
   {
    "text": "Keys act on the panel in focus: press shift+3 for the Timeline before editing keys, shift+1 for Project, shift+5 for Effect Controls.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Panel keys: shift+2 Source Monitor, shift+4 Program Monitor, shift+6 Audio Track Mixer, shift+7 Effects, shift+8 Media Browser, shift+9 Audio Clip Mixer.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "While a text or number box is active, letters go into the box and no shortcut works; leave the box first.",
@@ -355,7 +359,9 @@
   {
    "text": "Shortcuts can differ per user: Edit > Keyboard Shortcuts (ctrl+alt+k) shows the active set and lets you search a command.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Mode keys: alt+1 Import, alt+2 Edit, alt+3 Color, alt+4 Export; use alt+2 to get back to the timeline.",
@@ -365,7 +371,9 @@
   {
    "text": "If panels are missing or moved, alt+shift+0 puts the workspace back to its saved layout.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The backtick key makes the panel in focus fill the window and brings it back; ctrl+backtick is full screen.",
@@ -380,7 +388,9 @@
   {
    "text": "ctrl+k cuts at the playhead on targeted tracks; ctrl+shift+k cuts all tracks. Cutting by key needs no change of tool.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "If ctrl+k, paste or up/down seem to do nothing, look at the highlighted track labels left in the Timeline: only targeted tracks react.",
@@ -400,7 +410,9 @@
   {
    "text": "backspace or delete leaves a gap; shift+delete, or alt+backspace in the Timeline, removes the clip and closes the gap.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Up and down arrows jump between cuts on targeted tracks; shift+up and shift+down use every track.",
@@ -415,17 +427,23 @@
   {
    "text": "i and o set the In and Out points, ctrl+shift+x clears both, x marks the clip under the playhead, slash marks the selection.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "With In and Out set, semicolon lifts the range and leaves a gap; the apostrophe key extracts it and closes the gap.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "comma inserts the source clip and pushes later clips on; period overwrites what is there.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Dragging media to the Timeline overwrites by default; hold ctrl while dragging to insert and move later clips instead.",
@@ -440,12 +458,16 @@
   {
    "text": "s turns snapping on or off; ctrl+l links or unlinks the picture and sound of the selected clip.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+e turns the selected clip on or off; a disabled clip stays in place but is not shown or exported.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Alt+left and alt+right move the selected clip by one frame; alt+up and alt+down move it to another track.",
@@ -460,7 +482,9 @@
   {
    "text": "ctrl+z undoes and ctrl+shift+z redoes; undo at once when an edit hit the wrong track.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "New media goes into the Project panel, not the Timeline: after ctrl+i the clip still has to be put in a sequence.",
@@ -485,7 +509,9 @@
   {
    "text": "A transition needs spare frames (handles) beyond the cut in both clips; without them Premiere repeats frames and warns of insufficient media.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-video-effects/apply-video-transitions/clip-handles-settings.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Diagonal bars on a transition mean repeated, frozen frames: trim the clips a little so that they have handles.",
@@ -495,17 +521,23 @@
   {
    "text": "ctrl+d puts the default video transition at the nearest cut, ctrl+shift+d the default audio one, shift+d both on the selection.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/get-started/keyboard-shortcuts/default-keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Another default transition: right-click it in Effects and choose Set Selected as Default Transition; transitions already placed do not change.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-video-effects/apply-video-transitions/set-and-apply-default-transitions.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The default transition length is in Edit > Preferences > Timeline and only counts for transitions added afterwards.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-video-effects/apply-video-transitions/set-and-apply-default-transitions.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Effects are dragged onto a clip, or double-clicked while the clip is selected; their settings then appear in Effect Controls.",
@@ -536,7 +568,9 @@
    "text": "Speed/Duration (ctrl+r): 200 is twice as fast, 50 is half speed; Ripple edit moves the later clips so no gap or cut-off is left.",
    "screen": "speed",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/mena_en/premiere-pro/using/keyboard-shortcuts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Without Ripple edit a slowed clip cannot grow over the next clip, so its end is cut off.",
@@ -545,7 +579,7 @@
    "from": "docs"
   },
   {
-   "text": "In 26.2 Maintain audio pitch keeps voices natural after a speed change; newer versions have Lock pitch and speed, which must then be off.",
+   "text": "Speed/Duration has Maintain audio pitch: tick it to keep voices natural after a speed change.",
    "screen": "speed",
    "status": "unverified",
    "from": "docs"
@@ -553,12 +587,16 @@
   {
    "text": "Speed that changes inside one clip is Time Remapping, set with keyframes on the clip's speed line, not in the Speed/Duration box.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/edit-projects/change-clip-speed/change-clip-speed-and-duration-using-time-remapping.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "To freeze a moment put the playhead on it and use Add Frame Hold, in the clip's right-click menu or the Clip menu.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/edit-projects/change-clip-speed/freeze-a-video-frame-for-the-duration-of-a-clip.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The gain dialog (g) shows the peak of the clip; Set Gain gives a fixed value, Adjust Gain adds to the present one.",
@@ -611,7 +649,9 @@
   {
    "text": "Captions from speech need a transcript first: Window > Text, transcribe the sequence, then Create captions from transcript.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-text-images/insert-captions/auto-transcribe-video-using-speech-to-text.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "A sidecar caption file (.srt) can be switched on by the viewer; burned-in captions are part of the picture for good. Ask which is wanted.",
@@ -622,7 +662,9 @@
   {
    "text": "A transcript can be exported as a text file from the Text panel; captions as .srt come from the caption track or the Export page.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/render-and-export/export-files/export-transcripts.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Deleting words in the transcript also cuts that part of the sequence: text-based editing is real editing.",
@@ -642,7 +684,9 @@
   {
    "text": "Warp Stabilizer only works when the clip has the same size as the sequence; if not, nest the clip and put the effect on the nest.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-video-effects/commonly-used-effects/stabilize-shaky-footage-using-warp-stabilizer.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Warp Stabilizer analyses in the background: wait until the banner over the picture is gone before judging or exporting.",
@@ -684,7 +728,9 @@
   {
    "text": "A mask follows a moving face or object only after tracking: use the track buttons beside Mask Path in Effect Controls.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/add-video-effects/work-with-masks/track-masks.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Scale to Frame Size resamples a picture and loses detail when zooming in later; Fit to frame only changes the scale and keeps the pixels.",
@@ -716,7 +762,9 @@
    "text": "Export: ctrl+m, set file name, location and format; H.264 gives an .mp4. The Range setting decides whether all or only In to Out is written.",
    "screen": "export",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/render-and-export/export-files/export-video.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Preset Match Source - Adaptive High Bitrate keeps the size and frame rate of the sequence and is a safe default.",
@@ -740,7 +788,9 @@
    "text": "Scene Edit Detection finds the cuts in a finished video and can cut the clip, add markers or make subclips; linked sound is cut too.",
    "screen": "scene_detect",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://helpx.adobe.com/premiere/desktop/edit-projects/change-clip-sequence/detect-edit-points-using-scene-edit-detection.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Multicam: select the clips of all cameras, Create Multi-Camera Source Sequence, sync by audio; then number keys cut while it plays.",
@@ -770,11 +820,6 @@
   },
   {
    "text": "Premiere has no ready command line for scripts; its scripting runs inside panels. A Final Cut Pro XML file is the way to hand it a timeline.",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "Scripts in a panel can export with sequence.exportAsMediaDirect(outputPath, presetPath, workAreaType), good for many files at once.",
    "status": "unverified",
    "from": "docs"
   }

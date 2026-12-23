@@ -415,17 +415,17 @@
    "from": "docs"
   },
   {
-   "text": "Command line: VBoxManage.exe is in the program folder; VBoxManage list vms names all, list runningvms only the running.",
+   "text": "The VBoxManage program in the VirtualBox folder can list all machines (list vms) or only the running ones (list runningvms).",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: VBoxManage startvm \"NAME\" starts a machine, controlvm \"NAME\" savestate saves and ends it.",
+   "text": "VBoxManage startvm and a name starts a machine; controlvm, the name and savestate saves and ends a running one.",
    "status": "unverified",
    "from": "docs"
   },
   {
-   "text": "Command line: VBoxManage snapshot \"NAME\" take \"before update\" takes a snapshot.",
+   "text": "VBoxManage takes a snapshot with: snapshot, the machine's name, take, a name for the snapshot.",
    "status": "unverified",
    "from": "docs"
   }

@@ -227,7 +227,7 @@
    "from": "docs"
   },
   {
-   "text": "Protected windows, such as some video apps, cannot be captured; the tool then says so.",
+   "text": "Protected windows, such as some video apps, cannot be captured.",
    "status": "unverified",
    "from": "docs"
   },
@@ -357,6 +357,13 @@
    "text": "Snipping Tool also works across several screens: the picking layer covers all of them.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "win+prtscn saves the whole screen at once in Pictures, Screenshots; alt+prtscn copies only the active window.",
+   "safe_unverified": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-ie/help/17317"
   }
  ],
  "programs": {
@@ -799,5 +806,27 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Rectangle": {
+   "es": "Rectángulo",
+   "from": "docs"
+  },
+  "Window": {
+   "es": "Ventana",
+   "from": "docs"
+  },
+  "Full screen": {
+   "es": "Pantalla completa",
+   "from": "docs"
+  },
+  "Record": {
+   "es": "Grabar",
+   "from": "docs"
+  },
+  "Copy all text": {
+   "es": "Copiar todo el texto",
+   "from": "docs"
+  }
+ }
 }

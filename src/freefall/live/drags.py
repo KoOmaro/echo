@@ -16,7 +16,8 @@ from .resolve import Found, describe
 from . import sliders, surface, turns
 from .results import quoted
 
-SCREEN = 1280  # distances are pixels of a screen this wide, whatever the picture's own size
+SCREEN = 1280  # a small model's distances are pixels of a screen this wide, whatever the picture's own size
+OF_SCREEN, OF_PICTURE = "(the whole screen is 1280 wide)", "(in pixels of the picture you see)"
 DEFAULT = 100  # `drag @"x" left` without a distance
 WAYS = {"left": (-1, 0), "right": (1, 0), "up": (0, -1), "down": (0, 1)}
 _START = r'^\s*drag\s+(?:@?"([^"]+)"|@(t\d+)\b)[\s,]*'
@@ -46,6 +47,18 @@ def parse(line: str) -> tuple[str, int, int] | None:
     if not at or not _REST.match(rest, at) or not (dx or dy):
         return None
     return (f'@"{m[1].strip()}"' if m[1] else f"@{m[2]}"), dx, dy
+
+
+def set_picture(agent, seen, screen, width: int) -> None:
+    """What one pixel of the planner's picture is on the screen. It measures distances in the picture it sees: when that
+    grew from 1280 to 1568 wide, every drag went 1.2 times too far, and a tree off the page (2026-12-23)."""
+    part = (getattr(seen, "meta", None) or {}).get("sight")
+    sent = seen.width if part else min(seen.width, width or seen.width)
+    agent._per_px = (part[2] if part else screen.width) / max(1, sent)
+
+
+def per_px(agent, frame) -> float:
+    return getattr(agent, "_per_px", None) or (frame.width / SCREEN if frame else 1.0)
 
 
 def words(dx: int, dy: int) -> str:
@@ -88,7 +101,7 @@ async def as_ends(agent, line: str) -> tuple[str, str | None]:
     frame = hit.source or agent.s.ring.newest()
     if frame is None:
         return line, "no screen to drag on"
-    scale = frame.width / SCREEN
+    scale = per_px(agent, frame)
     x = min(max(round(hit.x + dx * scale), 2), frame.width - 3)
     y = min(max(round(hit.y + dy * scale), 2), frame.height - 3)
     if abs(x - hit.x) + abs(y - hit.y) < 2:
@@ -194,14 +207,14 @@ def _parts(before, was, after, cands, start, scale) -> list[str]:
     return out
 
 
-def note(line, trace, before, was, after, cands) -> str:
+def note(line, trace, before, was, after, cands, scale=None) -> str:
     """What the last drag did, from the looks before and after it. "" when nothing is known for sure."""
     m = next((m for t in reversed(trace[-12:]) if isinstance(t, dict) and "line" in t
               for m in [re.match(r"drag (\d+) (\d+) (\d+) (\d+)", str(t["line"]))]), None)
     if not m or turns.is_turn(line):  # such a line has said it itself
         return ""
     x1, y1, x2, y2 = map(int, m.groups())
-    scale = (after.width / SCREEN) if after is not None else 1
+    scale = scale or ((after.width / SCREEN) if after is not None else 1)
     out = []
     said = m[1].strip().lower() if (m := re.match(r'\s*drag\s+@?"([^"]+)"', line, re.I)) else None
     named = [c for c in was or [] if said and _name(c).lower() == said]

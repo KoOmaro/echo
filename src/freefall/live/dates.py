@@ -59,6 +59,30 @@ def _make(y: int, m: int, d: int) -> date | None:
         return None
 
 
+_DAYS = {n: i for i, names in enumerate((
+    "monday lunes lundi montag lunedi segunda-feira", "tuesday martes mardi dienstag martedi terca-feira", "wednesday miercoles mercredi mittwoch mercoledi quarta-feira",
+    "thursday jueves jeudi donnerstag giovedi quinta-feira", "friday viernes vendredi freitag venerdi sexta-feira",
+    "saturday sabado samedi samstag sonnabend sabato", "sunday domingo dimanche sonntag domenica")) for n in names.split()}
+_OF_DAY = re.compile(r"\b(" + "|".join(_DAYS) + r")\b,?\s+(?:(?:the|on|el|le|den|dem|der|am|dia|il)\s+)?"
+                     r"(?:(\d{1,2})(?:st|nd|rd|th|\.|er)?\s+(?:(?:of|de|di)\s+)?([a-z]{3,})|([a-z]{3,})\s+(\d{1,2})(?:st|nd|rd|th)?)\b(?:,?\s+(?:(?:of|de|del)\s+)?(\d{4}))?")
+
+
+def wrong_weekday(text: str, now: date | None = None) -> str:
+    """"Thursday 12 March 2027" is a Friday: an invitation went out with it, unsaid (2026-12-23). Says so, or ""."""
+    now, said = now or date.today(), []
+    for m in _OF_DAY.finditer(fold(str(text).replace("\t", " "))):
+        month = month_names().get(m[3] or m[4])
+        if not month:
+            continue
+        days = [_make(y, month, int(m[2] or m[5])) for y in ([int(m[6])] if m[6] else [now.year - 1, now.year, now.year + 1])]
+        days = [d for d in days if d]
+        if not days or any(d.weekday() == _DAYS[m[1]] for d in days):
+            continue
+        d = next((d for d in days if d >= now), days[-1])
+        said.append(f"{d.day} {calendar.month_name[d.month]} {d.year} is a {calendar.day_name[d.weekday()]}, not a {calendar.day_name[_DAYS[m[1]]]}")
+    return "; ".join(dict.fromkeys(said))
+
+
 _ISO = re.compile(r"\s*(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\s*")
 
 
@@ -275,6 +299,42 @@ def calendars(cands: list[dict] | None, part: bool = False) -> list[Month]:
         if h.days:
             out.append(h)
     return sorted(out, key=lambda k: k.at)
+
+
+_ONLY_DAY = {"the", "day", "cell", "button", "date", "in", "of", "on", "under", "calendar", "el", "de", "del", "dia", "le", "du", "den", "der", "am", "im", "st", "nd", "rd", "th"}
+
+
+def said_day(target: str) -> tuple[int, int, int | None] | None:
+    """(day, month, year or None) when a click target is nothing but a date: "9 August 2027", "Aug 9", "20 in August"."""
+    if len(target) > 40 or not (months := set(_word_months(target))) or len(months) != 1:
+        return None
+    known = month_names()
+    if any(w not in known and w not in _DAYS and w not in _ONLY_DAY for w in re.findall(r"[^\W\d_]+", fold(target))):
+        return None
+    nums = [int(n) for n in re.findall(r"\d+", target)]
+    days, years = [n for n in nums if 1 <= n <= 31], [n for n in nums if 1900 < n < 2200]
+    return (days[0], months.pop(), years[0] if years else None) if len(days) == 1 and len(days) + len(years) == len(nums) and len(years) < 2 else None
+
+
+def day_shown(target: str, cands: list[dict] | None) -> dict | None:
+    """That day in a calendar on the screen whose cells say no more than their number. Two months side by side have two
+    nines, and "second 9" was the one in July (2026-12-23)."""
+    if (want := said_day(target)) is None:
+        return None
+    if any(role(c) in _PRESSED and fold(name(c)) == fold(target) for c in cands or []):
+        return None  # a news item or a tab called "9 August" beside the calendar is what was named
+    day, month, year = want
+    hits = [m.days[day] for m in calendars(cands) if m.month == month and year in (None, m.year) and day in m.days]
+    return hits[0] if len(hits) == 1 else None
+
+
+def days_hint(cands: list[dict] | None) -> str:
+    """For the planner: how a day of the calendar on the screen is clicked."""
+    shown = [m for m in calendars(cands) if m.days and all(re.fullmatch(r"\d{1,2}", name(c)) for c in m.days.values())]
+    if not shown:
+        return ""
+    months = " and ".join(f"{calendar.month_name[m.month]} {m.year}" for m in shown[:3])
+    return f'\nA calendar on the screen shows {months}. Click a day in it by its whole date: click @"9 {calendar.month_name[shown[-1].month]} {shown[-1].year}"'
 
 
 _NEXT = re.compile(r"\b(?:next|siguiente|proxim[oa]|suivante?|weiter|nachste[rsn]?|vor|vorwarts|successiv[oa]|seguinte|avancar|volgende|nastepny|dalsi|dalej|nasta|neste|næste|"

@@ -363,6 +363,13 @@
    "text": "For many tasks at once the makers' API is faster than the window; it needs a token that only the user may handle.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "With no field open, o then t opens the theme settings (light or dark).",
+   "screen": "main",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.todoist.com/help/articles/use-keyboard-shortcuts-in-todoist-Wyovn2"
   }
  ],
  "programs": {

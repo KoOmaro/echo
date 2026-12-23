@@ -4,6 +4,7 @@ A shop run put a cable in the cart twice: the history said `click 284 224 (ok)`,
 cut off. A form run typed the surname into Given name four times and was told "ok" each time."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
@@ -43,7 +44,7 @@ def play(monkeypatch, replies, pages, start, *, on_line, goal="do it", ax_fill=N
         if state["focus"]:
             session.state["ax_focus"] = {"role": "field", "title": state["focus"], "settled": True}
         n = len(sent)
-        ring.push(_frame("white", rect=None if blind else (200, 100 + n * 7, 700, 400 + n * 7), seq_t=n + 1.0))
+        ring.push(_frame("white", rect=None if blind is True else (200, 100 + min(n, blind or n) * 7, 700, 400 + min(n, blind or n) * 7), seq_t=n + 1.0))
         return [f"{line} (ok)"]
 
     agent, session, ring = _make_agent(live_act)
@@ -287,3 +288,54 @@ def test_the_prompt_keeps_its_answer_above_the_line_that_says_so():
     p.note(['file.read "a.txt" -> Nadia'], "its answer stands just above: use it")
     said = p._so_far()
     assert said.index("<<<\nNadia") < said.index("just above")
+
+
+@pytest.mark.parametrize("focus, typed", [("document", False), ("field", True), ("listitem", True)])
+def test_no_text_goes_to_the_page_after_a_button_that_opened_no_field(monkeypatch, focus, typed):
+    """"Add label" on a mail: the label is chosen in a list beside it. "Finance" went to the page, and Enter asked (2026-12-23)."""
+    def act(line, state):
+        agent.s.state["ax_focus"] = {"role": focus, "title": "Bill", "settled": True}
+
+    agent = SimpleNamespace(s=SimpleNamespace(state={}))
+    make = _make_agent
+
+    def made(act_):
+        got = make(act_)
+        agent.s = got[1]
+        return got
+
+    monkeypatch.setitem(globals(), "_make_agent", made)
+    _, prompts, sent = play(monkeypatch, ['click @"Add label"\ntype "Finance"\npress enter', 'done "ok"'], {"Bill": [box("button", "Add label", 100)]}, "Bill", on_line=act)
+    assert ('type "Finance"' in sent) is typed
+    assert ("no text field has the keyboard" in prompts[1]) is not typed
+
+
+@pytest.mark.parametrize("again", [0, 1])
+def test_a_thing_is_not_put_in_the_cart_a_second_time_by_mistake(monkeypatch, again):
+    add = 'click @"Add to cart"'
+    replies = ['click @"Long cable"\n' + add, 'click @"Home"\nclick @"Cables"\nclick @"Long cable"', add + '\nclick @"Home"', *[add] * again, 'done "ok"']
+
+    def act(line, state):
+        if line.startswith("click"):
+            x, y = map(int, line.split()[1:3])
+            hit = next((c for c in SHOP[state["page"]] if c["y"] <= y < c["y"] + c["h"]), {})
+            state["page"] = hit.get("title") if hit.get("title") in SHOP else state["page"]
+
+    _, prompts, sent = play(monkeypatch, replies, SHOP, "Cables", on_line=act)
+    assert sum(" 212" in s for s in sent) == 1 + again
+    assert 'was already clicked on "Long cable" earlier in this task' in prompts[3]
+
+
+def test_two_of_a_thing_in_one_step_are_meant(monkeypatch):
+    add = 'click @"Add to cart"'
+    _, prompts, sent = play(monkeypatch, [add + "\n" + add, 'done "ok"'], SHOP, "Long cable", on_line=lambda *a: None)
+    assert not any("earlier in this task" in p for p in prompts) and len(sent) == 2
+
+
+def test_a_button_at_its_end_is_told_as_that(monkeypatch):
+    """Blinds down x5, fewer were enough: "Previous input unconfirmed" made it close them for forty steps more (2026-12-23)."""
+    down = 'click @"Blinds down"'
+    _, prompts, sent = play(monkeypatch, [down + " x5", 'done "ok"'], {"Home": [box("button", "Blinds down", 100)]}, "Home", on_line=lambda *a: None, blind=1)
+    assert len(sent) == 4
+    assert "not clicked once more: click @\"Blinds down\" worked 1 time, then nothing more changed: it is most likely at its end there" in prompts[1]
+    assert "unconfirmed" not in prompts[1]

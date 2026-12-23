@@ -90,6 +90,8 @@ class Tools:
         self.pdfs: list[list[str]] = []  # [html file, pdf wanted]
         self.notes: list[str] = []
         self.texts: list[str] = []  # how the texts it wrote begin: shown when the script prints nothing itself
+        self.sources: list[str] = []  # the texts it read
+        self.code = str(job.get("code") or "")
         self.used = 0
 
     def _path(self, raw) -> Path:
@@ -140,7 +142,20 @@ class Tools:
         return self._path(path).exists()
 
     def text(self, path):
-        return self.office.read_text(self._in(path))
+        got = self.office.read_text(self._in(path))
+        self.sources.append(str(got))
+        return got
+
+    def _not_glued(self, text) -> str:
+        """Seven chapters were put into one document as "This is the textof chapter 1": cut and joined without the space (2026-12-23)."""
+        known = {w for t in self.sources for w in re.findall(r"[^\W\d_]+", t)}
+        out = re.findall(r"[^\W\d_]{5,}", str(text))
+        # A word the script writes itself is meant ("web site" -> "website"); Chinese, Japanese and Thai lines are joined without a space.
+        new = {w for w in out if w not in known and w not in self.code and not re.search(r"[\u0e00-\u0eff\u2e80-\ua4cf\uf900-\uffef]", w)}
+        # Only a space or a line break between the two can get lost: "user_name", "well-known" and "informa-" at a line's end are joined on purpose.
+        if new and (bad := sorted({m[1] + m[2] for t in self.sources for m in re.finditer(r"(?<![^\W\d_])([^\W\d_]+)\s+(?=([^\W\d_]+))", t) if m[1] + m[2] in new})) and sum(map(out.count, bad)) > 1:  # one may be meant: "note book", "notebook"
+            raise self.files.FileToolError(f"nothing was saved: words of the text that was read are stuck together ({', '.join(bad[:4])}). Keep the space or the line break where you cut and join, and run it again")
+        return text
 
     def rows(self, path, sheet=None):
         return self.office.read_rows(self._in(path), sheet)
@@ -167,6 +182,7 @@ class Tools:
 
     # ---- making
     def save_text(self, path, text):
+        self._not_glued(text)
         p = self._out(path)
         p.write_text(str(text), encoding="utf-8")
         self.texts.append(f"[{p.name} begins] {str(text)[:500]}")
@@ -174,6 +190,7 @@ class Tools:
 
     def rewrite(self, path, text):
         """New content for a text file that exists; what stood there is kept for file.undo."""
+        self._not_glued(text)
         p = self._in(path)
         self.files.check_new(p)
         if p.is_dir() or p.suffix.lower() in (".docx", ".xlsx", ".pptx", ".pdf", ".zip") or p.suffix.lower() in self.office.PICTURES:
@@ -221,6 +238,7 @@ class Tools:
         return self._did(p, self.office.save_xlsx(p, sheets, charts))
 
     def save_docx(self, path, markdown):
+        self._not_glued(markdown)
         p = self._out(path, ".docx")
         return self._did(p, self.office.save_docx(p, markdown, self._in))
 
@@ -229,6 +247,7 @@ class Tools:
         return self._did(p, self.office.save_pptx(p, markdown, self._in, look))
 
     def save_pdf(self, path, markdown):
+        self._not_glued(markdown)
         p = self._out(path, ".pdf")
         page = self.office.html_page(markdown, self._in)
         self.pdfs.append([page, str(p)])  # Edge prints it after this process ends
@@ -282,8 +301,18 @@ class Tools:
             d.mkdir(parents=True)
         return self._place(source, d)
 
-    def copy(self, source, to):
+    def copy(self, source, to, replace=False):
+        """replace: over a file of the same name (its old version is kept). 2026-12-23: "bring the stick up to date" left "members (old).txt" beside each."""
         d = self._path(to)
+        p = self._in(source)
+        there = d / p.name if d.is_dir() else d
+        if replace and there.is_file():
+            if p.is_dir() or there.samefile(p):
+                raise self.files.FileToolError(f"{p.name} is not copied over itself")
+            self.files.check_new(there)
+            self._keep_copy(there)
+            shutil.copy2(p, there)
+            return str(there)
         if not d.exists() and not d.suffix:
             self.files.check_name(d)
             d.mkdir(parents=True)
@@ -298,10 +327,10 @@ class Tools:
         pairs = old if isinstance(old, dict) else {old: new}
         kind = p.suffix.lower()
         self.files.check_new(p)
-        if kind == ".docx":
-            n = self._in_docx(p, pairs)
-        elif kind in (".xlsx", ".pptx", ".pdf", ".zip") or kind in self.office.PICTURES:
-            raise self.files.FileToolError(f"replace_text changes text and Word files, not {kind}")
+        if kind in (".docx", ".pptx"):
+            n = self._in_office(p, pairs)
+        elif kind in (".xlsx", ".pdf", ".zip") or kind in self.office.PICTURES:
+            raise self.files.FileToolError(f"replace_text changes text, Word and PowerPoint files, not {kind}")
         else:
             raw = p.read_bytes()
             text = self.office.plain(p)
@@ -317,29 +346,22 @@ class Tools:
         self.notes.append(f"{self.files._short(p)}: {n} place(s) changed")
         return n
 
-    def _in_docx(self, p: Path, pairs) -> int:
-        import docx
-
-        d, n = docx.Document(str(p)), 0
-        paras = list(d.paragraphs) + [q for t in d.tables for r in t.rows for c in r.cells for q in c.paragraphs]
-        for q in paras:
-            for a, b in pairs.items():
-                a, b = str(a), str(b)
-                if a not in q.text:
-                    continue
-                n += q.text.count(a)
-                for r in q.runs:
-                    if a in r.text:
-                        r.text = r.text.replace(a, b)
-                if a in q.text and a not in b:  # split over several runs: the first keeps the look
-                    whole = q.text.replace(a, b)
-                    for r in q.runs[1:]:
-                        r.text = ""
-                    q.runs[0].text = whole
+    def _in_office(self, p: Path, pairs) -> int:
+        d, paras = self.office.paragraphs(p)
+        n = sum(self.office.swap(q.runs, str(a), str(b)) for q in paras for a, b in pairs.items())
         if n:
             self._keep_copy(p)
             d.save(str(p))
         return n
+
+    def edit_slides(self, path, order=None, add=None):
+        """A deck that is there, with its own look: which slides stay and in what order, and lines at the end of a slide."""
+        p = self._in(path)
+        self.files.check_new(p)
+        d, did = self.office.edit_pptx(p, order, add)
+        self._keep_copy(p)
+        d.save(str(p))
+        self.notes.append(f"{self.files._short(p)}: {did}")
 
     def set_cells(self, path, cells, sheet=None):
         p = self._in(path)
@@ -362,7 +384,7 @@ class Tools:
 
 
 HELPERS = ("find fingerprint exists text rows table info save_text save_csv save_xlsx save_docx save_pptx save_pdf picture chart zip_files folder move copy "
-           "rename replace_text rewrite set_cells add_rows open").split()
+           "rename replace_text edit_slides rewrite set_cells add_rows open").split()
 
 
 _NEVER = ("socket.", "subprocess.", "ctypes.dlopen", "ctypes.dlsym", "ctypes.cdata", "os.system", "os.exec", "os.spawn", "os.startfile", "os.posix_spawn",

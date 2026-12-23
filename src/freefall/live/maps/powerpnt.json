@@ -349,30 +349,6 @@
    "from": "docs"
   },
   {
-   "text": "By COM, Presentation.ExportAsFixedFormat makes a PDF and SaveCopyAs a copy in another format, both without changing the open deck.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "By COM, Presentation.CreateVideo makes a video in the background; CreateVideoStatus tells when it is finished.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "By COM, Slide.Export saves one slide as a picture and Slides.InsertFromFile brings slides in from another file.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
-   "text": "Echo cannot call COM today, so those routes are for other tools.",
-   "route": "COM",
-   "status": "unverified",
-   "from": "docs"
-  },
-  {
    "text": "A click on a box selects its text or the box itself. Escape goes from the text to the whole box, enter from the box into its text.",
    "safe_unverified": true,
    "status": "unverified",
@@ -394,12 +370,16 @@
    "text": "ctrl+enter jumps to the next title or text box of the layout; after the last one it makes a new slide.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+f10 opens the Selection pane with every object of the slide; names can be changed there with f2.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "The selection is lost when another slide is shown, so select again after changing slides.",
@@ -410,29 +390,39 @@
    "text": "ctrl+m adds a slide after the current one, in English and Spanish. Its layout can be changed on Home, Layout.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+d copies the selected slide, ctrl+d the selected object.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+up and ctrl+down move the selected slide in the thumbnails, with shift to the start or the end. The thumbnails must be active.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "f6 goes round the panes of the editing view. Use it when a key acts in the wrong place.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "page down and page up change the slide in the editing view.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "Titles and text belong into the boxes of the layout: only they follow the master, the outline and a change of layout.",
@@ -487,7 +477,9 @@
   {
    "text": "Slides have footers but no headers; only notes pages and handouts can have a header.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/office/vba/api/powerpoint.headersfooters",
+   "documented": "2026-12-23"
   },
   {
    "text": "Design, Slide Size, Custom Slide Size sets size and direction for all slides at once.",
@@ -507,13 +499,17 @@
   {
    "text": "ctrl+shift+c copies the look of an object and ctrl+shift+v puts it on another one.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+g groups the selected objects and ctrl+shift+g takes the group apart, in English and Spanish.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+] brings an object one step forward and ctrl+shift+[ back; on other keyboard layouts these keys differ.",
@@ -549,7 +545,9 @@
    "text": "tab in the last cell of a table adds a row; ctrl+tab puts a tab into the cell.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-create-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "Transitions belong to slides and play when the slide appears; animations belong to objects on a slide.",
@@ -585,7 +583,9 @@
    "text": "f5 starts the show at the first slide, shift+f5 at the current one, escape ends it. The show covers the whole screen.",
    "safe_unverified": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-deliver-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "In a show: a number and enter jumps to that slide, b makes the screen black and w white, the same key brings it back.",
@@ -597,7 +597,9 @@
    "text": "alt+f5 starts the show in Presenter View; f5 and shift+f5 start the plain show.",
    "safe_unverified": false,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/accessibility/powerpoint/use-keyboard-shortcuts-to-deliver-powerpoint-presentations",
+   "documented": "2026-12-23"
   },
   {
    "text": "A hidden slide stays in the file and in the thumbnails and is only skipped in the show; h shows it when it comes next.",
@@ -617,13 +619,29 @@
   {
    "text": "Printing with notes or several slides on a page is a choice on the print page (handouts, notes pages, outline), not on the slides.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://learn.microsoft.com/en-us/office/vba/api/powerpoint.printoptions.outputtype",
+   "documented": "2026-12-23"
   },
   {
    "text": "Spanish PowerPoint: bold ctrl+n, italic ctrl+k, select all ctrl+e. New slide is ctrl+m and grouping ctrl+g as in English.",
    "lang": "es",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "Hide a slide from the show: right-click its thumbnail and choose Hide Slide.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-us/powerpoint/hide-or-show-a-slide",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "Speaker notes go in the pane under the slide; if it is missing, click Notes at the bottom of the window.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.microsoft.com/en-ie/office/add-speaker-notes-to-your-slides-26985155-35f5-45ba-812b-e1bd3c48928e",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {
@@ -1331,5 +1349,11 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Hide Slide": {
+   "es": "Ocultar diapositiva",
+   "from": "docs"
+  }
+ }
 }

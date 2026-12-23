@@ -19,6 +19,7 @@ from io import BytesIO
 from PIL import Image
 
 from .. import draw, instant
+from ..act.events import sync_held
 from ..app_notes import AppNotes
 from ..audio import local_speech
 from ..audio.local_speech import LocalSpeechError, is_local
@@ -1329,7 +1330,7 @@ class Session:
             except Exception:
                 decision = None  # no key yet: the gate's offline checker answers
         sink = WireSink(self, scripted=planning and scripted(provider or cfg.provider))
-        sink.held.keys = list(self.state.get("held", []))
+        sync_held(sink.held, self.state.get("held", []))
         guide = self.mode == "guide"
         b = SessionBrain(
             provider=model or get_provider(provider or cfg.provider, cfg),
@@ -1962,6 +1963,21 @@ class Session:
         except (ValueError, KeyError, TypeError, OSError, Image.DecompressionBombError):
             return None
 
+    async def capture_words(self, frame, rect, timeout=0.7):
+        """Echo: the words in this part of a frame, read on the user's PC: lines of [word, x, y, w, h] in frame pixels. None:
+        not told. The client leaves out password fields and the windows of other programs."""
+        if "capture.text" not in self.capabilities or self.frame_guard is not None or self.frame_hold(frame):
+            return None
+        frame = await self._same_view(frame)
+        if self.frame_hold(frame):
+            return None
+        key = "crop_words_" + uuid.uuid4().hex  # an answer is only taken for a key that starts with crop_
+        reply = await self.request(key, "capture.crop", timeout, query_id=key, seq=frame.seq, rect=list(rect), text=True)
+        if not reply or reply.get("seq") != frame.seq or self.frame_hold(frame) or self.frame_guard is not None:
+            return None
+        lines = reply.get("lines")
+        return lines if isinstance(lines, list) else None
+
     async def ax_query(self):
         """Actionable elements of the session's target app (only that app when
         one is set; the frontmost app only without a target), in frame px."""
@@ -1991,7 +2007,9 @@ class Session:
         self.ax_frame = reply.get("frame")
         if self.frame_guard is not None:
             self.frame_guard.learn(self.ax_frame, self.ax_windows)
-        return [e for e in reply.get("elements", []) if isinstance(e, dict)]
+        from ..live.rows import clean  # names that are none ("icon", "btn-moon-2") are none for everybody
+
+        return clean([e for e in reply.get("elements", []) if isinstance(e, dict)])
 
     async def ax_fill(self, fields):
         """Echo: fill form fields of the app in front by name, on the client, without pointer or keys.
@@ -2068,8 +2086,10 @@ class Session:
             try:
                 if hasattr(lines, "check") and (problem := await lines.check()):
                     return [problem]
+                self.aimed_name, self.aimed_shows = getattr(lines, "aim", ""), getattr(lines, "shows", "")
                 return await b.raw(lines)
             finally:
+                self.aimed_name = self.aimed_shows = ""
                 await self.label("Listening")
 
     async def insert_answer(self, text):

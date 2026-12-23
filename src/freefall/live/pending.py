@@ -85,13 +85,18 @@ class InstantPlan(list):
 class PendingLine(list):
     """Preserve the list interface used by live_act and raw. Never serialize this context."""
 
-    def __init__(self, line, agent, job_id, front, frame, targets):
+    def __init__(self, line, agent, job_id, front, frame, targets, said=""):
         super().__init__([line])
+        m = re.search(r'@"(.+?)"(?:\s|$)', said)
+        self.aim = m[1] if m else ""  # the name the planner wrote, for the safety gate (dispatch._aimed_at)
         self.agent = agent
         self.job_id = job_id
         self.front = front
         self.frame = frame
         self.targets = tuple(targets)
+        if not m:  # `click @t5`: what was looked for, where Windows has no word of its own
+            self.aim = next((hit.label for hit, *_ in self.targets if hit.label and not str(hit.via).startswith("ax")), "")
+        self.shows = ", ".join(t for hit, *_ in self.targets if (t := getattr(hit, "shows", "")))
 
     @property
     def window(self):

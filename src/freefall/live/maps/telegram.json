@@ -167,13 +167,17 @@
    "text": "Enter sends by default; a setting in Chat Settings can change that to ctrl+enter, and then enter only makes a new line.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/Resources/langs/lang.strings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f searches inside the open chat, not in the list of chats.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "Chats, people and public channels are found with the Search box above the list of chats.",
@@ -191,7 +195,9 @@
    "text": "ctrl+j opens the contacts, where typing a name narrows the list.",
    "screen": "contacts",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+0 opens Saved Messages, the user's own notes: nobody else sees what is there.",
@@ -209,7 +215,9 @@
    "text": "ctrl+1 to ctrl+8 open the chat folders by their order; without folders they open the pinned chats.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+pagedown or alt+down goes to the next chat, ctrl+pageup or alt+up to the one before.",
@@ -245,29 +253,39 @@
    "text": "ctrl+r in the message box starts a voice recording; elsewhere it marks the chat as read. Avoid it.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+l locks Telegram, and only the user's passcode opens it again: never press it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+w and alt+f4 only close the window, the app keeps running in the tray; ctrl+q quits it.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+o attaches a file to the open chat; a preview window comes first, and its Send button sends.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+v pastes as plain text without colours and links from elsewhere.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "On selected text: ctrl+b bold, ctrl+i italic, ctrl+u underline, ctrl+shift+x strikethrough, ctrl+shift+m monospace.",
@@ -285,7 +303,9 @@
    "text": "ctrl+s puts the text being written away and brings it back; if a draft seems lost, try it once more.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "The delete key on a selected message starts deleting it; Delete for everyone removes it for all people in the chat.",
@@ -297,13 +317,17 @@
    "text": "Sending without sound or at a set time is in the menu of a right click on the send button.",
    "screen": "chat",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/blob/dev/Telegram/Resources/langs/lang.strings",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+click on a chat in the list opens it in its own window; alt+click shows only a quick look at it.",
    "screen": "main",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/telegramdesktop/tdesktop/wiki/Keyboard-Shortcuts",
+   "documented": "2026-12-23"
   },
   {
    "text": "In a group, from: in the search box of the chat limits the hits to one person.",

@@ -78,6 +78,35 @@ pub fn date_parts(text: &str, maxima: &[f64]) -> Option<Vec<String>> {
         .collect()
 }
 
+/// Echo: one number box of a date or time field: its name, the largest number it takes, what it holds.
+pub type DateBox = (String, f64, f64);
+
+/// Echo: a date or time field by its number boxes, which only take keys: "same" when they hold `text`,
+/// else Err("parts: box=07 | box=1994") for the keyboard. None when the boxes are no date or time.
+pub fn date_boxes(boxes: &[DateBox], text: &str) -> Option<Result<&'static str, String>> {
+    let maxima: Vec<f64> = boxes.iter().map(|b| b.1).collect();
+    let any = |of: &[i64]| maxima.iter().any(|m| of.contains(&(*m as i64)));
+    let time = any(&[59]) && any(&[11, 12, 23, 24]);
+    let date = any(&[12]) && (any(&[28, 29, 30, 31]) || maxima.iter().any(|m| *m > 1000.0));
+    if !(2..=8).contains(&boxes.len()) || !(time || date) {
+        return None;
+    }
+    let Some(parts) = date_parts(text, &maxima) else {
+        return Some(Err("options: write the date as 1994-03-07, a time as 14:30".into()));
+    };
+    // AM and PM are the last two numbers of their box (an empty one holds 0).
+    let holds = |b: &DateBox, p: &str| match p {
+        "AM" => b.2 == b.1 - 1.0,
+        "PM" => b.2 == b.1,
+        _ => p.parse::<f64>().is_ok_and(|n| n == b.2),
+    };
+    if boxes.iter().zip(&parts).all(|(b, p)| holds(b, p)) {
+        return Some(Ok("same"));
+    }
+    let said: Vec<String> = boxes.iter().zip(&parts).map(|(b, p)| format!("{}={p}", b.0.replace(['|', '='], " "))).collect();
+    Some(Err(format!("parts: {}", said.join(" | "))))
+}
+
 pub fn role(control_type: i32) -> &'static str {
     use control::*;
     match control_type {
@@ -139,6 +168,11 @@ pub mod property {
     /// Echo: read for text fields only (`field_marks`).
     pub const ARIA_PROPERTIES: i32 = 30102;
     pub const HAS_TEXT: i32 = 30040;
+
+    /// Echo: read only for the few elements that need it (`glyphs`, icons without a name).
+    pub const FRAMEWORK_ID: i32 = 30024;
+    pub const LEGACY_DESCRIPTION: i32 = 30094;
+    pub const FULL_DESCRIPTION: i32 = 30159;
 
     pub const HAS_TOGGLE: i32 = 30041;
     pub const TOGGLE_STATE: i32 = 30086;
@@ -260,7 +294,47 @@ pub struct UiaElement {
     pub aria: String,
     /// Echo: a combo box that takes text, not a plain drop-down list.
     pub types: bool,
+    /// Echo: the name was only a sign of an icon font (`glyphs`).
+    pub sign: bool,
     pub children: Vec<UiaElement>,
+}
+
+/// Echo: a control without words that people click by its icon.
+pub fn iconic(control_type: i32) -> bool {
+    matches!(control_type, control::BUTTON | control::HYPERLINK | control::IMAGE | control::MENU_ITEM)
+}
+
+/// Echo: the icon inside a control says what a nameless control is, and nothing more once the control has a name
+/// ("Save", with the picture of a disk listed a second time inside it).
+pub fn settle_signs(e: &mut UiaElement) {
+    if !iconic(e.control_type) && !matches!(e.control_type, control::TAB_ITEM | control::LIST_ITEM | control::TREE_ITEM) {
+        return;
+    }
+    let mut signs = e.children.iter_mut().filter(|c| c.sign && c.children.is_empty());
+    if e.name.trim().is_empty() {
+        if e.help_text.trim().is_empty()
+            && let (Some(c), None) = (signs.next(), signs.next())
+        {
+            e.name = std::mem::take(&mut c.name);
+            e.sign = true;
+        }
+    } else {
+        signs.for_each(|c| c.name.clear());
+    }
+}
+
+/// Echo: takes out what lies under the windows in front of its own (`above`): nobody sees it, and a click there lands on
+/// what covers it. Listed as well, it would name that click, being the smaller of the two: a word of the page for the
+/// "Delete" of a small window over it, and nothing would ask.
+pub fn drop_covered(e: &mut UiaElement, above: &[[i64; 4]]) {
+    e.children.retain_mut(|c| {
+        drop_covered(c, above);
+        let [x, y, w, h] = c.rect;
+        let (cx, cy) = (x + w / 2, y + h / 2);
+        // What is larger than the window over it (a page, an editor) shows beside it.
+        let under = |a: &[i64; 4]| cx >= a[0] && cx < a[0] + a[2] && cy >= a[1] && cy < a[1] + a[3] && w * h <= a[2] * a[3];
+        !c.children.is_empty() || !above.iter().any(under)
+    });
 }
 
 fn non_empty(s: &str) -> Option<String> {
@@ -302,7 +376,7 @@ fn class_words(e: &UiaElement) -> Option<String> {
     ];
     if e.is_password
         || !(e.name.trim().is_empty() && e.help_text.trim().is_empty())
-        || !matches!(e.control_type, control::BUTTON | control::HYPERLINK | control::IMAGE | control::MENU_ITEM)
+        || !iconic(e.control_type)
     {
         return None;
     }
@@ -494,6 +568,38 @@ pub fn plan_act(e: &UiaElement, action: &AxAction, current: Option<&str>, backgr
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_icon_inside_a_button_names_it_only_when_it_has_no_name() {
+        let sign = || UiaElement { control_type: control::TEXT, name: "delete icon".into(), sign: true, ..Default::default() };
+        let of = |name: &str, children: Vec<UiaElement>| {
+            let mut b = UiaElement { control_type: control::BUTTON, name: name.into(), children, ..Default::default() };
+            settle_signs(&mut b);
+            (b.name, b.children.into_iter().map(|c| c.name).collect::<Vec<_>>())
+        };
+        assert_eq!(of("", vec![sign()]), ("delete icon".into(), vec!["".into()]));
+        assert_eq!(of("Empty bin", vec![sign()]), ("Empty bin".into(), vec!["".into()]));
+        assert_eq!(of("", vec![sign(), sign()]).0, "", "which of the two?");
+        let words = UiaElement { control_type: control::TEXT, name: "Bin".into(), ..Default::default() };
+        assert_eq!(of("", vec![words]).0, "");
+    }
+
+    #[test]
+    fn what_lies_under_a_small_window_is_not_listed() {
+        let at = |name: &str, rect, children| UiaElement { name: name.into(), rect, children, ..Default::default() };
+        let mut page = at("window", [0, 0, 1000, 700], vec![
+            at("page", [0, 60, 1000, 640], vec![at("Help", [420, 310, 30, 12], vec![]), at("Next", [40, 310, 60, 20], vec![])]),
+            at("editor", [0, 60, 1000, 640], vec![]),
+            at("card", [410, 300, 80, 40], vec![at("Pay", [420, 305, 40, 20], vec![])]),
+        ]);
+        drop_covered(&mut page, &[[400, 280, 200, 120]]);
+        let left: Vec<&str> = page.children.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(left, ["page", "editor"]);
+        assert_eq!(page.children[0].children.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Next"]);
+        let whole = page.children.len();
+        drop_covered(&mut page, &[[-1, -1, 0, 0]]);
+        assert_eq!(page.children.len(), whole, "a window that is not on the screen covers nothing");
+    }
+
     #[test]
     fn a_nameless_icon_is_called_by_its_class() {
         let of = |control_type, name: &str, class: &str| {
@@ -918,6 +1024,20 @@ mod tests {
         assert_eq!(date_parts("2027-02-01 14:05", &[12.0, 31.0, 275760.0, 12.0, 59.0, 2.0]).unwrap(), ["02", "01", "2027", "02", "05", "PM"]);
         assert_eq!(date_parts("09:30", &[23.0, 59.0]).unwrap(), ["09", "30"]);
         assert_eq!(date_parts("2027-02", &[12.0, 275760.0]).unwrap(), ["02", "2027"]);
+        // Chrome's own time field, as it stood in the log of 2026-12-23: 8 in the morning is not 20:00.
+        let time = |h: f64, m: f64, half: f64| -> Vec<DateBox> {
+            vec![("Hours Time".into(), 12.0, h), ("Minutes Time".into(), 59.0, m), ("AM/PM Time".into(), 2.0, half)]
+        };
+        assert_eq!(date_boxes(&time(8.0, 0.0, 2.0), "20:00"), Some(Ok("same")));
+        assert_eq!(date_boxes(&time(8.0, 0.0, 1.0), "08:00"), Some(Ok("same")));
+        for (h, half) in [(8.0, 1.0), (8.0, 0.0), (0.0, 0.0)] {
+            let keys = Err("parts: Hours Time=08 | Minutes Time=00 | AM/PM Time=PM".to_string());
+            assert_eq!(date_boxes(&time(h, 0.0, half), "20:00"), Some(keys));
+        }
+        assert!(matches!(date_boxes(&time(0.0, 0.0, 0.0), "in the evening"), Some(Err(why)) if why.starts_with("options: ")));
+        // Two sliders with one word in common are no time.
+        let sound: Vec<DateBox> = vec![("Music volume".into(), 100.0, 5.0), ("Voice volume".into(), 100.0, 5.0)];
+        assert_eq!(date_boxes(&sound, "20:00"), None);
         for bad in ["7 March 1994", "07-03-1994", "1994-03", "", "14:30"] {
             assert!(date_parts(bad, &us).is_none(), "{bad}");
         }

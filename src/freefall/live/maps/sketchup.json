@@ -461,6 +461,12 @@
    "text": "model.save_copy('C:/new/copy.skp') in Ruby writes a copy and leaves the open file as it is.",
    "status": "unverified",
    "from": "docs"
+  },
+  {
+   "text": "shift+z zooms to show the whole model; g turns the selection into a component.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://help.sketchup.com/en/default-keyboard-shortcuts"
   }
  ],
  "programs": {

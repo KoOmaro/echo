@@ -182,7 +182,7 @@
    "from": "docs"
   },
   {
-   "text": "ctrl+a selects everything in the list; insert marks or unmarks one item and keeps the others.",
+   "text": "ctrl+a selects everything in the list; ctrl and a click marks or unmarks one item and keeps the others.",
    "screen": "main",
    "any_language": true,
    "status": "unverified",
@@ -816,7 +816,7 @@
    "needs": "The files",
    "steps": [
     {
-     "do": "Mark the files with insert or ctrl",
+     "do": "Mark the files with ctrl and clicks",
      "check": "Their number shows at the bottom"
     },
     {

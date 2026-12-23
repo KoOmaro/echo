@@ -61,6 +61,8 @@ pub mod ev {
     pub const LIVE_TRANSCRIPT: &str = "live.transcript";
     pub const LIVE_ACTIVITY: &str = "live.activity";
     pub const CROP_QUERY: &str = "capture.crop";
+    /// Echo: a capability, not an event: `capture.crop` with `text` is answered with words.
+    pub const CROP_TEXT: &str = "capture.text";
     pub const AX_QUERY: &str = "ax.query";
 }
 
@@ -498,7 +500,14 @@ pub struct CropQuery {
     pub query_id: String,
     pub seq: u32,
     pub rect: [u32; 4],
+    /// Echo: the words in this part instead of its pixels (capability `capture.text`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub text: bool,
 }
+
+/// Echo: one word read in the picture: the word, then x, y, w, h in frame pixels.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct SeenWord(pub String, pub f64, pub f64, pub f64, pub f64);
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct AxQuery {

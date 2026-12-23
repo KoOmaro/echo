@@ -499,7 +499,9 @@
    "text": "F3 opens Menu Search: enter part of a command's name, look at the first hit, press enter. It lists commands of the editor under the mouse.",
    "screen": "search",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/interface/operators.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Menu Search shows names in the interface language, so a Spanish Blender lists Spanish command names.",
@@ -531,7 +533,9 @@
   {
    "text": "Right after an action, f9 shows its settings (size, vertices, angle...). The next action closes that chance for good.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/interface/undo_redo.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+z undoes, ctrl+shift+z redoes; the undo history is gone after closing the file.",
@@ -550,14 +554,18 @@
    "screen": "properties",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/interface/keymap/blender_default.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f over the Properties editor searches settings by name and jumps to the tab that has them; alt+f clears the search.",
    "screen": "properties",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/editors/properties_editor.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The Properties tabs belong to the active object: click the object first, then look for its Material or Modifiers tab.",
@@ -593,7 +601,9 @@
    "text": "In Edit Mode, 1, 2 and 3 choose vertices, edges or faces; in Object Mode the same keys do something else.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/editors/3dview/modes.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Edit Mode tools act on the selected parts only: select first (a for everything).",
@@ -605,7 +615,9 @@
    "text": "slash shows only the selected objects (Local View) and slash again shows all: if everything vanished, this is a likely reason.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/editors/3dview/navigate/local_view.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "g moves, r rotates, s scales the selection; then x, y or z for the axis, the number, enter. escape puts it back.",
@@ -648,7 +660,9 @@
    "text": "shift+d copies the selection and starts moving the copy; escape leaves the copy exactly on top of the original, it does not remove it.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/scene_layout/object/editing/duplicate.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+d makes a linked copy: editing the shape of one changes the other. shift+d makes an independent mesh.",
@@ -662,14 +676,18 @@
    "screen": "viewport",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/scene_layout/object/editing/join.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "For a parent: select the children first, the parent last, then ctrl+p > Object.",
    "screen": "viewport",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/scene_layout/object/editing/parent.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The view keys are on the number pad (1 front, 3 right, 7 top, 0 camera). Without it use View > Viewpoint; the upper 1 is another key.",
@@ -687,7 +705,9 @@
    "text": "A render shows what the active camera sees, not what the 3D view shows. Check with View > Viewpoint > Camera.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/editors/3dview/navigate/camera_view.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Solid shading does not show material colours made with nodes; press z and choose Material Preview or Rendered to see them.",
@@ -706,7 +726,9 @@
    "text": "shift+a over the 3D view opens Add (Mesh, Curve, Text, Light, Camera...). In Edit Mode it adds to the same object instead of a new one.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/modeling/meshes/primitives.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "In Edit Mode m > By Distance merges points lying on each other; a message says how many were removed.",
@@ -718,13 +740,17 @@
    "text": "shift+n in Edit Mode turns the selected faces outwards: the first cure for dark or inside-out looking surfaces.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/modeling/meshes/editing/mesh/normals.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Smooth shading changes only the look and adds no faces: Object > Shade Smooth, or Shade Auto Smooth to keep sharp edges.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/scene_layout/object/editing/shading.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+1 to ctrl+5 in Object Mode add or set a Subdivision Surface modifier of that level.",
@@ -774,7 +800,9 @@
    "text": "An image as a flat picture in the scene: Add > Image > Mesh Plane.",
    "screen": "viewport",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/modeling/meshes/import_images_as_planes.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "A material's colour is Base Color of the Principled BSDF in the Material tab; New creates a material when there is none.",
@@ -792,7 +820,9 @@
    "text": "Different materials on one object: add a slot, choose its material, then in Edit Mode select faces and press Assign.",
    "screen": "properties",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/render/materials/assignment.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "An image texture needs a UV map; in Edit Mode select all (a) and press u to unwrap. Smart UV Project works without seams.",
@@ -830,13 +860,17 @@
    "text": "A red file name means that name exists and will be overwritten: choose another one.",
    "screen": "file_view",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/files/blend/open_save.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+s on a new scene opens the file window; on a saved one it writes over the file at once.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/files/blend/open_save.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "The previous version is kept beside the file as name.blend1; a copy renamed to .blend opens normally.",
@@ -869,7 +903,9 @@
    "screen": "properties",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/render/output/properties/output.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "For an MP4: Output tab, Media Type Video, then Encoding > Container MPEG-4. Media Type Image gives one picture per frame.",
@@ -881,7 +917,9 @@
    "text": "For long animations render pictures, not a video: a stopped render can then go on where it stopped.",
    "screen": "properties",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/render/output/introduction.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Picture size is Resolution X and Y times the percentage below them; 50% gives half the width and height.",
@@ -966,7 +1004,9 @@
   {
    "text": "File > Append copies an object or material from another .blend; Link keeps it tied to that file and not editable here at first.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/files/linked_libraries/link_append.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Python console: tab Scripting, click the empty last line, put a line in with ctrl+v, enter. C is bpy.context, D is bpy.data.",
@@ -991,14 +1031,18 @@
    "text": "In Edit Mode Python sees the mesh as it was before; leave Edit Mode before reading or changing mesh data.",
    "screen": "scripting",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/api/current/info_gotchas_meshes.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Text Editor: alt+p with the mouse over it runs the open script; save the .blend first.",
    "screen": "scripting",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/editors/text_editor.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Python 5.x: engine names are 'BLENDER_EEVEE' and 'CYCLES'; scene.node_tree is gone, use scene.compositing_node_group.",
@@ -1046,12 +1090,16 @@
    "text": "Python, export the selection: bpy.ops.export_scene.gltf(filepath='C:/new/name.glb', use_selection=True).",
    "screen": "scripting",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/api/current/bpy.ops.export_scene.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "Command line: blender -b file.blend -o //frame_#### -F PNG -x 1 -f 1 renders frame 1; -a renders all. -f or -a must come last.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://docs.blender.org/manual/en/latest/advanced/command_line/render.html",
+   "documented": "2026-12-23"
   },
   {
    "text": "blender.run's render() keeps a camera already in the file, but gives a nearly black world a light sky; for the exact look use f12.",

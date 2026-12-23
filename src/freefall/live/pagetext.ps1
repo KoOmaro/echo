@@ -9,13 +9,27 @@ Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 Add-Type @"
 using System; using System.Runtime.InteropServices;
 public static class EchoFG { [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window); }
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
+  [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr window, uint which);
+  [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr window);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process); }
 "@
 $A = [System.Windows.Automation.AutomationElement]
+# The window this one belongs to, when that can be used beside it. A browser's find bar is a window of its own: with the
+# keyboard in it the page was "no readable page" (2026-12-23). One that is switched off waits for a dialog: only the dialog counts.
+function Get-Behind([IntPtr]$Window) {
+  $owner = [EchoFG]::GetWindow($Window, 4); [uint32]$mine = 0; [uint32]$its = 0
+  [void][EchoFG]::GetWindowThreadProcessId($Window, [ref]$mine); [void][EchoFG]::GetWindowThreadProcessId($owner, [ref]$its)
+  if ($owner -ne [IntPtr]::Zero -and $its -eq $mine -and [EchoFG]::IsWindowEnabled($owner)) { $owner }
+}
 function Read-Front([IntPtr]$Front) {
 $win = $A::FromHandle($Front)
 $cond = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document)
 $doc = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+if (-not $doc -and ($behind = Get-Behind $Front)) {
+  $doc = $A::FromHandle($behind).FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
+  if ($doc) { $win = $A::FromHandle($behind) }
+}
 "TITLE: " + $win.Current.Name
 if (-not $doc) { "NO_DOCUMENT"; return }
 $tp = $null
@@ -36,7 +50,7 @@ if ($doc.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, 
     $all = $doc.FindAll([System.Windows.Automation.TreeScope]::Descendants, $or)
     $scope.Dispose()
     if ($all.Count) { "FORM_FIELDS" }
-    $n = 0
+    $n = $lists = 0; $entry = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, $CT::ListItem)
     foreach ($e in $all) {
       if ($n++ -ge 80) { "and more fields"; break }
       $name = ($e.Cached.Name -replace "\s+", " ").Trim(); $type = $e.Cached.ControlType
@@ -46,6 +60,12 @@ if ($doc.TryGetCurrentPattern([System.Windows.Automation.TextPattern]::Pattern, 
       elseif ($type -eq $CT::Button) { "switch: $name" + $(if ("$($e.GetCachedPropertyValue($TogP::ToggleStateProperty))" -eq "On") { " (on)" } else { " (off)" }) }
       elseif ($type -eq $CT::CheckBox) { "tick box: $name" + $(if ("$($e.GetCachedPropertyValue($TogP::ToggleStateProperty))" -eq "On") { " (ticked)" } else { " (not ticked)" }) }
       elseif ($e.Cached.IsPassword) { "field: $name (password)" }
+      elseif ($type -eq $CT::ComboBox -and $lists++ -lt 12 -and ($items = $e.FindAll([System.Windows.Automation.TreeScope]::Descendants, $entry)).Count) {
+        # "field: Label = Work" was typed into; it is a list with Work, Family and Finance (2026-12-23).
+        $names = @($items | Select-Object -First 15 | ForEach-Object { $_.Current.Name }) -join " | "
+        if ($names.Length -gt 200) { $names = $names.Substring(0, 200) + "..." } elseif ($items.Count -gt 15) { $names += " | and $($items.Count - 15) more" }
+        "list: $name = $($e.GetCachedPropertyValue($ValP::ValueProperty)) (to choose from: $names)"
+      }
       else { $v = "$($e.GetCachedPropertyValue($ValP::ValueProperty))" -replace "\s+", " "; if ($v.Length -gt 120) { $v = $v.Substring(0, 120) }; "field: $name = " + $(if ($v) { $v } else { "(empty)" }) }
     }
   }

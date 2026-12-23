@@ -163,7 +163,9 @@
    "text": "ctrl+l or alt+d selects the address bar; what you write there opens an address or searches when it is no address.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "Chrome's own pages such as chrome://downloads or chrome://settings are opened by entering them in the address bar.",
@@ -174,7 +176,9 @@
    "text": "alt+enter in the address bar opens the address in a new tab and keeps the current page.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+t opens a new tab with the address bar ready for text; ctrl+n opens a new window.",
@@ -186,19 +190,25 @@
    "text": "ctrl+shift+t reopens the tab closed last, and works again and again in the order the tabs were closed.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+w closes only the tab; ctrl+shift+w and alt+f4 close the whole window with all its tabs.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+1 to ctrl+8 go to the tab at that position; ctrl+9 goes to the LAST tab, not to the ninth.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+a lists the open tabs with a search field: write part of a title and press enter to go there.",
@@ -210,20 +220,26 @@
    "text": "ctrl+tab goes to the next tab and ctrl+shift+tab to the previous one, in the order of the tab strip.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+shift+n opens an Incognito window: no history is kept and sites are not signed in, but downloads and bookmarks stay.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+f searches the open page: ctrl+g goes to the next match and ctrl+shift+g to the previous one.",
    "screen": "find",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "The find bar shows which match is active and how many there are, such as 2/7: read it to know whether the words are on the page.",
@@ -257,14 +273,18 @@
    "text": "alt+left goes back and alt+right goes forward in the history of the tab.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+j opens the download page in a tab: every download with its state, and a field to search them.",
    "screen": "downloads",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "The download button sits at the right of the address bar; its list offers Show in folder, Pause, Resume and Cancel for a file.",
@@ -274,13 +294,17 @@
   {
    "text": "Full download history at the bottom of the download list opens chrome://downloads.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/chromium/chromium/blob/main/chrome/app/generated_resources.grd",
+   "documented": "2026-12-23"
   },
   {
    "text": "Delete from history on the download page removes only the entry; the file stays on the disk.",
    "screen": "downloads",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/chromium/chromium/blob/main/chrome/app/generated_resources.grd",
+   "documented": "2026-12-23"
   },
   {
    "text": "Downloads go to the folder set under Location in chrome://settings/downloads; Change picks another folder.",
@@ -308,12 +332,16 @@
    "text": "ctrl+s saves the page. The type list offers Complete, HTML Only and Single File; Single File puts the whole page into one file.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "To save a picture, right-click it and choose Save image as; for a linked file choose Save link as.",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/95759",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+p opens Chrome's own print preview; ctrl+shift+p opens the Windows print dialog instead.",
@@ -350,7 +378,9 @@
    "text": "PDFs open in a tab; a setting can make Chrome download them instead, at chrome://settings/content/pdfDocuments.",
    "screen": "pdf",
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://github.com/chromium/chromium/blob/main/chrome/app/settings_strings.grdp",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+alt+g puts the cursor in the page number field of an open PDF; enter a number and press enter.",
@@ -404,7 +434,9 @@
    "text": "ctrl+click on a link opens it in a new tab in the background; ctrl+shift+click opens it and goes there.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
   },
   {
    "text": "Leave site? means the page holds unsaved input: Leave throws it away, Cancel stays on the page.",
@@ -416,13 +448,42 @@
    "screen": "history",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "ctrl+d bookmarks the open page.",
+   "safe_unverified": true,
+   "any_language": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179?hl=en&co=GENIE.Platform%3DDesktop",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "ctrl+shift+delete opens the choices for deleting browsing data; use it only when the user asked for that.",
+   "safe_unverified": true,
+   "any_language": true,
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179?hl=en&co=GENIE.Platform%3DDesktop",
+   "documented": "2026-12-23"
   },
   {
    "text": "shift+esc opens Chrome's own task manager, where a single hanging tab can be ended.",
    "any_language": true,
    "status": "unverified",
-   "from": "docs"
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/157179",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "Default browser is set in Windows: Settings, Apps, Default apps, choose Google Chrome, Set default.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://support.google.com/chrome/answer/95417?hl=en&co=GENIE.Platform%3DDesktop",
+   "documented": "2026-12-23"
   }
  ],
  "programs": {
@@ -844,5 +905,15 @@
    "status": "unverified",
    "from": "docs"
   }
- ]
+ ],
+ "names": {
+  "Default apps": {
+   "es": "Aplicaciones predeterminadas",
+   "from": "docs"
+  },
+  "Set default": {
+   "es": "Establecer como predeterminado",
+   "from": "docs"
+  }
+ }
 }

@@ -143,7 +143,9 @@
    "text": "If shortcuts do nothing, a text or caption box is active: press escape, click the clip, try again.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "The Shortcut button at the top right lists all keys and can change them; another set than Shortcut 1 has other keys.",
@@ -161,31 +163,41 @@
    "text": "ctrl+b splits the selected clip at the playhead; ctrl+shift+b splits all unlocked tracks there.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "b turns on split mode, where every click cuts; a goes back to normal selection. Prefer ctrl+b.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "q removes the part left of the playhead, w the part right of it, for the selected clip.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "delete removes the clip; ctrl+shift+d removes it and closes the gap.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+z undoes and ctrl+shift+z redoes.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "ctrl+r opens the speed panel for the selected clip; r alone rotates it by 90 degrees and ctrl+shift+c crops it.",
@@ -197,13 +209,17 @@
    "text": "ctrl+n makes a new project, ctrl+o opens one and ctrl+s saves.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "The main track closes gaps by itself while its magnet is on, which it is by default; p turns it off or on.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "With the main track magnet on a clip cannot stand alone later in time on the main track; use an upper track or turn it off.",
@@ -215,7 +231,9 @@
    "text": "n turns automatic snapping on or off; it helps to put clips edge to edge.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Lock a track to protect it: split all and gap closing leave locked tracks alone.",
@@ -227,7 +245,9 @@
    "text": "Tracks above the main track cover it: overlays, pictures and text go above, sound below.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "home and end go to the start and end; left and right move one frame, with shift five frames.",
@@ -239,7 +259,9 @@
    "text": "ctrl+plus and ctrl+minus zoom the timeline; shift+z fits the whole video in view.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+left and alt+right nudge the selected clip; ctrl+up and ctrl+down move it to another track.",
@@ -251,13 +273,17 @@
    "text": "m mutes the selected clip; ctrl+shift+s takes its sound out as a clip of its own.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Text: ctrl+t adds a text clip; the words are edited in the panel at the right while the text clip is selected.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "If text does not show, select it and check position, opacity, font size and entry animation, and that no layer lies above it.",
@@ -275,7 +301,9 @@
    "text": "Auto captions: Captions > Auto captions, choose the spoken language, Generate. It needs internet and clear speech.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/help/auto-captions",
+   "documented": "2026-12-23"
   },
   {
    "text": "In older versions auto captions are under Text, not in a Captions tab of their own.",
@@ -295,33 +323,43 @@
    "screen": "captions",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Captions can also be saved alone: in Export tick caption export as SRT or TXT and untick video.",
    "screen": "export",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Keyframe: press the diamond beside Position, Scale, Rotate, Opacity or Volume; later changes at another time add the next one.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "alt+k opens the keyframe panel, shift+alt+k adds a keyframe, alt+j and alt+l jump between keyframes.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Export with ctrl+e: choose name, folder, resolution, bit rate, codec, format (MP4 or MOV) and frame rate.",
    "screen": "export",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "H.264 in an MP4 is the choice the maker gives for YouTube, TikTok and Instagram.",
@@ -335,14 +373,18 @@
    "screen": "export",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Only sound: untick video in Export and choose audio as MP3, WAV, AAC or FLAC.",
    "screen": "export",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "i marks the start and o the end of a range: Export then writes only the marked part, so clear the marks for the whole video.",
@@ -362,14 +404,18 @@
    "text": "Free export has no watermark when everything on the timeline is free; a watermark can come from a template's ending clip.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/help/remove-watermark-when-exporting-video",
+   "documented": "2026-12-23"
   },
   {
    "text": "Blurry result: export at the resolution of the source or higher, with a recommended or higher bit rate.",
    "screen": "export",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/help/fix-blurry-video",
+   "documented": "2026-12-23"
   },
   {
    "text": "Media stays where it was on the disk: when a file is moved or deleted CapCut shows Media Not Found, so keep files in place.",
@@ -387,13 +433,17 @@
    "text": "CapCut cannot open Premiere Pro projects or other editors' project files: bring in an exported video instead.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/help/how-to-export-pro-project",
+   "documented": "2026-12-23"
   },
   {
    "text": "Template search is on the web and phone versions; the desktop version has only a limited set.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/help/problem-of-search-template",
+   "documented": "2026-12-23"
   },
   {
    "text": "A message such as This will use credits is a payment: stop and ask the user.",
@@ -405,13 +455,17 @@
    "text": "If heavy 4K files stutter, turn on Proxy in the project settings.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Remove background: select the clip, Video > Remove BG; Auto removal for people, Chroma key for a green screen.",
    "status": "unverified",
    "from": "docs",
-   "source_strength": "medium"
+   "source_strength": "medium",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
   },
   {
    "text": "Auto reframe (Video > Basic) keeps the subject in a 9:16 picture; it clears cut-outs, so work on a copy of the project.",
@@ -436,6 +490,19 @@
    "status": "unverified",
    "from": "docs",
    "source_strength": "medium"
+  },
+  {
+   "text": "ctrl+d duplicates the selected clip.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial",
+   "documented": "2026-12-23"
+  },
+  {
+   "text": "To correct or restyle all auto captions at once, keep Apply to all captions ticked.",
+   "status": "unverified",
+   "from": "docs",
+   "url": "https://www.capcut.com/resource/capcut-desktop-tutorial"
   }
  ],
  "programs": {
