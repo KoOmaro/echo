@@ -35,6 +35,8 @@ thread_local! {
     /// Cards pressed since the last frame (this thread owns windows and loop).
     static PRESSED: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
     static OVER_X: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The window of a drawing's X, 0 for none.
+    static CROSS: std::cell::Cell<isize> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -420,15 +422,8 @@ impl Card {
 
         // The X: there at once, no animation (the user, 2026-12-23).
         if self.hovering && self.closing.is_none() {
-            let a = 1.;
             let (cx, cy, r) = self.x_spot();
-            let (cx, cy) = (cx - origin.0, cy - origin.1);
-            pen.circle(cx, cy, r + 1., pen.solid(Rgba::hex(0xffffff, 0.22 * a)));
-            pen.circle(cx, cy, r, pen.solid(Rgba::hex(if self.over_x { 0x2f2f2f } else { 0x5a5a5a }, a)));
-            let d = r * 0.36;
-            for m in [-1., 1.] {
-                pen.line(v(cx - d, cy - m * d), v(cx + d, cy + m * d), Rgba::hex(0xf2f2f2, a), 1.5 * k);
-            }
+            draw_x(pen, cx - origin.0, cy - origin.1, r, k, self.over_x);
         }
     }
 
@@ -531,7 +526,7 @@ unsafe extern "system" fn card_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam
                 return LRESULT(0);
             }
             WM_SETCURSOR => {
-                let shape = if OVER_X.get() { IDC_HAND } else { IDC_ARROW };
+                let shape = if OVER_X.get() || CROSS.get() == hwnd.0 as isize { IDC_HAND } else { IDC_ARROW };
                 if let Ok(c) = LoadCursorW(None, shape) {
                     SetCursor(Some(c));
                     return LRESULT(1);
@@ -581,6 +576,109 @@ fn window(w: i32, h: i32) -> Result<HWND, String> {
             return Err(e.to_string());
         }
         Ok(hwnd)
+    }
+}
+
+pub(super) fn draw_x(pen: &Pen, cx: f32, cy: f32, r: f32, k: f32, over: bool) {
+    pen.circle(cx, cy, r + 1., pen.solid(Rgba::hex(0xffffff, 0.22)));
+    pen.circle(cx, cy, r, pen.solid(Rgba::hex(if over { 0x2f2f2f } else { 0x5a5a5a }, 1.)));
+    let d = r * 0.36;
+    for m in [-1., 1.] {
+        pen.line(v(cx - d, cy - m * d), v(cx + d, cy + m * d), Rgba::hex(0xf2f2f2, 1.), 1.5 * k);
+    }
+}
+
+/// The X of a drawing, in a small window of its own: the drawing itself lets every click through.
+#[derive(Default)]
+pub(super) struct Cross {
+    window: Option<(HWND, Surface)>,
+    at: (f32, f32),
+    over: bool,
+    pressed: bool,
+}
+
+impl Cross {
+    pub const R: f32 = 10.5;
+
+    #[cfg(test)]
+    pub fn hwnd(&self) -> Option<HWND> {
+        self.window.as_ref().map(|w| w.0)
+    }
+
+    pub fn on(at: (f32, f32), k: f32, p: (f64, f64)) -> bool {
+        (p.0 as f32 - at.0).hypot(p.1 as f32 - at.1) <= Self::R * k + 6. * k
+    }
+
+    /// Shown with its middle at `spot`, or away with None. True once it was clicked: the button went down and up on it.
+    pub fn tick(&mut self, spot: Option<(f32, f32)>, k: f32, pointer: (f64, f64)) -> bool {
+        let Some(spot) = spot else {
+            self.close();
+            return false;
+        };
+        // SAFETY: reads the state of the left button.
+        let held = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
+        let over = Self::on(spot, k, pointer);
+        if self.window.is_none() || self.at != spot || self.over != over {
+            (self.at, self.over) = (spot, over);
+            if let Err(e) = self.show(k) {
+                eprintln!("drawing's X: {e}");
+                self.close();
+                return false;
+            }
+        }
+        let mine = CROSS.get();
+        if PRESSED.with_borrow_mut(|p| p.extract_if(.., |h| *h == mine).count()) > 0 {
+            self.pressed = true;
+        }
+        if self.pressed && !held {
+            self.pressed = false;
+            return over;
+        }
+        false
+    }
+
+    fn show(&mut self, k: f32) -> Result<(), String> {
+        let side = (2. * (Self::R + 7.) * k).ceil() as i32;
+        let fresh = self.window.is_none();
+        if fresh {
+            self.window = Some((window(side, side)?, Surface::new(side, side)?));
+        }
+        let Some((hwnd, surface)) = &mut self.window else { return Ok(()) };
+        let c = side as f32 / 2.;
+        surface.draw(|pen| {
+            draw_x(pen, c, c, Self::R * k, k, self.over);
+            Ok(())
+        })?;
+        surface.present(*hwnd, (self.at.0 - c).round() as i32, (self.at.1 - c).round() as i32, 1.)?;
+        if fresh {
+            // SAFETY: this thread's own window: it takes the mouse, unlike the drawing.
+            unsafe {
+                let old = GetWindowLongPtrW(*hwnd, GWL_EXSTYLE);
+                SetWindowLongPtrW(*hwnd, GWL_EXSTYLE, old & !(WS_EX_TRANSPARENT.0 as isize));
+                let _ = ShowWindow(*hwnd, SW_SHOWNOACTIVATE);
+            }
+            on_top(*hwnd);
+            CROSS.set(hwnd.0 as isize);
+        }
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        self.pressed = false;
+        if let Some((hwnd, _)) = self.window.take() {
+            CROSS.set(0);
+            PRESSED.with_borrow_mut(|p| p.retain(|h| *h != hwnd.0 as isize));
+            // SAFETY: created by this thread, removed exactly once.
+            unsafe {
+                let _ = DestroyWindow(hwnd);
+            }
+        }
+    }
+}
+
+impl Drop for Cross {
+    fn drop(&mut self) {
+        self.close();
     }
 }
 
@@ -1012,7 +1110,8 @@ impl Cards {
         if self.list.is_empty() {
             return;
         }
-        let pressed = PRESSED.take();
+        let cross = CROSS.get();
+        let pressed: Vec<isize> = PRESSED.with_borrow_mut(|p| p.extract_if(.., |h| *h != cross).collect());
         // SAFETY: reads the state of the left button.
         let held = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } < 0;
         let raise = now - self.topped > 0.5 && CONFIRMS_OPEN.load(Ordering::Relaxed) == 0;

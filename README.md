@@ -79,7 +79,7 @@ Under the hood, Echo is a small Rust app for Windows (the cloud at the top of th
 - **Menus, scrolling, switches**: goes through a whole menu path (File > Export > ...) in one step, scrolls pages and lists, and reads what a field holds and whether a switch is on. If a button ignores a click, Echo presses it another way once.
 - **Takeover = Pause & Hard Kill Switch**: Move your mouse or press a key at any moment to take back control immediately. Press **`Esc` twice** to stop everything instantly.
 - **Text cards**: what Echo says shows in a card on a free part of the screen. Ask it to write something there, then to make it bigger, change its colour or font, or move it. Drag a card or close it with the X; it also leaves by itself, or when the next task starts.
-- **Draws on your screen**: "draw a cat", "circle the Save button" or "underline that sentence" draws right on the screen, over whatever is open. It opens Paint only when you say Paint.
+- **Draws on your screen**: "draw a cat", "circle the Save button" or "underline that sentence" draws right on the screen, over whatever is open. It opens Paint only when you say Paint. Point at a drawing and click its X, or say "clear it".
 - **Companion Cursor & Top Orb**:
   - Minimal floating top orb with smooth mic-reactive breathing and zero screen-clutter text underneath.
   - Gradient companion cursor with a playful *Thinking* animation, automatic system-cursor hiding while driving, and multi-monitor taskbar/edge clamping.

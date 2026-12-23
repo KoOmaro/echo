@@ -11,6 +11,15 @@ pub(super) struct Layer {
     drawn_at: f64,
     window: Option<(HWND, Surface)>,
     dirty: bool,
+    /// The X of the drawing under the pointer.
+    cross: cards::Cross,
+    hot: Option<Hot>,
+}
+
+/// The drawing the pointer is on.
+struct Hot {
+    id: String,
+    x: (f32, f32),
 }
 
 impl Layer {
@@ -80,6 +89,47 @@ impl Layer {
             now + ink.ttl_ms as f64 / 1000.
         };
         self.entries.push((ink, end, born));
+    }
+
+    /// The X at the corner of the drawing under the pointer, like the one of a card. Not while Echo clicks.
+    pub fn point(&mut self, now: f64, pointer: (f64, f64), k: f32, acting: bool) {
+        self.hot = if acting { None } else { self.under(now, pointer, k) };
+        let spot = self.hot.as_ref().map(|h| h.x);
+        if self.cross.tick(spot, k, pointer)
+            && let Some(hot) = self.hot.take()
+        {
+            for (_, end, _) in self.entries.iter_mut().filter(|(i, ..)| i.shape == "sketch" && i.args["id"] == hot.id.as_str()) {
+                *end = end.min(now + FADE);
+            }
+            self.dirty = true;
+            self.cross.tick(None, k, pointer);
+        }
+    }
+
+    fn under(&self, now: f64, pointer: (f64, f64), k: f32) -> Option<Hot> {
+        let p = (pointer.0 as f32, pointer.1 as f32);
+        let there = |id: &str| self.entries.iter().any(|(i, end, _)| i.shape == "sketch" && i.args["id"] == id && *end > now + FADE);
+        // Still on the same one, on its X, or on the way there: no other drawing takes over.
+        if let Some(h) = &self.hot
+            && there(&h.id)
+        {
+            let (x, y) = h.x;
+            let way = p.0 >= x - 40. * k && p.0 <= x + 14. * k && p.1 >= y - 14. * k && p.1 <= y + 34. * k;
+            if way || cards::Cross::on(h.x, k, pointer) {
+                return Some(Hot { id: h.id.clone(), x: h.x });
+            }
+        }
+        self.entries.iter().rev().filter(|(i, end, _)| i.shape == "sketch" && *end > now + FADE).find_map(|(i, ..)| {
+            let [l, t, r, b] = bounds(i)?;
+            let edge = 6. * k;
+            if p.0 < l - edge || p.0 > r + edge || p.1 < t - edge || p.1 > b + edge {
+                return None;
+            }
+            let [left, top, w, _] = i.mapping.region.map(|n| n as f32);
+            let d = (cards::Cross::R + 4.) * k;
+            let x = ((r + 6. * k).min(left + w - d), (t - 8. * k).max(top + d));
+            Some(Hot { id: i.args["id"].as_str().unwrap_or_default().into(), x })
+        })
     }
 
     pub fn tick(&mut self, now: f64) {
@@ -177,6 +227,37 @@ fn canvas(w: i32, h: i32) -> Result<(HWND, Surface), String> {
         }
         Ok((hwnd, surface))
     }
+}
+
+/// Where a drawing is on the screen: left, top, right, bottom.
+fn bounds(i: &Ink) -> Option<[f32; 4]> {
+    let k = i.mapping.region[2] / 1280.;
+    let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+    let mut take = |x: f64, y: f64| b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+    for s in i.args["shapes"].as_array()? {
+        if let Some(words) = s["text"].as_str() {
+            let (x, y, size) = (s["at"][0].as_f64()?, s["at"][1].as_f64()?, s["size"].as_f64()?);
+            let w = 0.55 * size * words.chars().count() as f64; // near enough for the pointer
+            let x = x - match s["anchor"].as_str() {
+                Some("middle") => w / 2.,
+                Some("end") => w,
+                _ => 0.,
+            };
+            take(x, y - size * 0.8);
+            take(x + w, y + size * 0.25);
+            continue;
+        }
+        let half = s["width"].as_f64().unwrap_or(0.) / 2.;
+        for q in s["parts"].as_array()?.iter().filter_map(|l| l[0].as_array()).flatten() {
+            let (x, y) = (q[0].as_f64()?, q[1].as_f64()?);
+            take(x - half, y - half);
+            take(x + half, y + half);
+        }
+    }
+    // A shape may reach past the screen: its corner is where one can point.
+    let [left, top, w, h] = i.mapping.region;
+    let to = |v: f64, from: f64, size: f64| (from + (v * k).clamp(0., size)) as f32;
+    (b[0] <= b[2]).then(|| [to(b[0], left, w), to(b[1], top, h), to(b[2], left, w), to(b[3], top, h)])
 }
 
 /// How long a drawing takes to appear, shape by shape.
@@ -468,9 +549,30 @@ mod tests {
             ink.mapping.region = [0., 0., 1280., 720.];
             let mut s = Surface::new_software(1280, 720).unwrap();
             let age = std::env::var("ECHO_SKETCH_AGE").ok().and_then(|a| a.parse().ok()).unwrap_or(9.);
-            s.draw(|pen| render_sketch(pen, &ink, 1., age)).unwrap();
+            let b = bounds(&ink).unwrap();
+            let mut seen = Layer::default();
+            seen.add(ink.clone(), 0.);
+            let x = seen.under(1., ((b[0] + b[2]) as f64 / 2., (b[1] + b[3]) as f64 / 2.), 1.).unwrap().x;
+            s.draw(|pen| {
+                render_sketch(pen, &ink, 1., age)?;
+                cards::draw_x(pen, x.0, x.1, cards::Cross::R, 1., false);
+                Ok(())
+            })
+            .unwrap();
             paint::save_png(&s, &std::path::Path::new(&file).with_extension("png")).unwrap();
         }
+        // The X: at the top right corner, once the pointer is on the drawing, and gone with it.
+        let mut layer = Layer::default();
+        layer.add(ink.clone(), 0.);
+        assert!(layer.under(1., (20., 20.), 1.).is_none(), "beside it");
+        let hot = layer.under(1., (300., 200.), 1.).unwrap();
+        assert!((hot.x.0 - 407.5).abs() < 2. && (hot.x.1 - 90.5).abs() < 2., "{:?}", hot.x);
+        let x = (hot.x.0 as f64 + 12., hot.x.1 as f64 - 10.);
+        assert!(layer.under(1., x, 1.).is_none(), "not from outside");
+        layer.hot = Some(hot);
+        assert!(layer.under(1., x, 1.).is_some(), "but on the way to its X");
+        assert!(layer.under(4.9, (300., 200.), 1.).is_none(), "fading already");
+
         let mut layer = Layer::default();
         layer.add(ink.clone(), 0.);
         layer.add(ink, 1.);
@@ -479,6 +581,37 @@ mod tests {
         assert!(layer.active() && layer.entries[0].1 <= 2. + FADE);
         layer.entries.retain(|(_, end, _)| *end > 3.);
         assert!(!layer.active());
+    }
+
+    /// A real press on the X's own window, far outside every screen: nothing shows and the mouse stays where it is.
+    #[test]
+    fn a_click_on_the_x_takes_only_that_drawing_away() {
+        use windows::Win32::UI::WindowsAndMessaging::{SendMessageW, WM_LBUTTONDOWN, WM_LBUTTONUP};
+        let _ = super::super::super::init();
+        let ink = |id: &str, x: i32| Ink {
+            shape: "sketch".into(),
+            args: serde_json::json!({"id":id,"shapes":[{"parts":[[[[x,200],[x+100,200],[x+100,300]],true]],"fill":[0xffc83d,1.0],"line":null,"width":0}]}),
+            mapping: freefall_client_core::plan::Mapping { frame: [1280, 720], region: [-30000., -30000., 1280., 720.] },
+            ttl_ms: 60_000,
+        };
+        let mut layer = Layer::default();
+        layer.add(ink("a", 100), 0.);
+        layer.add(ink("b", 600), 0.);
+        let on_b = (-30000. + 650., -30000. + 250.);
+        layer.point(5., on_b, 1., true);
+        assert!(layer.hot.is_none(), "Echo is clicking");
+        layer.point(5., on_b, 1., false);
+        let hwnd = layer.cross.hwnd().expect("an X");
+        let on_x = layer.hot.as_ref().map(|h| (h.x.0 as f64, h.x.1 as f64)).unwrap();
+        // SAFETY: this thread's own window.
+        unsafe { SendMessageW(hwnd, WM_LBUTTONDOWN, None, None) };
+        cards::Cards::default().tick(5.05, 0.016, on_x, false);
+        // SAFETY: as above.
+        unsafe { SendMessageW(hwnd, WM_LBUTTONUP, None, None) };
+        layer.point(5.1, on_x, 1., false);
+        let left = |l: &Layer, id: &str| l.entries.iter().find(|(i, ..)| i.args["id"] == id).unwrap().1;
+        assert!(left(&layer, "b") < 6. && left(&layer, "a") > 50.);
+        assert!(layer.cross.hwnd().is_none() && layer.dirty);
     }
 
     #[test]

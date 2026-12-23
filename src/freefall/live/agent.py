@@ -960,15 +960,38 @@ async def old_cards_leave(a, lines: list[str]) -> None:
     """The next task has begun: what stood on the screen for the one before goes, unless this one is about it
     ("make it bigger", "add a hat") or the user wanted it to stay."""
     notes, job = getattr(a, "_screen_notes", None), getattr(a, "job_t", 0.0)
-    if not notes or getattr(a, "_cards_job", None) == job:
+    if notes is None or getattr(a, "_cards_job", None) == job:
         return
     if any(_ON_SCREEN.match(ln) for ln in lines):
-        a._cards_job = job
+        a._cards_job, a._cards_last = job, True
     elif not all(_ONLY_LOOKS.match(ln) for ln in lines):
-        a._cards_job = job
+        a._cards_job, a._cards_last = job, False
         for nid in [k for k, n in notes.items() if n.get("t", job) < job and not n.get("stay")]:
             del notes[nid]
             await a.s.emit("ink.draw", shape="note_hide", params={"id": nid})
+
+
+# "clear it", "close that", "get rid of the drawing": said right after Echo drew or wrote something on the screen.
+_THING = r"(?:(?:the|that|this|my|your|all(?: the)?|those|these) )?(?:drawing|sketch|doodle|scribble|circle|arrow|underline|card|note|dibujo|c[ií]rculo|flecha|nota)s?"
+_RUB_OUT = re.compile(
+    r"(?:(?:ok(?:ay)?|now|echo|please|can you|could you|just|por favor|ahora) )*(?:"
+    rf"(?:clear|close|remove|hide|erase|delete|dismiss|wipe|clean|rub out|take away|get rid of)(?: (?:it|that|this|them|{_THING}))?(?: (?:away|off|out|up|now|please|again))*"
+    rf"|(?:take|put|wipe|rub|clear) (?:it|that|this|them|{_THING}) (?:away|off|out|down)"
+    r"|(?:b[oó]rra|qu[ií]ta|ci[eé]rra|l[ií]mpia|elim[ií]na|oc[uú]lta|esc[oó]nde)(?:l[oa]s?)?(?: (?:eso|esto|(?:el|la|los|las|ese|esa) (?:dibujo|c[ií]rculo|flecha|nota)s?))?"
+    r")(?: (?:from|off) (?:the|my) screen| de la pantalla)?(?: (?:please|now|por favor|ya))*", re.I)
+
+
+def rubs_out(a, goal: str) -> list[str]:
+    """The lines that take away what Echo put on the screen last, when a short "clear it" or "close it" means that. The planner
+    took it for the document or the app behind: ctrl+a and delete, or alt+f4 (2026-12-23). Nothing once another task came between."""
+    said = re.sub(r"[^\w\s]", " ", goal or "")
+    if not getattr(a, "_cards_last", False) or not _RUB_OUT.fullmatch(" ".join(said.split())):
+        return []
+    cards = {k: n for k, n in a._live_notes().items() if k != "answer"}
+    if not cards:
+        return []
+    newest = max(n.get("t", 0.0) for n in cards.values())
+    return ["note.hide " + json.dumps({"id": k}, ensure_ascii=False) for k, n in cards.items() if not n.get("stay") or n.get("t", 0.0) >= newest - 20]
 
 
 def planner_here(agent) -> bool:
@@ -3428,6 +3451,11 @@ class LiveAgent:
             plan_after = 0  # ring seq once the last actions settled: plan on a screen after it
             preopened_lookup = False
             preopened_any = False
+            if resumed_from is None and "\n" not in goal and (hides := rubs_out(self, goal)):
+                out = await self._run_plan_lines(hides)
+                trace.append({"t": round(self.s.clock.now(), 3), "rubbed_out": len(hides), "lines": hides, "done": out.get("done")})
+                self.trace.append(trace[-1])
+                return result("Done.", bool(out.get("ok")))
             if resumed_from is None:
                 q_kind = classify_question(goal)
                 if q_kind is not None:
@@ -4841,7 +4869,10 @@ class LiveAgent:
             preview = str(n.get("text") or "").replace("\n", " / ")[:80]
             what = " (what you said last)" if nid == "answer" else ""
             rows.append(f'id="{nid}"{what} {look + " " if look else ""}text="{preview}"')
-        return "Text cards on the user's screen now (note.* lines change them; the picture leaves them out):\n" + "\n".join(rows)
+        mine = ""
+        if getattr(self, "_cards_last", False) and any(k != "answer" for k in notes):
+            mine = '\nThese were put there last: "clear it", "close it", "take that away" mean them (note.hide), never the document or the app behind them.'
+        return "Text cards and drawings on the user's screen now (note.* lines change them; the picture leaves them out):\n" + "\n".join(rows) + mine
 
     def _live_notes(self) -> dict[str, dict[str, Any]]:
         """The cards by id, oldest change first, without those that have left by now."""

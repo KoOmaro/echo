@@ -1292,6 +1292,7 @@ fn run(rx: Receiver<Msg>, done: Sender<()>) {
         for (id, arrow) in cards.take_arrows() {
             layer.add(arrow.unwrap_or_else(|| cards::no_arrow(&id)), t);
         }
+        layer.point(t, pointer(), k as f32, acting);
         layer.tick(t);
         let on = model.advance(pointer(), t, dt) && model.state != State::Paused;
         if on {

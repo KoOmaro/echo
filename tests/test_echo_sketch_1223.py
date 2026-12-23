@@ -1,11 +1,12 @@
 """Drawing on the screen itself (`screen.draw`), and cards that go by themselves or with the next task."""
 
 import asyncio
+import contextlib
 import math
 
 
 from freefall.live import owl_plan, sketch
-from freefall.live.agent import old_cards_leave
+from freefall.live.agent import old_cards_leave, rubs_out
 
 
 def test_paths_curves_and_groups_become_outlines():
@@ -107,5 +108,44 @@ def test_what_the_user_wants_to_keep_stays():
         a.job_t, s.t = 20.0, 21.0
         await old_cards_leave(a, ['open "Spotify"'])
         assert set(a._screen_notes) == {"list", "sun"}
+
+    asyncio.run(run())
+
+
+def test_clear_it_right_after_a_drawing_means_the_drawing():
+    """The planner took "clear it" for the document (ctrl+a, delete) and "close it" for the app (alt+f4)."""
+    async def run():
+        s, a = make()
+        assert rubs_out(a, "clear it") == []  # nothing there: the planner's
+        await a._run_plan_lines([SUN, NOTE])
+        for said in ("clear it", "Close it.", "close that", "Okay, can you remove it please?", "get rid of the drawing", "take it away", "clear", "bórralo", "quita el dibujo", "ciérralo", "erase that from the screen"):
+            assert len(rubs_out(a, said)) == 2, said
+        for said in ("close Spotify", "close the tab", "clear the cart", "delete the file", "close it and open Spotify", "clear everything", "delete the text", "remove the last line", "close all windows"):
+            assert rubs_out(a, said) == [], said
+        assert "never the document" in a._format_active_notes()
+        out = await a._run_plan_lines(rubs_out(a, "clear it"))
+        assert out["ok"] and not a._screen_notes and rubs_out(a, "clear it") == []
+
+    asyncio.run(run())
+
+
+def test_close_it_means_the_app_again_once_another_task_ran():
+    async def run():
+        s, a = make()
+        await a._run_plan_lines([SUN + " keep"])
+        a.job_t, s.t = 20.0, 21.0
+        await old_cards_leave(a, ['open "Spotify"'])
+        assert "sun" in a._screen_notes and rubs_out(a, "close it") == [] and "never the document" not in a._format_active_notes()
+
+    asyncio.run(run())
+
+
+def test_a_whole_request_to_clear_ends_without_the_planner():
+    async def run():
+        s, a = make()
+        await a._run_plan_lines([SUN])
+        a.operator, a._resume_context, s.live_turn = "owl:x", None, lambda: contextlib.nullcontext(True)
+        out = await a.tool_operate("clear it")
+        assert out["ok"] and out["summary"] == "Done." and not a._screen_notes and s.sent[-1]["shape"] == "note_hide"
 
     asyncio.run(run())
